@@ -1,16 +1,16 @@
 #pragma once
 
 /**
- * Bamboo Tower Cash-Fall Bonus (+ Coin Respin hooks).
+ * Bamboo Tower Cash-Fall Bonus (+ Coin Respin).
  *
- * Proto rules (section stubs for later implementation):
- *
- * Coin Respin (base feature, not free spins):
- *   - Trigger: Collector lands with <6 held coins
- *   - Open cells use Respin pack (blank / coin / mult / collector)
- *   - 3 respins, reset on new coin or multiplier
+ * Coin Respin (base feature, live):
+ *   - Trigger: Collector lands with <6 held coins (wired from playBaseRound)
+ *   - Open cells: procedural new-coin landings (not Respin1 reel weights)
+ *   - New coins / step: count 0..3 via Config::respinCoinCountW; cash from
+ *     RESPIN_COIN_VALUE_W(); only on open (non-held) cells
+ *   - 3 respins, reset when a new coin lands (MULT mid-respin not wired yet)
  *   - Armed collectors sweep held total when respins end
- *   - Full 5×3 coin board → double collect (plus armed collectors)
+ *   - Full locked board (no open cells) → double collect × max(1, collectors)
  *
  * Cash-Fall Bonus:
  *   - Trigger: 6+ held coins at spin end (collector discarded if same spin)
@@ -21,7 +21,7 @@
  *     MULT (boost a tower coin)
  *   - End: all reels dead → leftover tower coins forfeited (no closing collect)
  *
- * This header only scaffolds types + a no-op playCashFall for the sim loop.
+ * Cash-Fall step loop remains stubbed (playCashFall → 0).
  */
 
 #include "config.hpp"
@@ -30,6 +30,7 @@
 #include "types.hpp"
 
 #include <array>
+#include <utility>
 #include <vector>
 
 namespace bambootower {
@@ -39,6 +40,15 @@ struct FeatureResult {
   int steps = 0;        // bonus steps / reel spins resolved
   int towersCashed = 0;
   bool winCapReached = false;
+};
+
+struct CoinRespinResult {
+  double collectX = 0.0; // × total bet paid by collect / full-board
+  int steps = 0;         // respin steps resolved
+  int heldAtEnd = 0;     // held coins after feature (0 when collected)
+  int armedCollectors = 0;
+  bool fullBoard = false;
+  Board board{};
 };
 
 struct TowerState {
@@ -62,6 +72,160 @@ inline TowerState makeFreshTowers(const Config& cfg) {
 inline int towerCapacity(int c) {
   if (c < 0 || c >= COLS) return 0;
   return TOWER_H[static_cast<size_t>(c)];
+}
+
+/** Open (non-held) cell coordinates — Coin Respin landing targets. */
+inline std::vector<std::pair<int, int>> openRespinCells(const Board& g) {
+  std::vector<std::pair<int, int>> out;
+  out.reserve(static_cast<size_t>(COLS * ROWS));
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r)
+      if (!g[static_cast<size_t>(c)][static_cast<size_t>(r)].held)
+        out.emplace_back(c, r);
+  return out;
+}
+
+inline int countHeldCoins(const Board& g) {
+  int n = 0;
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r) {
+      const Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      if (cell.held && isCoin(cell.sym)) ++n;
+    }
+  return n;
+}
+
+inline int countArmedCollectors(const Board& g) {
+  int n = 0;
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r) {
+      const Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      if (cell.held && isCollector(cell.sym)) ++n;
+    }
+  return n;
+}
+
+inline double heldCoinSumX(const Board& g) {
+  double sum = 0.0;
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r) {
+      const Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      if (cell.held && isCoin(cell.sym)) sum = round2(sum + cell.coinValue);
+    }
+  return sum;
+}
+
+/** Clear held coins + armed collectors from the board (after collect). */
+inline void clearHeldFeatureCells(Board& g) {
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r) {
+      Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      if (!cell.held) continue;
+      if (isCoin(cell.sym) || isCollector(cell.sym)) {
+        cell.sym = SymId::BL;
+        cell.coinValue = 0.0;
+        cell.multHits = 0;
+        cell.rolledMult = 0;
+        cell.held = false;
+      }
+    }
+}
+
+/**
+ * Paint open cells as BLANK before / after a respin step so non-held cells
+ * are not leftover pays/wild from the trigger spin.
+ */
+inline void blankOpenRespinCells(Board& g) {
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r) {
+      Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      if (cell.held) continue;
+      cell.sym = SymId::BL;
+      cell.coinValue = 0.0;
+      cell.multHits = 0;
+      cell.rolledMult = 0;
+    }
+}
+
+/**
+ * Proto collectBaseMulti: each armed collector sweeps the full held sum.
+ * Returns ×bet.
+ */
+inline double collectBaseMultiX(const Board& g, int armedCount) {
+  if (armedCount <= 0) return 0.0;
+  return round2(heldCoinSumX(g) * static_cast<double>(armedCount));
+}
+
+/**
+ * Proto collectBaseFullBoard: mult = 2 * max(1, collectorCount).
+ * Returns ×bet.
+ */
+inline double collectBaseFullBoardX(const Board& g, int armedCount) {
+  const int mult = 2 * (armedCount > 0 ? armedCount : 1);
+  return round2(heldCoinSumX(g) * static_cast<double>(mult));
+}
+
+/**
+ * Coin Respin loop (proto runBaseRespins, procedural open-cell coin landings).
+ *
+ * Precondition: trigger board already has held coins + armed collector cells
+ * marked `held=true`. Does not draw MULT / mid-respin collectors yet — user
+ * knobs cover new-coin count + cash only.
+ */
+inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
+                                       int armedCollectors) {
+  CoinRespinResult out;
+  out.board = board;
+  out.armedCollectors = armedCollectors > 0 ? armedCollectors : countArmedCollectors(out.board);
+  if (out.armedCollectors <= 0) out.armedCollectors = 1; // trigger path always arms ≥1
+
+  int respinsLeft = cfg.baseRespinStart;
+  if (respinsLeft < 1) respinsLeft = BASE_RESPIN_START;
+
+  while (respinsLeft > 0) {
+    ++out.steps;
+    blankOpenRespinCells(out.board);
+
+    auto open = openRespinCells(out.board);
+    int toPlace = pickRespinCoinCount(rng, cfg.respinCoinCountW);
+    if (toPlace < 0) toPlace = 0;
+    if (toPlace > 3) toPlace = 3;
+    if (toPlace > static_cast<int>(open.size())) toPlace = static_cast<int>(open.size());
+
+    rng.shuffle(open);
+    for (int i = 0; i < toPlace; ++i) {
+      const int c = open[static_cast<size_t>(i)].first;
+      const int r = open[static_cast<size_t>(i)].second;
+      Cell& cell = out.board[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      cell.sym = SymId::CN;
+      cell.coinValue = pickRespinCoinCashValue(rng);
+      cell.multHits = 0;
+      cell.rolledMult = 0;
+      cell.held = true; // never replaced on later steps
+    }
+
+    // Full locked board (no open cells left) → double collect, end immediately.
+    if (openRespinCells(out.board).empty()) {
+      out.fullBoard = true;
+      out.collectX = collectBaseFullBoardX(out.board, out.armedCollectors);
+      clearHeldFeatureCells(out.board);
+      out.heldAtEnd = 0;
+      return out;
+    }
+
+    if (toPlace > 0) {
+      respinsLeft = cfg.baseRespinStart;
+      if (respinsLeft < 1) respinsLeft = BASE_RESPIN_START;
+    } else {
+      --respinsLeft;
+    }
+  }
+
+  // Respins exhausted — armed collectors each sweep the full held sum.
+  out.collectX = collectBaseMultiX(out.board, out.armedCollectors);
+  clearHeldFeatureCells(out.board);
+  out.heldAtEnd = 0;
+  return out;
 }
 
 /**

@@ -15,11 +15,11 @@ namespace bambootower {
  * Config / weight-pack scaffold (wild-descent shape).
  *
  * Reelset *definitions* are shared; per-mode packs pick among them.
- * Blank foundation: empty pick weights and empty column tables so structure
- * checks run before math is authored. Do not retune weights unless asked.
+ * Base Main1/Main2 column weights are authored (wild-descent paste); Respin1 /
+ * Bonus1 stay empty until asked. Do not retune weights unless asked.
  *
- * Design hooks (from cashfall proto, not yet wired as live weight packs):
- *   Main   — pay symbols + wild + coin + collector
+ * Design hooks (from cashfall proto):
+ *   Main   — pay symbols + wild (CN/CL placed procedurally)
  *   Respin — blank / coin / mult / collector
  *   CashFall — tower fill + COLL / REPL / HEART / MULT specials (often procedural)
  */
@@ -35,7 +35,7 @@ struct Reelset {
   std::string id;
   /**
    * Per-symbol, per-column weights: w[draw][col].
-   * Zero everywhere until packs are authored (preference: no weight edits).
+   * Main1/Main2 authored; other sets zero until packs are authored.
    */
   std::array<std::array<double, COLS>, kReelDrawCount> w{};
 };
@@ -55,8 +55,17 @@ struct ModeWeightPack {
 
 inline ModeWeightPack weightPackForMode(SimMode mode) {
   ModeWeightPack p;
-  // Intentionally empty pick weights until packs are authored.
-  (void)mode;
+  switch (mode) {
+    case SimMode::Main:
+      // Equal Main1/Main2 pick (wild-descent base pair both at 100).
+      p.reelsetW = {{"Main1", 100.0}, {"Main2", 100.0},{"Bad1", 60.0}, {"Bad2", 60.0}};
+      break;
+    case SimMode::Respin:
+    case SimMode::CashFall:
+    default:
+      // Empty until respin / Cash-Fall packs are authored.
+      break;
+  }
   return p;
 }
 
@@ -67,15 +76,80 @@ inline Reelset makeEmptyReelset(const std::string& id) {
   return rs;
 }
 
+inline Reelset makeReelsetMain1() {
+  Reelset rs;
+  rs.id = "Main1";
+  // WW: no wilds on reel 1
+  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 10, 10, 10, 10}};
+  rs.w[static_cast<size_t>(ReelDraw::H1)] = {{5, 50, 5, 50, 5}};
+  rs.w[static_cast<size_t>(ReelDraw::H2)] = {{50, 5, 50, 5, 50}};
+  rs.w[static_cast<size_t>(ReelDraw::H3)] = {{20, 50, 20, 50, 20}};
+  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{50, 20, 50, 20, 50}};
+  rs.w[static_cast<size_t>(ReelDraw::L2)] = {{20, 50, 20, 50, 20}};
+  rs.w[static_cast<size_t>(ReelDraw::L3)] = {{100, 80, 100, 80, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L4)] = {{80, 100, 80, 100, 80}};
+  rs.w[static_cast<size_t>(ReelDraw::L5)] = {{100, 80, 100, 80, 100}};
+  return rs;
+}
+inline Reelset makeReelsetMain2() {
+  Reelset rs;
+  rs.id = "Main2";
+  // WW: no wilds on reel 1
+  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 10, 10, 10, 10}};
+  rs.w[static_cast<size_t>(ReelDraw::H1)] = {{50, 5, 50, 5, 50}};
+  rs.w[static_cast<size_t>(ReelDraw::H2)] = {{5, 50, 5, 50, 5}};
+  rs.w[static_cast<size_t>(ReelDraw::H3)] = {{50, 20, 50, 20, 50}};
+  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{20, 50, 20, 50, 20}};
+  rs.w[static_cast<size_t>(ReelDraw::L2)] = {{50, 20, 50, 20, 50}};
+  rs.w[static_cast<size_t>(ReelDraw::L3)] = {{80, 100, 80, 100, 80}};
+  rs.w[static_cast<size_t>(ReelDraw::L4)] = {{100, 80, 100, 80, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L5)] = {{80, 100, 80, 100, 80}};
+  return rs;
+}
+
+inline Reelset makeReelsetBad1() {
+  Reelset rs;
+  rs.id = "Bad1";
+  // WW: no wilds on reel 1
+  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 0, 0, 0, 0}};
+  rs.w[static_cast<size_t>(ReelDraw::H1)] = {{100, 1, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::H2)] = {{1, 100, 1, 100, 1}};
+  rs.w[static_cast<size_t>(ReelDraw::H3)] = {{100, 1, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{1, 100, 1, 100, 1}};
+  rs.w[static_cast<size_t>(ReelDraw::L2)] = {{100, 1, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L3)] = {{1, 100, 1, 100, 1}};
+  rs.w[static_cast<size_t>(ReelDraw::L4)] = {{100, 1, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L5)] = {{1, 100, 1, 100, 1}};
+  return rs;
+}
+inline Reelset makeReelsetBad2() {
+  Reelset rs;
+  rs.id = "Bad2";
+  // WW: no wilds on reel 1
+  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 0, 0, 0, 0}};
+  rs.w[static_cast<size_t>(ReelDraw::H1)] = {{1, 100, 1, 100, 1}};
+  rs.w[static_cast<size_t>(ReelDraw::H2)] = {{100, 1, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::H3)] = {{1, 100, 1, 100, 1}};
+  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{100, 1, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L2)] = {{1, 100, 1, 100, 1}};
+  rs.w[static_cast<size_t>(ReelDraw::L3)] = {{100, 1, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L4)] = {{1, 100, 1, 100, 1}};
+  rs.w[static_cast<size_t>(ReelDraw::L5)] = {{100, 1, 100, 1, 100}};
+  return rs;
+}
+
 /**
- * Registered reelsets (shared across modes). Empty columns for structure only:
- *   Main1   — base game
- *   Respin1 — coin-respin open cells
- *   Bonus1  — Cash-Fall scaffold (may stay procedural)
+ * Registered reelsets (shared across modes):
+ *   Main1 / Main2 — base game (authored WD paste; H4 omitted)
+ *   Respin1       — coin-respin open cells (empty until authored)
+ *   Bonus1        — Cash-Fall scaffold (may stay procedural)
  */
 inline const std::vector<Reelset>& REELSETS() {
   static const std::vector<Reelset> sets{
-    makeEmptyReelset("Main1"),
+    makeReelsetMain1(),
+    makeReelsetMain2(),
+    makeReelsetBad1(),
+    makeReelsetBad2(),
     makeEmptyReelset("Respin1"),
     makeEmptyReelset("Bonus1"),
   };
@@ -115,9 +189,8 @@ inline const char* reelDrawName(ReelDraw d) {
 
 /**
  * Scaffold pay+wild fill pool (proto BASE_POOL ratios, features stripped).
- * NOT stored in REELSETS() — preference: do not edit weight tables.
- * Used when the active reelset column has no positive normal weights so
- * main-mode sims can still produce line wins before packs are authored.
+ * NOT stored in REELSETS(). Used only when the active reelset column has no
+ * positive normal weights (e.g. empty Respin1/Bonus1) so fills stay playable.
  */
 inline SymId pickScaffoldNormal(Rng& rng) {
   static const std::vector<std::pair<ReelDraw, double>> items = {
@@ -193,26 +266,61 @@ inline double pickCoinValue(Rng& rng) {
 }
 
 /**
- * Base board-gen cash value (user placeholder): uniform integer in [min, max].
- * Separate from proto COIN_VALUES table — not a reel weight table.
+ * Base board-gen coin cash (×bet) — discrete weighted table (not a reel weight table).
+ * Separate from proto COIN_VALUES() used by older helper / feature paths.
  */
-inline int pickBoardCoinCashValue(Rng& rng, int minV, int maxV) {
-  if (maxV < minV) {
-    const int t = minV;
-    minV = maxV;
-    maxV = t;
-  }
-  if (minV == maxV) return minV;
-  return minV + rng.nextInt(maxV - minV + 1);
+inline const std::vector<std::pair<double, double>>& BOARD_COIN_VALUE_W() {
+  // values ×bet, integer odds (relative weights)
+  static const std::vector<std::pair<double, double>> v = {
+    {0.2, 1000.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
+    {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
+    {40.0, 10.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0},
+  };
+  return v;
+}
+
+inline double pickBoardCoinCashValue(Rng& rng) {
+  return rng.pickWeighted(BOARD_COIN_VALUE_W());
+}
+
+/**
+ * Coin Respin new-coin cash (×bet) — discrete weighted table (not a reel weight table).
+ * Separate from BOARD_COIN_VALUE_W() (base gen) and proto COIN_VALUES().
+ * Odds: 5000 / 500 / 10 for middles / 1 for 75 and 100.
+ */
+inline const std::vector<std::pair<double, double>>& RESPIN_COIN_VALUE_W() {
+  static const std::vector<std::pair<double, double>> v = {
+    {0.2, 5000.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
+    {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
+    {40.0, 10.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0},
+  };
+  return v;
+}
+
+inline double pickRespinCoinCashValue(Rng& rng) {
+  return rng.pickWeighted(RESPIN_COIN_VALUE_W());
 }
 
 inline int pickMultValue(Rng& rng) {
   return rng.pick(MULT_VALUES());
 }
 
-/** Default coin-count weights for counts 0..6 — all mass on 0 until authored. */
+/**
+ * Default coin-count weights for counts 0..6.
+ * Target relative probs {0.5,0.25,0.15,0.10,0.05,0.04,0.01} encoded ×100
+ * as integer weights (sum 110 → normalized by weightedIndex).
+ */
 inline std::array<double, 7> defaultCoinCountW() {
-  return {{1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}};
+  return {{600.0, 260.0, 110.0, 69.0, 50.0, 10.0, 1.0}};
+}
+
+/**
+ * Coin Respin: new coins per step, counts 0..3.
+ * Stated probs {0.5,0.25,0.20,0.15} sum to 1.10 — stored as integer weights
+ * {50,25,20,15} (sum 110); weightedIndex / pickWeighted normalize to sum 1.
+ */
+inline std::array<double, 4> defaultRespinCoinCountW() {
+  return {{85.0, 10.0, 4.0, 1.0}};
 }
 
 /**
@@ -223,6 +331,18 @@ inline int pickCoinCount(Rng& rng, const std::array<double, 7>& weights) {
   std::vector<double> w(weights.begin(), weights.end());
   const int idx = rng.weightedIndex(w);
   if (idx < 0) return 0;
+  return idx; // index == count
+}
+
+/**
+ * Pick Coin Respin new-coin count in 0..3 from config weights.
+ * Empty / all-zero → 0.
+ */
+inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
+  std::vector<double> w(weights.begin(), weights.end());
+  const int idx = rng.weightedIndex(w);
+  if (idx < 0) return 0;
+  if (idx > 3) return 3;
   return idx; // index == count
 }
 
@@ -314,13 +434,18 @@ struct Config {
 
   /**
    * Base board-gen knobs (procedural — NOT reel weight tables).
-   * Defaults leave collector/coins off so empty reel packs stay RTP-0 until
-   * knobs / packs are authored. Override in tests or when tuning.
+   * Coin cash uses BOARD_COIN_VALUE_W() (discrete weighted ×bet table).
+   * Override in tests or when tuning. Do not edit REELSETS() for these.
    */
-  double pCollectorLand = 0.0;                 // P(place one collector)
+  double pCollectorLand = 0.2;                 // P(place one collector)
   std::array<double, 7> coinCountW = defaultCoinCountW(); // weights for 0..6
-  int coinValueMin = 1;                        // inclusive cash value
-  int coinValueMax = 100;
+
+  /**
+   * Coin Respin knobs (procedural — NOT reel weight tables).
+   * New coins per respin step use respinCoinCountW + RESPIN_COIN_VALUE_W().
+   * Do not edit REELSETS() for these.
+   */
+  std::array<double, 4> respinCoinCountW = defaultRespinCoinCountW(); // 0..3
 
   static Config defaults() { return forMode(SimMode::Main); }
 

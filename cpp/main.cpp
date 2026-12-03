@@ -20,10 +20,11 @@ static void usage(const char* argv0) {
     << "  --threads  Worker threads (default: hardware concurrency; 0 = auto)\n"
     << "  --out      Stats dump (default: results/bamboo_tower_{mode}_stats.txt; '-' = stdout only)\n"
     << "\n"
-    << "Bamboo Tower — Coin Collector · Cash-Fall Towers (foundation stub).\n"
-    << "  Base: 5×3 · 30 lines · held coins · Collector → Coin Respin.\n"
-    << "  6+ held coins → Cash-Fall Bonus (per-reel towers 3–7).\n"
-    << "  Weight packs intentionally empty until authored — RTP expected 0.\n";
+    << "Bamboo Tower — Coin Collector · Cash-Fall Towers.\n"
+    << "  Base: 5×3 · 30 lines · held coins · Collector → Coin Respin (live).\n"
+    << "  6+ held coins → Cash-Fall Bonus (per-reel towers 3–7; bonus loop stubbed).\n"
+    << "  Base Main1/Main2 reelsets authored; Respin/Bonus packs empty until asked.\n"
+    << "  Reported RTP = line wins + Coin Respin collect (Cash-Fall credit still 0).\n";
 }
 
 static std::string defaultStatsPath(SimMode mode) {

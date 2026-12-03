@@ -40,7 +40,12 @@ struct SimReport {
   double featureWon = 0.0;
   double rtp = 0.0;
   double meanX = 0.0;
+  /** Overall HF: fraction of paid spins with lineWin > 0 and/or collectWin > 0. */
   double hitRate = 0.0;
+  /** Line-win HF: fraction with lineWin > 0. */
+  double lineHitRate = 0.0;
+  /** Base coin/collect HF: fraction with collectWin > 0 (Coin Respin collect). */
+  double baseCoinHitRate = 0.0;
   double coinRespinRate = 0.0;
   double cashFallRate = 0.0;
   double bestX = 0.0;
@@ -63,6 +68,10 @@ inline void printProgress(int pct, long long spinsDone, long long totalSpins, co
   double baseRtp = st.staked > 0 ? 100.0 * st.baseWon / st.staked : 0.0;
   double bonusRtp = st.staked > 0 ? 100.0 * st.featureWon / st.staked : 0.0;
   double hf = st.spins > 0 ? 100.0 * static_cast<double>(st.hits) / st.spins : 0.0;
+  double lineHf =
+      st.spins > 0 ? 100.0 * static_cast<double>(st.baseHits) / st.spins : 0.0;
+  double coinHf =
+      st.spins > 0 ? 100.0 * static_cast<double>(st.collectHits) / st.spins : 0.0;
   double rate = elapsed > 0.0 ? static_cast<double>(spinsDone) / elapsed : 0.0;
 
   std::cerr << std::fixed << std::setprecision(2)
@@ -74,6 +83,8 @@ inline void printProgress(int pct, long long spinsDone, long long totalSpins, co
             << "  Base RTP=" << baseRtp << "%"
             << "  Bonus RTP=" << bonusRtp << "%"
             << "  HF=" << hf << "%"
+            << "  LineHF=" << lineHf << "%"
+            << "  CoinHF=" << coinHf << "%"
             << "  (stake/spin=" << stake << "×"
             << "  threads=" << threads
             << "  " << std::setprecision(0) << rate << " spins/s)\n"
@@ -134,12 +145,16 @@ inline void runWorkerSpins(SimMode mode, const Config& cfg, double stake, double
 
     RoundResult res = playSpin(mode, rng, cfg, st);
 
-    if (res.total > 0) st.hits++;
-    if (res.lineWin > 0) st.baseHits++;
+    // Hit frequencies (paid-spin base): overall / line / base coin collect.
+    if (res.lineWin > 0.0) st.baseHits++;
+    if (res.collectWin > 0.0) st.collectHits++;
+    if (res.lineWin > 0.0 || res.collectWin > 0.0) st.hits++;
     if (res.coinRespin) st.coinRespinTrig++;
     {
-      const double baseX = cfg.bet > 0.0 ? res.lineWin / cfg.bet : 0.0;
-      st.recordSpin(res.totalX, baseX, res.featureX);
+      const double invBet = cfg.bet > 0.0 ? 1.0 / cfg.bet : 0.0;
+      const double lineX = res.lineWin * invBet;
+      const double collectX = res.collectWin * invBet;
+      st.recordSpin(res.totalX, lineX, collectX, res.featureX);
     }
 
     const long long done = n + 1;
@@ -252,6 +267,10 @@ inline SimReport runSim(const SimOptions& opts) {
   r.rtp = r.staked > 0 ? r.totalWon / r.staked : 0.0;
   r.meanX = st.spins > 0 ? (r.totalWon / cfg.bet) / st.spins : 0.0;
   r.hitRate = st.spins > 0 ? static_cast<double>(st.hits) / st.spins : 0.0;
+  r.lineHitRate =
+      st.spins > 0 ? static_cast<double>(st.baseHits) / st.spins : 0.0;
+  r.baseCoinHitRate =
+      st.spins > 0 ? static_cast<double>(st.collectHits) / st.spins : 0.0;
   r.coinRespinRate =
       st.spins > 0 ? static_cast<double>(st.coinRespinTrig) / st.spins : 0.0;
   r.cashFallRate =
@@ -260,6 +279,22 @@ inline SimReport runSim(const SimOptions& opts) {
   r.biggestFeatX = st.biggestFeatX;
   r.seconds = seconds;
   r.detail = st;
+
+  std::cerr << std::fixed << std::setprecision(2)
+            << "Hit frequency summary  overall=" << (100.0 * r.hitRate) << "%"
+            << "  line=" << (100.0 * r.lineHitRate) << "%"
+            << "  base_coin=" << (100.0 * r.baseCoinHitRate) << "%"
+            << "  (hits=" << st.hits
+            << "  lineHits=" << st.baseHits
+            << "  coinHits=" << st.collectHits
+            << " / spins=" << st.spins << ")\n"
+            << "Variance summary (×bet)  total=" << st.varianceTotal()
+            << "  base=" << st.varianceBase()
+            << "  line=" << st.varianceLine()
+            << "  base_coin=" << st.varianceCollect()
+            << "  (n=" << st.paidCount << ")\n"
+            << std::flush;
+
   return r;
 }
 
@@ -302,13 +337,24 @@ inline std::string formatReport(const SimReport& r) {
 
   csvRow(o, "summary", "spins", r.spins, 100.0, r.meanX, 100.0 * r.rtp);
   csvRow(o, "summary", "total", r.spins, 100.0, r.meanX, 100.0 * r.rtp);
+  // Hit frequencies: odds_pct = HF%; avg_x / rtp_pct unused (0) for pure HF rows.
+  csvRow(o, "summary", "overall_hit_freq", st.hits, odds(st.hits), 0.0, 0.0);
+  csvRow(o, "summary", "line_hit_freq", st.baseHits, odds(st.baseHits), 0.0, 0.0);
+  csvRow(o, "summary", "base_coin_hit_freq", st.collectHits, odds(st.collectHits),
+         0.0, 0.0);
+  // Population Var(win/bet) per paid spin; value in avg_x (wild-descent CSV shape).
+  csvRow(o, "summary", "total_variance", 0, 0.0, st.varianceTotal(), 0.0);
+  csvRow(o, "summary", "base_variance", 0, 0.0, st.varianceBase(), 0.0);
+  csvRow(o, "summary", "line_variance", 0, 0.0, st.varianceLine(), 0.0);
+  csvRow(o, "summary", "base_coin_variance", 0, 0.0, st.varianceCollect(), 0.0);
   csvRow(o, "summary", "base_lines", st.baseHits, odds(st.baseHits),
          avg(st.baseHits, st.baseWon), rtp(st.baseWon));
   csvRow(o, "summary", "collect", st.collectTrig, odds(st.collectTrig),
          avg(st.collectTrig, st.collectWon), rtp(st.collectWon));
   csvRow(o, "summary", "cashfall", st.cashFallTrig, odds(st.cashFallTrig),
          avg(st.cashFallTrig, st.featureWon), rtp(st.featureWon));
-  csvRow(o, "summary", "coin_respin", st.coinRespinTrig, odds(st.coinRespinTrig), 0.0, 0.0);
+  csvRow(o, "summary", "coin_respin", st.coinRespinTrig, odds(st.coinRespinTrig),
+         avg(st.coinRespinTrig, st.collectWon), rtp(st.collectWon));
 
   for (int i = 0; i < kWinRangeCount; ++i) {
     csvRow(o, "win_range", winRangeName(i), st.winRange[i].hits, odds(st.winRange[i].hits),
@@ -323,7 +369,7 @@ inline std::string formatReport(const SimReport& r) {
 
   o << "meta,mode," << modeName(r.mode) << ",,,,," << "\n";
   o << "meta,seconds," << std::fixed << std::setprecision(3) << r.seconds << ",,,,," << "\n";
-  o << "meta,note,foundation_stub_empty_packs_rtp_expected_0,,,,,\n";
+  o << "meta,note,coin_respin_live_cashfall_stub,,,,,\n";
   return o.str();
 }
 

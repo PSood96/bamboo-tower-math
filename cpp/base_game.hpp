@@ -1,20 +1,22 @@
 #pragma once
 
 /**
- * Bamboo Tower base game — board gen + line eval + Coin Respin scaffolding.
+ * Bamboo Tower base game — board gen + line eval + Coin Respin wiring.
  *
  * Base board-gen order (user-specified):
  *   1. Empty board
  *   2. Roll collector land (Config::pCollectorLand — not a reel weight table)
  *   3. If yes, place one collector on a random empty cell
  *   4. Roll coin count 0..6 (Config::coinCountW)
- *   5. Place that many coins on empty cells; cash value int [coinValueMin, coinValueMax]
+ *   5. Place that many coins on empty cells only; cash from BOARD_COIN_VALUE_W()
  *   6. Fill remaining EM cells with normal symbols (pays + wild) from reelsets
  *
- * Coins never overwrite the collector. With empty reel packs, step 6 leaves EM
- * (preference: no weight-table edits). Coin Respin / Cash-Fall loops still stubbed.
+ * Coins never overwrite an already-present symbol (empty cells only after
+ * collector placement). After line eval: collector + <6 held → Coin Respin;
+ * 6+ held → Cash-Fall stub (collector discarded, no bonus credit yet).
  */
 
+#include "bonus_game.hpp"
 #include "config.hpp"
 #include "rng.hpp"
 #include "stats.hpp"
@@ -116,8 +118,8 @@ inline std::vector<std::pair<int, int>> emptyCells(const Board& g) {
 
 /**
  * Fill remaining EM cells with pays + wild only.
- * Uses reelset column weights when present; otherwise scaffold pool
- * (`pickScaffoldNormal`) — does not edit REELSETS() weight tables.
+ * Uses reelset column weights when present (Main1/Main2); otherwise
+ * scaffold pool (`pickScaffoldNormal`) for empty columns only.
  * Skips held cells.
  */
 inline void fillRemainingNormals(Board& g, Rng& rng, const Config& cfg) {
@@ -199,8 +201,7 @@ inline BoardGenResult genBaseBoard(Rng& rng, const Config& cfg) {
     const int r = free[static_cast<size_t>(i)].second;
     Cell& cell = out.board[static_cast<size_t>(c)][static_cast<size_t>(r)];
     cell.sym = SymId::CN;
-    cell.coinValue = static_cast<double>(
-        pickBoardCoinCashValue(rng, cfg.coinValueMin, cfg.coinValueMax));
+    cell.coinValue = pickBoardCoinCashValue(rng);
     cell.multHits = 0;
     cell.rolledMult = 0;
     cell.held = false;
@@ -239,26 +240,77 @@ inline bool boostRandomCoin(Rng& rng, std::vector<Coin*>& coins, int maxHits, in
 }
 
 /**
+ * Mark trigger-spin coins + collectors as held/armed (proto lock path).
+ * Returns held coin count after locking.
+ */
+inline int lockTriggerCoinsAndCollectors(Board& g) {
+  int heldCoins = 0;
+  for (int c = 0; c < COLS; ++c) {
+    for (int r = 0; r < ROWS; ++r) {
+      Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      if (isCoin(cell.sym)) {
+        cell.held = true;
+        ++heldCoins;
+      } else if (isCollector(cell.sym)) {
+        cell.held = true; // armed — stays locked through Coin Respin
+      }
+    }
+  }
+  return heldCoins;
+}
+
+/**
  * One paid base round.
- * Board gen is live; Coin Respin / Cash-Fall feature loops still stubbed.
+ * Board gen + lines live; Coin Respin live; Cash-Fall still stubbed on 6+.
  */
 inline RoundResult playBaseRound(Rng& rng, const Config& cfg, Stats& st) {
   RoundResult res;
   const BoardGenResult gen = genBaseBoard(rng, cfg);
   res.board = gen.board;
-  res.heldAtEnd = gen.coinsPlaced; // provisional until hold/respin wiring
 
   const LineEvalResult lines = evaluateLines(gen.board, cfg);
   res.lineWin = round2(lines.totalX * cfg.bet);
   st.baseWon = round2(st.baseWon + res.lineWin);
 
-  // Feature loops (Coin Respin / Cash-Fall) stubbed — see bonus_game.hpp.
+  // Proto branch after lines: hold candidates are coins on this board.
+  const int heldCoins = lockTriggerCoinsAndCollectors(res.board);
+  const int armed = countArmedCollectors(res.board);
+  const bool collectorLanded = gen.collectorLanded || armed > 0;
+
+  if (heldCoins >= cfg.heldBonusTrigger) {
+    // 6+ held → Cash-Fall priority; same-spin collector discarded (not paid).
+    // Bonus loop still stubbed — no carry credit yet.
+    res.cashFall = true;
+    st.cashFallTrig++;
+    st.featureTrig++;
+    clearHeldFeatureCells(res.board);
+    res.heldAtEnd = 0;
+    res.bonusWin = 0.0;
+  } else if (collectorLanded && heldCoins >= 1) {
+    // Collector + ≥1 coin and <6 held → Coin Respin; collector arms; pays when done.
+    // Collector alone (0 coins) does not trigger.
+    res.coinRespin = true;
+    CoinRespinResult cr = playCoinRespin(rng, cfg, res.board, armed > 0 ? armed : 1);
+    res.board = cr.board;
+    res.collectWin = round2(cr.collectX * cfg.bet);
+    res.heldAtEnd = cr.heldAtEnd;
+    st.collectWon = round2(st.collectWon + res.collectWin);
+    st.collectTrig++; // armed-collector sweep resolved
+  } else {
+    // No Coin Respin (no collector, or collector with 0 coins) and under 6 —
+    // transient coins / lone collector do not carry.
+    clearHeldFeatureCells(res.board);
+    res.heldAtEnd = 0;
+  }
+
   res.total = round2(res.lineWin + res.collectWin + res.bonusWin);
   res.totalX = cfg.bet > 0.0 ? round2(res.total / cfg.bet) : 0.0;
   if (res.totalX > cfg.maxWinX) {
     res.totalX = cfg.maxWinX;
     res.total = round2(res.totalX * cfg.bet);
     res.winCapReached = true;
+    st.maxWinCap.hits++;
+    st.maxWinCap.won = round2(st.maxWinCap.won + res.total);
   }
   return res;
 }
