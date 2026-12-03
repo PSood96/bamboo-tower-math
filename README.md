@@ -2,7 +2,7 @@
 
 Coin Collector · Cash-Fall Towers math pack: modular C++ simulator (wild-descent layout), HTML proto reference, and design notes.
 
-Weight packs empty until authored; normal-cell fill uses a **scaffold** pay+wild pool (not a REELSETS weight table) so main-mode sims produce non-zero line RTP. Board-gen (collector → coins → fill) + line eval + harness are live; Coin Respin / Cash-Fall still stubbed.
+Base `Main1`/`Main2` reelsets authored (wild-descent paste for H1–H3 / L1–L5 / WW; WD H4 omitted); Main pack picks them equally @ 100. Scaffold pay+wild pool remains only for empty columns. Base knobs are live: `pCollectorLand=0.2`, `coinCountW={50,25,15,10,5,4,1}`, discrete `BOARD_COIN_VALUE_W()` cash table. Coin Respin is live (collector + ≥1 coin + &lt;6 held → `playCoinRespin`; `respinCoinCountW={50,25,20,15}`, `RESPIN_COIN_VALUE_W()` with 5000/500/10s/1/1). Cash-Fall still stubbed (natural 6+ discards collector, bonus credit 0).
 
 ## Layout
 
@@ -23,7 +23,7 @@ proto/           HTML prototype reference
 # or from cpp/
 cd cpp && c++ -std=c++17 -O2 -pthread -o test_bamboo_tower test_bamboo_tower.cpp && ./test_bamboo_tower
 
-# C++ sim (foundation — empty packs → RTP 0)
+# C++ sim (line + Coin Respin collect RTP; Cash-Fall stubbed)
 cd cpp && c++ -std=c++17 -O2 -pthread -o bamboo-tower main.cpp
 ./bamboo-tower --mode main --spins 10000
 ./bamboo-tower --mode respin --spins 10000
@@ -45,6 +45,27 @@ open proto/coin-collector-cashfall-proto7-visual.html
 | Cash-Fall | **6+** held coins → per-reel towers heights **3–7** · 3 spins/reel |
 | Modes | `main` · `respin` (coin-range pack) · `cashfall` (bonus path) |
 
+## Hit frequencies (sim summary)
+
+CSV `summary` rows + stderr progress report three paid-spin hit frequencies:
+
+| CSV label | Meaning |
+|-----------|---------|
+| `overall_hit_freq` | Any win this paid spin: `lineWin > 0` and/or `collectWin > 0` |
+| `line_hit_freq` | Line win: `lineWin > 0` |
+| `base_coin_hit_freq` | Base Coin Respin collect: `collectWin > 0` |
+
+## Variance (sim summary)
+
+CSV `summary` rows + end-of-sim stderr report population Var(win/bet) per paid spin (value in `avg_x`, wild-descent shape):
+
+| CSV label | Meaning |
+|-----------|---------|
+| `total_variance` | Var(total ×bet) |
+| `base_variance` | Var(line + collect ×bet) — base game, excludes Cash-Fall |
+| `line_variance` | Var(line ×bet) |
+| `base_coin_variance` | Var(collect ×bet) — Coin Respin collect |
+
 ## Sanity checks
 
 Same shape as wild-descent (`CHECK` asserts, no GoogleTest):
@@ -53,8 +74,12 @@ Same shape as wild-descent (`CHECK` asserts, no GoogleTest):
 - Reelset registration + non-negative weights
 - Blank mode weight-pack structure
 - Proto paytable / 30 paylines / line-eval smoke
-- RNG + coin/mult table smoke
-- Cash-Fall / base-round stubs return zero under empty packs
+- RNG + coin/mult + board coin-value table smoke
+- Base board-gen knobs (collector / coin count / empty-cell-only coins)
+- Coin Respin trigger / collect / open-cell-only new coins
+- Cash-Fall stub returns zero; natural 6+ discards collector
+- Hit-frequency counters (overall / line / base-coin) + CSV labels
+- Variance aggregators (total / base / line / base-coin) + CSV labels
 
 ## Agent rules (must follow)
 
@@ -68,5 +93,5 @@ Same shape as wild-descent (`CHECK` asserts, no GoogleTest):
 ## Status
 
 C++ foundation ported from wild-descent and rebranded for Cash-Fall / Bamboo Tower.
-Board gen, Coin Respin loop, and Cash-Fall step loop are **stubbed** for section-by-section work.
-Weight packs intentionally empty (no automatic retunes).
+Board gen + Coin Respin collect are live; Cash-Fall step loop remains stubbed.
+Do not retune `REELSETS()` unless asked (`Respin1`/`Bonus1` still empty).

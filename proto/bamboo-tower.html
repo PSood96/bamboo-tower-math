@@ -1,0 +1,2477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bamboo Tower — Cash-Fall (5×3 / 30 Lines)</title>
+<style>
+
+/* ===== Bamboo Tower WD-shell elevations ===== */
+:root{
+  --bg:#10162a;--panel:#19213a;--panel2:#212b49;--line:#2e3a5e;
+  --txt:#e9eefc;--dim:#95a2c8;--mute:#6f7ca3;
+  --amber:#f3ab3c;--ice:#5fd6f2;--win:#5ad992;--bad:#ff6470;--mag:#e35fae;
+  --coin:#e8b64a;--coll:#3fd0c7;--repl:#e05fa8;--wild:#8a7bf0;
+  --g:5px;
+  --c:min(76px,calc((100vw - 64px)/5));
+  --ease:cubic-bezier(.22,.9,.28,1);
+  --drop:cubic-bezier(.3,0,.25,1);
+}
+html,body{margin:0;padding:0;background:radial-gradient(1100px 650px at 50% -12%,#24305a,#10162a 62%),#10162a;color:var(--txt);
+  font-family:"Avenir Next","Segoe UI","Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px 12px 44px}
+button{font:inherit;color:var(--txt);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:#4a5a8a}
+button:disabled{opacity:.42;cursor:default}
+button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+h1{font-size:20px;font-weight:700;margin:0 0 2px;letter-spacing:.01em}
+.ver{font-size:12px;font-weight:600;color:var(--mute);margin-left:8px;letter-spacing:.04em;vertical-align:middle}
+.sub{font-size:12px;color:var(--mute);margin-bottom:14px;text-align:center}
+.tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px;margin-bottom:16px}
+.tabs button{background:transparent;border:1px solid transparent;padding:8px 18px;font-size:13px;color:var(--dim)}
+.tabs button.on{background:var(--panel2);border-color:var(--line);color:var(--txt)}
+.pane{display:none;width:100%;max-width:1220px}
+.pane.on{display:block}
+#paneGame.on{display:flex}
+.wrap{gap:18px;align-items:flex-start;flex-wrap:wrap;justify-content:center}
+.main{flex:0 1 auto;width:calc(var(--c)*5 + var(--g)*4 + 28px);max-width:100%;min-width:0;position:relative}
+.side{flex:1 1 300px;max-width:360px;min-width:270px;display:flex;flex-direction:column;gap:12px}
+@media (max-width:900px){.side{max-width:none;flex:1 1 100%;min-width:0}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.card h3{margin:0 0 10px;font-size:13px;font-weight:600;color:var(--dim)}
+
+/* Jackpot strip */
+.jpHud{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.jp{background:linear-gradient(180deg,#183552,#152443);border:1px solid #2f5c80;border-radius:10px;padding:7px 8px;text-align:center;position:relative;overflow:hidden}
+.jp .k{display:block;font-size:10px;color:#8fc4dc;letter-spacing:.08em;text-transform:uppercase}
+.jp .v{display:block;font-size:16px;font-weight:800;color:var(--amber)}
+.jp.land{animation:jpLand .55s ease-out}
+.jp.reward{animation:jpReward .9s ease-out}
+@keyframes jpLand{0%{transform:scale(1)}40%{transform:scale(1.08);box-shadow:0 0 18px rgba(243,171,60,.55)}100%{transform:scale(1)}}
+@keyframes jpReward{0%{filter:brightness(1)}30%{filter:brightness(1.6);box-shadow:0 0 28px rgba(90,217,146,.6)}100%{filter:brightness(1)}}
+.jp.mini .v{color:#b9c8ff}.jp.minor .v{color:#5fd6f2}.jp.major .v{color:var(--amber)}.jp.grand .v{color:#ffd27a}
+
+/* Feature HUD */
+.featHud{display:flex;gap:8px;margin-bottom:10px;align-items:stretch}
+.fh{flex:1;background:linear-gradient(180deg,#183552,#152443);border:1px solid #2f5c80;border-radius:10px;padding:7px 10px;text-align:center}
+.fh .k{display:block;font-size:11px;color:#8fc4dc}
+.fh .v{display:block;font-size:18px;font-weight:700}
+.fh .v.g{color:var(--win)}.fh .v.coin{color:var(--coin)}.fh .v.hot{color:var(--mag)}
+.modebar{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:linear-gradient(90deg,#1a2340,#141b33);border:1px solid var(--line);border-radius:12px;
+  padding:9px 14px;margin-bottom:10px;position:relative;overflow:hidden}
+.modebar .tag{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:700}
+.modebar .tag b{color:var(--ice)}
+.modebar.bonus{border-color:#8a5aa8;background:linear-gradient(90deg,#3a2255,#241a38)}
+.modebar.bonus .tag b{color:var(--repl)}
+.heldcount{font-size:11px;color:var(--dim)}
+.heldcount b{color:var(--coin);font-size:13px}
+.heldcount b.near{color:var(--amber);text-shadow:0 0 10px rgba(243,171,60,.8)}
+
+.boardwrap{position:relative;border-radius:14px;padding:12px;margin-bottom:8px;
+  background:linear-gradient(180deg,#0c1124,#141b33);border:1px solid #33416b;overflow:hidden}
+.boardwrap.flare::after{content:"";position:absolute;inset:-1px;border-radius:15px;pointer-events:none;
+  box-shadow:0 0 34px 3px rgba(243,171,60,.45)}
+.board{display:grid;grid-template-columns:repeat(5,var(--c));grid-auto-rows:var(--c);gap:var(--g);position:relative}
+.roundtag{position:absolute;top:6px;left:50%;transform:translateX(-50%);z-index:6;font-size:11px;padding:2px 10px;border-radius:20px;
+  background:#0c1124;border:1px solid var(--ice);color:var(--ice);opacity:0;transition:opacity .2s;white-space:nowrap;pointer-events:none}
+.roundtag.on{opacity:1}
+.winpop{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.6);z-index:7;opacity:0;pointer-events:none;
+  background:rgba(10,15,32,.9);border:1px solid var(--win);border-radius:12px;padding:8px 18px;text-align:center;transition:.2s}
+.winpop.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.winpop b{display:block;font-size:26px;color:var(--win)}
+.msg{font-size:12px;color:var(--dim);min-height:18px;margin:6px 0 4px;text-align:center}
+.msg.hot{color:var(--amber);font-weight:600}
+
+/* Beat line */
+.beatline{display:flex;align-items:center;gap:4px;margin:6px 0 2px;height:18px;opacity:.85}
+.beatline.off{opacity:.25}
+.beatline .tick{flex:1;height:4px;border-radius:2px;background:#1a2438;position:relative}
+.beatline .tick.on{background:var(--ice);box-shadow:0 0 8px rgba(95,214,242,.5)}
+.beatline .tick.mark::after{content:"";position:absolute;left:50%;top:-4px;width:2px;height:12px;margin-left:-1px;background:var(--amber)}
+.beatline .lab{font-size:10px;color:var(--mute);min-width:52px}
+
+/* Expand anim hook */
+.cell.expanding .symwrap{animation:symExpand .55s var(--ease)}
+@keyframes symExpand{0%{transform:scale(1)}40%{transform:scale(1.35);filter:brightness(1.4)}100%{transform:scale(1)}}
+
+/* Anticipation */
+.cell.antic .symwrap{animation:anticPulse .4s ease-in-out infinite}
+@keyframes anticPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.35) drop-shadow(0 0 8px var(--ice))}}
+
+.ctrl{margin-top:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:9px}
+.ctrl-top{display:flex;gap:10px;align-items:flex-end}
+.meter .k{display:block;font-size:11px;color:var(--mute)}
+.meter .v{display:block;font-size:17px;font-weight:700}
+.meter .v.win{color:var(--win)}
+.betctl{display:flex;align-items:center;gap:4px}
+.stepper{padding:2px 9px;font-size:15px;line-height:1.2}
+.ctrl-act{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}
+#spin{flex:1 1 140px;min-width:120px;font-size:18px;font-weight:700;padding:12px 14px;text-transform:uppercase;letter-spacing:.06em;
+  background:linear-gradient(180deg,#ffd27a,var(--amber) 55%,#c98418);color:#2a1a04;border-color:#e0a030}
+.buybtn,.speedbtn,.beatbtn,.xpressbtn{flex:0 0 auto;min-width:110px;padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;
+  text-align:left;line-height:1.1;text-transform:uppercase;letter-spacing:.05em}
+.buybtn .bt,.xpressbtn .bt,.speedbtn .bt,.beatbtn .bt{font-size:13px;font-weight:700}
+.buybtn .bd,.xpressbtn .bd,.speedbtn .bd,.beatbtn .bd{font-size:10px;font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:none}
+.buybtn{background:linear-gradient(180deg,#e35fae,#9a2f6e);border-color:#c45a8a;color:#fff}
+.buybtn .bd{color:#ffd0ea}
+.xpressbtn{background:linear-gradient(180deg,#5fd6f2,#2a8fad);color:#04263a;border-color:var(--ice)}
+.xpressbtn .bd{color:#06354a}
+.speedbtn,.beatbtn{background:var(--panel2);border-color:var(--line);min-width:100px;justify-content:center;align-items:center;font-size:12px;font-weight:700;color:var(--dim)}
+.beatbtn.on{border-color:var(--ice);color:var(--ice)}
+.gamblebtn{opacity:.42;cursor:not-allowed}
+.speedrow{display:flex;flex-wrap:wrap;gap:6px}
+.speedrow button{font-size:11px;padding:6px 10px}
+.speedrow button.on{border-color:var(--amber);color:var(--amber);background:#2e2616}
+
+.simbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;
+  background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--amber);border-radius:10px}
+.simbar .sim-lbl{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--amber)}
+.simbar .sim-auto,.simbar .sim-runs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+  margin-left:4px;padding-left:10px;border-left:1px solid var(--line)}
+.simbar select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:7px;
+  padding:6px 8px;font:inherit;font-weight:700;font-size:12px;cursor:pointer}
+.simbar .ghost{padding:7px 12px;font-size:11px;text-transform:uppercase;letter-spacing:.05em;background:var(--panel2)}
+#autoBtn.on{border-color:var(--amber);color:var(--amber)}
+
+.forcebox{display:grid;grid-template-columns:1fr 1fr;gap:5px;max-height:min(70vh,720px);overflow:auto;padding-right:2px}
+.forcebox button{font-size:11px;padding:6px 5px;text-align:left;line-height:1.25}
+.forcebox button.on{border-color:var(--amber);color:var(--amber);background:#2e2616}
+.forcebox .grp{grid-column:1/-1;font-size:11px;color:var(--mute);margin:8px 0 0;padding-top:4px;border-top:1px solid #253052}
+.forcebox .grp:first-child{margin-top:0;padding-top:0;border-top:0}
+.forcebox button.max{grid-column:1/-1;border-color:#7a5a20;background:#2b2210}
+.forcebox button.clr{grid-column:1/-1;font-size:11px;color:var(--dim)}
+.forcebox button small{display:block;font-size:9px;color:var(--mute);font-weight:400;margin-top:2px;text-transform:none;letter-spacing:0}
+.fnote{font-size:11px;color:var(--mute);margin-top:8px;line-height:1.45}
+table{border-collapse:collapse;width:100%}
+.ptab td{padding:4px 4px;font-size:12px;border-bottom:1px solid #253052}
+.ptab td.r{text-align:right}
+.ptab .mini{width:30px;height:30px;--c:30px;display:inline-flex;vertical-align:middle;margin-right:6px}
+.ptab .mini svg{width:100%;height:100%}
+.stats td,.stats th{padding:4px 2px;font-size:12px;text-align:left;border-bottom:1px solid #253052}
+.stats th{color:var(--mute);font-weight:500}
+.stats td b{font-weight:700}
+.stats tr.hero td{font-size:14px}
+.log{font-size:11.5px;line-height:1.5;max-height:240px;overflow:auto;color:var(--dim)}
+.log div{border-bottom:1px solid #212a46;padding:3px 0}
+.log b{color:var(--txt)}
+.simsbox{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.simsbox button{font-size:11px;padding:6px 10px}
+
+.ov{position:fixed;inset:0;background:rgba(6,9,20,.72);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+.ov.on{display:flex}
+.ovbox{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;text-align:center;max-width:420px;width:100%}
+.ovbox h2{margin:0 0 6px;font-size:18px}
+.ovbox .big{font-size:40px;font-weight:800;color:var(--ice);margin:6px 0}
+.ovbox p{font-size:13px;color:var(--dim);line-height:1.5;margin:6px 0 14px}
+.ovbox .go{font-size:15px;padding:10px 28px;background:linear-gradient(180deg,#2c9a6a,#1b6a48);border-color:#49c08b}
+.buys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.buyopt{padding:14px 8px;display:flex;flex-direction:column;gap:4px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.buyopt:disabled,.buyopt.disabled{opacity:.5;cursor:not-allowed}
+.buyopt .n{font-size:22px;font-weight:800;color:var(--ice)}
+.buyopt .s{font-size:12px;color:var(--dim)}
+.buyopt .p{font-size:13px;font-weight:700;margin-top:6px;color:var(--mute)}
+.buyopt .x{font-size:11px;color:var(--mute)}
+@media (max-width:480px){.buys{grid-template-columns:1fr}}
+
+.gc{display:grid;gap:14px}
+.gc .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:760px){.gc .two{grid-template-columns:1fr}}
+.gc p,.gc li{font-size:13px;color:var(--dim);line-height:1.6;max-width:75ch}
+.gc ul{margin:4px 0;padding-left:18px}
+.gc b{color:var(--txt)}
+.spec td{font-size:13px;padding:6px 4px;border-bottom:1px solid #253052}
+.spec td:first-child{color:var(--mute);width:42%}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.kbox .l{font-size:11px;color:var(--mute)}
+.kbox .n{font-size:22px;font-weight:800;margin-top:2px}
+.kbox .n.g{color:var(--win)}.kbox .n.a{color:var(--amber)}.kbox .n.i{color:var(--ice)}
+.kbox .s{font-size:11px;color:var(--dim);margin-top:2px}
+.blueprint{display:grid;gap:10px}
+.bp{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px}
+.bp h4{margin:0 0 8px;font-size:14px;color:var(--ice)}
+.bp .flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.bp .chip{background:#0a0f20;border:1px solid #33416b;border-radius:8px;padding:6px 10px;font-size:12px}
+.bp .arrow{color:var(--mute)}
+.mg{display:grid;grid-template-columns:repeat(5,14px);gap:2px;padding:4px;background:#0a0f20;border-radius:6px}
+.mg i{width:14px;height:14px;border-radius:3px;background:#222c4a;display:block}
+.mg i.on{background:var(--amber)}
+.mg i.coin{background:var(--coin)}
+.mg i.coll{background:var(--coll)}
+.mg i.noslot{background:transparent;border:1px dashed #33416b}
+.atlas{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}
+.atlas .pl{background:#0f1529;border:1px solid #232d4c;border-radius:8px;padding:5px;text-align:center}
+.atlas .no{font-size:10px;color:var(--mute);margin-bottom:3px}
+.linesnote{font-size:13px;color:var(--dim);margin-bottom:12px;max-width:75ch}
+.linesgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.lineCard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}
+.lineCard .lbl{font-size:11px;color:var(--mute);margin-bottom:4px}
+.lineCard svg{width:100%;height:auto;display:block}
+.simctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.simctl select{font:inherit;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px}
+.prog{height:6px;background:#0a0f20;border-radius:4px;overflow:hidden;margin-top:10px}
+.prog i{display:block;height:100%;width:0;background:var(--ice)}
+.cert-banner{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#04263a;background:var(--mute);border-radius:6px;padding:3px 8px;margin-right:8px}
+.cert-note{font-size:12px;color:var(--mute);margin:0 0 12px}
+.placeholder-tag{font-size:10px;color:var(--amber);letter-spacing:.06em;text-transform:uppercase}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}}
+
+/* --- proto7 feature / symbol CSS --- */
+.cell.low{background:linear-gradient(180deg,#2a2442,#1c172e)}
+.cell.high{background:linear-gradient(180deg,#332748,#201832)}
+.cell.wild{background:radial-gradient(120% 120% at 50% 20%,#7d5ff0,#3d1f8c 62%,#241155 100%);
+  box-shadow:inset 0 0 0 1px rgba(210,190,255,.5),0 0 20px rgba(138,123,240,.35)}
+.cell.coll{background:radial-gradient(120% 120% at 50% 20%,#66f2e6,#0f8f8a 62%,#05463f 100%);
+  box-shadow:inset 0 0 0 1px rgba(190,255,248,.55),0 0 22px rgba(63,208,199,.4)}
+.cell.repl{background:radial-gradient(120% 120% at 50% 20%,#ff9ed2,#b81f74 62%,#5e0a38 100%);
+  box-shadow:inset 0 0 0 1px rgba(255,205,235,.55),0 0 22px rgba(224,95,168,.4)}
+.cell.blank{background:linear-gradient(180deg,#221c34,#171326);box-shadow:inset 0 2px 10px rgba(0,0,0,.45)}
+
+/* ---------- coin ---------- */
+.cell.coin{background:radial-gradient(circle at 50% 38%,#6b5018,#2c2313 74%)}
+.cell.coin .coinface{width:72%;height:72%;border-radius:50%;
+  background:
+    radial-gradient(circle at 36% 28%,#fff3cd,#ffd469 34%,var(--coin) 58%,#a5760f 84%,#6d4c05 100%);
+  display:flex;align-items:center;justify-content:center;font-weight:900;
+  font-size:calc(var(--c)*.2);color:#4a3105;letter-spacing:-.02em;
+  box-shadow:inset 0 0 0 2px rgba(74,49,5,.85),inset 0 3px 6px rgba(255,255,255,.55),
+             inset 0 -5px 10px rgba(90,60,0,.5),0 3px 10px rgba(0,0,0,.45);
+  position:relative;overflow:hidden;text-shadow:0 1px 0 rgba(255,244,205,.7)}
+/* a coin drawn before it has been given a value (the opening board only)
+   still reads as a minted coin rather than a blank disc */
+.cell.coin .coinface:empty::before{content:"";width:36%;height:36%;border-radius:50%;
+  box-shadow:inset 0 0 0 2px rgba(74,49,5,.4)}
+.cell.coin .coinface::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(104deg,transparent 40%,rgba(255,255,255,.75) 50%,transparent 60%);
+  background-size:260% 100%;animation:coinShine 3.4s ease-in-out infinite}
+@keyframes coinShine{0%{background-position:190% 0}55%{background-position:-90% 0}100%{background-position:-90% 0}}
+.cell.held{box-shadow:inset 0 0 0 2px var(--coin),0 0 18px rgba(232,182,74,.38)}
+.cell.coin.boosted .coinface{
+  background:radial-gradient(circle at 36% 28%,#fff0fb,#ffc0ec 30%,#f58ad0 58%,#9c2a74 88%,#5e0a38 100%);
+  color:#4a0730;box-shadow:inset 0 0 0 2px rgba(74,7,48,.85),inset 0 3px 6px rgba(255,255,255,.6),
+             inset 0 -5px 10px rgba(110,10,70,.5),0 3px 12px rgba(224,95,168,.5)}
+.cell.coin.boosted{box-shadow:inset 0 0 0 2px var(--repl),0 0 20px rgba(224,95,168,.45)}
+
+/* ---------- multiplier ---------- */
+.cell.mult{background:radial-gradient(circle at 50% 40%,#571f57,#25102a 74%)}
+.cell.mult .multface{width:72%;height:72%;border-radius:22%;transform:rotate(45deg);
+  background:radial-gradient(circle at 36% 28%,#ffe2f7,#ff8ed4 40%,#e05fa8 62%,#7a1a5c 100%);
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:inset 0 0 0 2px rgba(74,15,58,.9),inset 0 3px 8px rgba(255,255,255,.5),
+             0 3px 12px rgba(224,95,168,.5);
+  animation:multSpin 2.6s ease-in-out infinite}
+@keyframes multSpin{0%,100%{transform:rotate(45deg) scale(1)}50%{transform:rotate(45deg) scale(1.06)}}
+.cell.mult .multface span{display:block;transform:rotate(-45deg);font-weight:900;
+  font-size:calc(var(--c)*.2);color:#3a0a2c;text-shadow:0 1px 0 rgba(255,220,245,.6)}
+
+/* ---------- reel motion ---------- */
+.board.spin .cell:not(.held):not(.locked-armed):not(.locked):not(.noslot) .symwrap{
+  animation:reelBlur .13s linear infinite}
+@keyframes reelBlur{
+  0%{transform:translateY(-58%);filter:blur(5px);opacity:.55}
+  50%{transform:translateY(0);filter:blur(7px);opacity:.95}
+  100%{transform:translateY(58%);filter:blur(5px);opacity:.55}
+}
+.cell.reveal .symwrap{animation:reelLand .34s var(--drop) both;animation-delay:var(--rd,0ms)}
+@keyframes reelLand{
+  0%{transform:translateY(-72%);filter:blur(5px);opacity:0}
+  62%{transform:translateY(6%);filter:blur(0);opacity:1}
+  100%{transform:translateY(0);filter:blur(0);opacity:1}
+}
+.cell.pop{animation:cellPop .42s var(--ease)}
+@keyframes cellPop{0%{transform:scale(.72)}55%{transform:scale(1.07)}100%{transform:scale(1)}}
+.cell.lockin::before{content:"";position:absolute;inset:0;border-radius:10px;pointer-events:none;
+  box-shadow:0 0 0 3px rgba(255,214,126,.95),0 0 26px rgba(245,178,58,.85);
+  animation:lockRing .6s var(--ease) forwards}
+@keyframes lockRing{0%{transform:scale(1.35);opacity:0}30%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
+
+/* ---------- win presentation ---------- */
+.board.dim .cell{filter:grayscale(.95) brightness(.28);opacity:.5;transition:filter .2s,opacity .2s}
+.board.dim .cell.win,.board.dim .cell.held{filter:none;opacity:1}
+.board.dim .cell.win{background:linear-gradient(180deg,#4a3a18,#2c2210);
+  box-shadow:inset 0 0 0 2px rgba(255,214,126,.95),inset 0 0 22px rgba(245,178,58,.35),
+             0 0 26px rgba(245,178,58,.6);z-index:3}
+.board.dim .cell.win .symwrap{animation:winPulse 1s ease-in-out infinite}
+@keyframes winPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+.lineLayer{position:absolute;inset:0;pointer-events:none;z-index:6;overflow:visible}
+.lineLayer polyline{fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;
+  filter:drop-shadow(0 0 7px currentColor)}
+.lineTag{position:absolute;z-index:7;pointer-events:none;font-size:9.5px;font-weight:800;
+  background:#140f22;border:1px solid currentColor;border-radius:999px;padding:1px 7px;
+  transform:translate(-50%,-50%);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.cell.flash{animation:cellflash .5s ease}
+@keyframes cellflash{0%{box-shadow:0 0 0 0 rgba(245,178,58,.9) inset}100%{box-shadow:0 0 0 0 rgba(245,178,58,0) inset}}
+.cell.locked{opacity:.34;filter:saturate(.4)}
+.cell.noslot{background:transparent;border:1px dashed rgba(255,255,255,.07);box-shadow:none}
+.cell .tow-fill{position:absolute;left:5px;top:4px;font-size:8.5px;color:var(--dim);letter-spacing:.05em;
+  font-variant-numeric:tabular-nums;z-index:4;text-shadow:0 1px 2px #000}
+.cell.towerfull .tow-fill{color:var(--acc2)}
+.cell .specialicon{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-size:calc(var(--c)*.42);font-weight:900;background:rgba(14,11,24,.8);border-radius:10px;z-index:5;
+  animation:sfpop .52s var(--ease)}
+.specialicon.sf-heart{color:#ff5c8a;text-shadow:0 0 18px rgba(255,92,138,.9)}
+.specialicon.sf-coll{color:var(--coll);text-shadow:0 0 18px rgba(63,208,199,.9)}
+.specialicon.sf-repl{color:var(--repl);text-shadow:0 0 18px rgba(224,95,168,.9)}
+.specialicon.sf-mult{color:#e05fa8;font-size:calc(var(--c)*.3);text-shadow:0 0 18px rgba(224,95,168,.9)}
+@keyframes sfpop{0%{transform:scale(.55);opacity:0}25%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:1}}
+.cell .pendingicon{position:absolute;top:4px;right:5px;font-size:10px;font-weight:900;color:var(--coll);
+  z-index:4;text-shadow:0 0 8px rgba(63,208,199,.9);animation:pendingpulse 1.4s ease-in-out infinite}
+@keyframes pendingpulse{0%,100%{opacity:.45}50%{opacity:1}}
+.cell.coll.locked-armed{box-shadow:inset 0 0 0 2px var(--coll),0 0 22px rgba(63,208,199,.55);
+  animation:pendingpulse 1.6s ease-in-out infinite}
+
+/* tower cash-out sweep */
+.cell.towerpay::after{content:"";position:absolute;inset:0;border-radius:10px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(255,224,150,0),rgba(255,224,150,.85),rgba(255,224,150,0));
+  animation:towerSweep .7s var(--ease) forwards}
+@keyframes towerSweep{0%{transform:translateY(110%);opacity:0}25%{opacity:1}100%{transform:translateY(-110%);opacity:0}}
+
+/* replicator beam */
+.beam{position:absolute;height:3px;border-radius:2px;pointer-events:none;z-index:8;transform-origin:0 50%;
+  background:linear-gradient(90deg,rgba(224,95,168,0),rgba(255,170,220,.95),rgba(224,95,168,0));
+  box-shadow:0 0 14px rgba(224,95,168,.9);animation:beamGo .55s ease-out both}
+@keyframes beamGo{0%{transform:scaleX(0);opacity:0}25%{opacity:1}100%{transform:scaleX(1);opacity:0}}
+
+.flying-coin{position:fixed;border-radius:50%;pointer-events:none;z-index:999;
+  background:radial-gradient(circle at 36% 28%,#fff3cd,#ffd469 34%,var(--coin) 58%,#a5760f 84%,#6d4c05 100%);
+  display:flex;align-items:center;justify-content:center;font-weight:900;color:#4a3105;
+  box-shadow:inset 0 0 0 2px rgba(74,49,5,.85),0 6px 18px rgba(0,0,0,.5);
+  animation:coinRise .55s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes coinRise{
+  0%{transform:translateY(0) scale(1) rotate(0);opacity:1}
+  18%{transform:translateY(14px) scale(1.08) rotate(-6deg);opacity:1}
+  70%{opacity:1}
+  100%{transform:translateY(-190px) scale(.6) rotate(18deg);opacity:0}
+}
+#board.rising{transition:opacity .3s ease;opacity:.35}
+
+/* per-reel bonus counter strip */
+.reelcounters{display:none;grid-template-columns:repeat(5,var(--c));gap:6px;margin-bottom:7px}
+.reelcounters.on{display:grid}
+.rc{text-align:center;font-size:9px;color:var(--dim);letter-spacing:.05em;
+  background:linear-gradient(180deg,#2a2342,#1c1730);border:1px solid var(--line);border-radius:8px;
+  padding:5px 0 4px;transition:.25s;position:relative;overflow:hidden}
+.rc b{display:block;font-size:14px;color:var(--acc2);font-variant-numeric:tabular-nums;line-height:1.15;
+  transition:.2s}
+.rc.live{border-color:rgba(245,178,58,.5);box-shadow:0 0 14px rgba(245,178,58,.22)}
+.rc.dead{opacity:.32;filter:saturate(.3)}
+.rc.dead b{color:var(--bad)}
+.rc.tick b{animation:rcTick .5s var(--ease)}
+@keyframes rcTick{0%{transform:scale(1)}40%{transform:scale(1.38)}100%{transform:scale(1)}}
+.rc.reset{animation:rcReset .6s var(--ease)}
+@keyframes rcReset{0%{box-shadow:0 0 0 0 rgba(63,208,199,.8)}100%{box-shadow:0 0 0 14px rgba(63,208,199,0)}}
+
+/* ---------- win / status ---------- */
+.winline{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0 4px;min-height:26px}
+.winline .amt{font-size:22px;font-weight:800;color:var(--win);font-variant-numeric:tabular-nums;
+  transition:color .3s;letter-spacing:-.01em}
+.winline .amt.big{color:var(--acc2);text-shadow:0 0 18px rgba(245,178,58,.65)}
+.winline .amt.bump{animation:amtBump .4s var(--ease)}
+@keyframes amtBump{0%{transform:scale(1)}45%{transform:scale(1.16)}100%{transform:scale(1)}}
+.msg{text-align:center;font-size:11px;color:var(--dim);min-height:16px;margin-bottom:6px;
+  transition:color .25s}
+.msg.hot{color:var(--acc2)}
+
+/* ---------- meters / controls ---------- */
+.meters{display:flex;justify-content:space-between;background:rgba(25,21,39,.9);border:1px solid var(--line);
+  border-radius:12px;padding:10px 14px;margin-bottom:10px;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.meter{display:flex;flex-direction:column;gap:2px}
+.meter .l{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.meter .v{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+
+.betrow{display:flex;align-items:center;gap:8px;background:rgba(25,21,39,.9);border:1px solid var(--line);
+  border-radius:12px;padding:8px 12px;margin-bottom:10px}
+.betrow button{width:32px;height:32px;border-radius:9px;background:var(--panel2);border:1px solid var(--line2);
+  color:var(--txt);font-size:17px;cursor:pointer;transition:.15s}
+.betrow button:hover{background:#2e2748;border-color:var(--acc)}
+.betrow button:active{transform:scale(.93)}
+.betrow .betval{flex:1;text-align:center;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+
+.spinrow{display:flex;gap:8px;margin-bottom:10px}
+#spin{flex:1;height:54px;border-radius:13px;border:none;cursor:pointer;font-size:13px;letter-spacing:.12em;
+  text-transform:uppercase;font-weight:900;color:#241605;position:relative;overflow:hidden;
+  background:linear-gradient(180deg,#ffe4a8,var(--acc2) 38%,var(--acc));
+  box-shadow:0 5px 0 #8a611a,0 10px 22px rgba(245,178,58,.25);transition:.12s}
+#spin::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(104deg,transparent 42%,rgba(255,255,255,.55) 50%,transparent 58%);
+  background-size:260% 100%;animation:coinShine 4.5s ease-in-out infinite}
+#spin:hover:not(:disabled){filter:brightness(1.06)}
+#spin:active:not(:disabled){transform:translateY(3px);box-shadow:0 2px 0 #8a611a}
+#spin:disabled{opacity:.5;cursor:default;box-shadow:0 5px 0 #6a4a13}
+#spin:disabled::after{animation:none;opacity:0}
+#autoBtn{width:78px;border-radius:13px;border:1px solid var(--line2);background:var(--panel2);color:var(--txt);
+  font-size:10px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;transition:.18s}
+#autoBtn:hover{background:#2e2748}
+#autoBtn.on{border-color:var(--win);color:var(--win);box-shadow:0 0 16px rgba(79,217,138,.28)}
+
+.speedrow{display:flex;gap:4px;background:rgba(25,21,39,.9);border:1px solid var(--line);border-radius:12px;
+  padding:5px;margin-bottom:10px}
+.speedrow button{flex:1;background:transparent;border:1px solid transparent;border-radius:8px;padding:7px 2px;
+  font-size:9.5px;letter-spacing:.02em;color:var(--dim);cursor:pointer;transition:.15s}
+.speedrow button:hover{color:var(--txt)}
+.speedrow button.on{background:var(--panel2);border-color:var(--line2);color:var(--acc2)}
+
+/* ---------- cheats ---------- */
+.panel{background:rgba(25,21,39,.9);border:1px solid var(--line);border-radius:12px;padding:12px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.panel h3{margin:0 0 8px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.cheatgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cheatgrid button{grid-column:span 2;text-align:left;background:var(--panel2);border:1px solid var(--line);
+  border-radius:9px;padding:8px 10px;color:var(--txt);font-size:11px;cursor:pointer;line-height:1.35;
+  transition:.15s}
+.cheatgrid button:hover{border-color:var(--line2);background:#2b2444}
+.cheatgrid button small{display:block;color:var(--dim);font-size:9px;margin-top:1px}
+.cheatgrid button.on{border-color:var(--acc);color:var(--acc2);box-shadow:0 0 14px rgba(245,178,58,.2)}
+.cheatgrid button.max{border-color:#7a5f22}
+.cheatgrid button.clear{grid-column:span 2;text-align:center;color:var(--bad);background:transparent}
+
+/* ---------- paytable ---------- */
+.paytable{width:100%;border-collapse:collapse;font-size:11px}
+.paytable th{text-align:left;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
+  padding:4px 6px;border-bottom:1px solid var(--line)}
+.paytable td{padding:5px 6px;border-bottom:1px solid #2a2440}
+.paytable td.sym{font-weight:700}
+.paytable td.num{text-align:right;font-variant-numeric:tabular-nums;color:var(--win)}
+.paytable .pill{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;
+  border-radius:6px;margin-right:7px;vertical-align:-6px;background:linear-gradient(180deg,#2a2442,#1c172e);
+  border:1px solid rgba(255,255,255,.07)}
+.paytable .pill svg{width:100%;height:100%;display:block}
+
+/* ---------- log ---------- */
+.log{background:rgba(25,21,39,.9);border:1px solid var(--line);border-radius:12px;padding:10px 12px;
+  max-height:150px;overflow:auto;font-size:10.5px;color:var(--dim);display:flex;flex-direction:column-reverse;gap:3px}
+.log div{animation:logIn .3s ease}
+@keyframes logIn{0%{opacity:0;transform:translateY(-4px)}100%{opacity:1;transform:none}}
+.log div b{color:var(--txt)}
+
+/* ---------- card tab ---------- */
+.cardwrap{display:flex;flex-direction:column;align-items:center;gap:16px;width:100%;max-width:900px;margin:0 auto}
+.cardwrap img{width:100%;max-width:900px;border-radius:10px;border:1px solid var(--line);display:block}
+.cardnote{font-size:10.5px;color:var(--dim);text-align:center;max-width:640px}
+
+/* ---------- paylines tab ---------- */
+.linesnote{font-size:10.5px;color:var(--dim);text-align:center;max-width:680px;margin:0 auto 14px}
+.linesgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;max-width:1100px;margin:0 auto}
+.lineCard{background:rgba(25,21,39,.9);border:1px solid var(--line);border-radius:10px;padding:6px;text-align:center;
+  transition:.15s}
+.lineCard:hover{border-color:var(--line2);transform:translateY(-2px)}
+.lineCard .lbl{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:3px}
+.lineCard svg{width:100%;display:block}
+
+/* ---------- stats tab ---------- */
+.statsgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:900px;
+  margin:0 auto 14px}
+.stat{background:rgba(25,21,39,.9);border:1px solid var(--line);border-radius:12px;padding:12px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.stat .l{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+.stat .v{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+#statsReset{display:block;margin:0 auto;background:var(--panel2);border:1px solid var(--line2);color:var(--txt);
+  border-radius:10px;padding:8px 18px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;
+  transition:.15s}
+#statsReset:hover{background:#2e2748}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;
+    transition-duration:.01ms !important}
+}
+
+</style>
+</head>
+<body>
+<h1>Bamboo Tower <span class="ver">v0.1.0-visual</span></h1>
+<div class="sub">Coin Collector · Cash-Fall Towers · 5×3 · 30 lines · visual proto synced to cpp/config.hpp</div>
+
+<div class="tabs" role="tablist">
+  <button id="tabGame" class="on" type="button">Prototype</button>
+  <button id="tabLines" type="button">Paylines</button>
+  <button id="tabCard" type="button">Game Card</button>
+  <button id="tabStats" type="button">Stats</button>
+</div>
+
+<div class="pane wrap on" id="paneGame">
+  <div class="main" id="mainCol">
+    <div class="jpHud" id="jpHud" aria-label="Jackpot strip">
+      <div class="jp mini" id="jpMini"><span class="k">Mini</span><span class="v">100</span></div>
+      <div class="jp minor" id="jpMinor"><span class="k">Minor</span><span class="v">500</span></div>
+      <div class="jp major" id="jpMajor"><span class="k">Major</span><span class="v">1000</span></div>
+      <div class="jp grand" id="jpGrand"><span class="k">Grand</span><span class="v">5000</span></div>
+    </div>
+
+    <div class="featHud" id="featHud">
+      <div class="fh"><span class="k">Mode</span><span class="v" id="modeLab">Base</span></div>
+      <div class="fh"><span class="k">Held coins</span><span class="v coin" id="heldNum">0 / 6</span></div>
+      <div class="fh"><span class="k">Feature win</span><span class="v g" id="fhWin">0.00</span></div>
+    </div>
+
+    <div id="modebar" class="modebar">
+      <div class="tag">Mode: <b id="modeLab2">Base Game</b></div>
+      <div class="heldcount" id="heldLab">Held: <b id="heldNum2">0</b> / 6 → Cash-Fall</div>
+    </div>
+
+    <div class="boardwrap" id="boardwrap">
+      <div id="reelcounters" class="reelcounters"></div>
+      <div class="roundtag" id="roundTag"></div>
+      <div id="board" class="board"></div>
+      <div class="winpop" id="winPop"></div>
+    </div>
+
+    <div class="beatline" id="beatLine" title="Step beat line">
+      <span class="lab">Beat</span>
+      <div class="tick" data-i="0"></div>
+      <div class="tick" data-i="1"></div>
+      <div class="tick" data-i="2"></div>
+      <div class="tick" data-i="3"></div>
+      <div class="tick" data-i="4"></div>
+    </div>
+
+    <div class="msg" id="msg">Place your bet and spin. Board gen / Coin Respin match live C++ knobs.</div>
+
+    <div class="ctrl">
+      <div class="ctrl-top">
+        <div class="meter"><span class="k">Balance</span><span class="v" id="mBal">1,000.00</span></div>
+        <div class="meter" style="margin-left:auto">
+          <span class="k">Bet</span>
+          <div class="betctl">
+            <button class="stepper" id="betDown" aria-label="Lower bet" type="button">−</button>
+            <span class="v" id="mBet" style="min-width:72px;text-align:center">1.00</span>
+            <button class="stepper" id="betUp" aria-label="Raise bet" type="button">+</button>
+          </div>
+        </div>
+        <div class="meter" style="margin-left:auto;text-align:right"><span class="k">Win</span><span class="v win" id="mWin">0.00</span></div>
+      </div>
+      <div class="ctrl-act" id="baseControls">
+        <button id="spin" type="button">Spin</button>
+        <button class="buybtn" id="buyBtn" type="button" title="Bonus Buy — awaiting math">
+          <span class="bt">Bonus Buy</span>
+          <span class="bd">awaiting math</span>
+        </button>
+        <button class="xpressbtn" id="xpressBtn" type="button" title="Xpress — awaiting math">
+          <span class="bt">Xpress</span>
+          <span class="bd">awaiting math</span>
+        </button>
+        <button class="beatbtn on" id="beatBtn" type="button" aria-pressed="true">
+          <span class="bt">Beat Line</span>
+          <span class="bd">On</span>
+        </button>
+        <button class="gamblebtn" id="gambleBtn" type="button" disabled title="Gamble disabled">
+          Gamble
+        </button>
+      </div>
+      <div class="speedrow" id="speedCtl" aria-label="Game speed"></div>
+      <div class="simbar" id="simBar">
+        <span class="sim-lbl">Sim / Auto</span>
+        <div class="sim-auto">
+          <span style="font-size:11px;color:var(--mute)">Autoplay</span>
+          <select id="autoCount" aria-label="Auto spin count">
+            <option>50</option>
+            <option selected>100</option>
+            <option>250</option>
+            <option>500</option>
+            <option>1000</option>
+          </select>
+          <button class="ghost" id="autoBtn" type="button">AUTO</button>
+        </div>
+        <div class="sim-runs" id="simRunsProto">
+          <button class="ghost" id="run1k" type="button">1K</button>
+          <button class="ghost" id="run5k" type="button">5K</button>
+          <button class="ghost" id="run10k" type="button">10K</button>
+          <button class="ghost" id="run100k" type="button">100K</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h3>Demo Forcing / Cheats</h3>
+      <div class="forcebox" id="forceBox"></div>
+      <div class="fnote" id="forceNote">Arm a cheat, then spin. C++ trigger cheats + Cash-Fall demos; PLACEHOLDER jackpot/rarest entries still awaiting math.</div>
+    </div>
+    <div class="card">
+      <h3>Paytable <span style="font-weight:400;color:var(--mute);font-size:11px">cpp paytableTotalBet · 5 / 4 / 3 × bet</span></h3>
+      <table class="ptab" id="payTable"></table>
+    </div>
+    <div class="card">
+      <h3>Live Session Stats</h3>
+      <table class="stats">
+        <tr><th></th><th>this session</th><th>note</th></tr>
+        <tr class="hero"><td>RTP</td><td><b id="ssRtp">—</b></td><td>session</td></tr>
+        <tr><td>Spins</td><td><b id="ssSpins">0</b></td><td>—</td></tr>
+        <tr><td>Overall HF</td><td><b id="ssOverallHf">—</b></td><td>line and/or collect</td></tr>
+        <tr><td>Line HF</td><td><b id="ssLineHf">—</b></td><td>lineWin &gt; 0</td></tr>
+        <tr><td>Base coin HF</td><td><b id="ssCoinHf">—</b></td><td>collectWin &gt; 0</td></tr>
+        <tr><td>Bonus hit rate</td><td><b id="ssBonusHit">—</b></td><td>Cash-Fall</td></tr>
+        <tr><td>Bonuses landed</td><td><b id="ssBonuses">0</b></td><td>—</td></tr>
+        <tr><td>Bet total</td><td><b id="ssBet">0.00</b></td><td>—</td></tr>
+        <tr><td>Win total</td><td><b id="ssWon">0.00</b></td><td>—</td></tr>
+        <tr><td>RTP · base lines</td><td><b id="ssRtpBase">—</b></td><td>split</td></tr>
+        <tr><td>RTP · respin collect</td><td><b id="ssRtpRespin">—</b></td><td>split</td></tr>
+        <tr><td>RTP · Cash-Fall</td><td><b id="ssRtpBonus">—</b></td><td>split</td></tr>
+        <tr><td>Max win</td><td><b id="ssMax">—</b></td><td>—</td></tr>
+        <tr><td>Highest base win</td><td><b id="ssHiBase">—</b></td><td>—</td></tr>
+        <tr><td>Highest bonus win</td><td><b id="ssHiBonus">—</b></td><td>—</td></tr>
+        <tr><td>Last spin win</td><td><b id="ssLast">—</b></td><td>—</td></tr>
+        <tr><td>Last bonus win</td><td><b id="ssLastBonus">—</b></td><td>—</td></tr>
+      </table>
+      <div class="simsbox" id="simsBox">
+        <span style="width:100%;font-size:11px;color:var(--mute)">Sims (visual · live C++ knobs)</span>
+        <button type="button" data-n="1000">1k</button>
+        <button type="button" data-n="5000">5k</button>
+        <button type="button" data-n="10000">10k</button>
+        <button type="button" data-n="100000">100k</button>
+      </div>
+      <div id="simNote" style="font-size:11px;color:var(--mute);margin-top:6px"></div>
+      <button id="ssReset" style="width:100%;font-size:12px;margin-top:8px" type="button">Reset Session</button>
+    </div>
+    <div class="card">
+      <h3>Spin Log</h3>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+</div>
+
+<div class="pane" id="paneLines">
+  <div class="card">
+    <h3>Paylines — 30 fixed L→R</h3>
+    <div class="linesnote">Each diagram is one line path across the 5×3 board. Wild substitutes for lows/highs. Feature symbols break the run.</div>
+    <div class="linesgrid" id="linesGrid"></div>
+  </div>
+</div>
+
+<div class="pane" id="paneCard"><div id="cardBody" class="gc"></div></div>
+<div class="pane" id="paneStats"><div id="statsBody" class="gc"></div></div>
+
+<div class="ov" id="ovBuy"><div class="ovbox" style="max-width:560px">
+  <h2>Bonus Buy / Xpress</h2>
+  <p>Scaffold only — costs and free-spin / feature packs are <b>awaiting math</b>. Entries are empty placeholders.</p>
+  <div class="buys" id="buyOpts">
+    <button class="buyopt disabled" type="button" disabled>
+      <span class="n">?</span><span class="s">Bonus Buy A</span>
+      <span class="p">cost — awaiting math</span><span class="x">FS / feature — awaiting math</span>
+    </button>
+    <button class="buyopt disabled" type="button" disabled>
+      <span class="n">?</span><span class="s">Bonus Buy B</span>
+      <span class="p">cost — awaiting math</span><span class="x">FS / feature — awaiting math</span>
+    </button>
+    <button class="buyopt disabled" type="button" disabled>
+      <span class="n">?</span><span class="s">Xpress</span>
+      <span class="p">cost — awaiting math</span><span class="x">pack — awaiting math</span>
+    </button>
+  </div>
+  <button id="buyCancel" type="button">Cancel</button>
+</div></div>
+
+<div class="ov" id="ovIntro"><div class="ovbox">
+  <h2 id="inTitle">Cash-Fall Bonus</h2>
+  <div class="big" id="inBig">Towers</div>
+  <p id="inSub">Coins rise into per-reel towers (heights 3–7). Each reel starts with 3 spins. Auto-starts shortly…</p>
+  <button class="go" id="inGo" type="button">Start</button>
+</div></div>
+
+<div class="ov" id="ovEnd"><div class="ovbox">
+  <h2 id="enTitle">Bonus Complete</h2>
+  <div class="big" id="enBig" style="color:var(--win)">0.00</div>
+  <p id="enSub"></p>
+  <button class="go" id="enGo" type="button">Collect</button>
+</div></div>
+
+<script>
+"use strict";
+
+const $=s=>document.querySelector(s);
+const R2=n=>(Math.round(n*100)/100).toFixed(2);
+const R2N=n=>Math.round(n*100)/100; // same rounding, returned as a number (not a display string)
+const rnd=(a)=>a[Math.floor(Math.random()*a.length)];
+const REELS=5, ROWS=3;
+const TOWER_H=[3,4,5,6,7];
+
+/* ============================================================
+   SPEED  — 0.5× / 1× / 2× / 4× / 10×
+   sp(ms) scales every delay in the prototype: higher speed => shorter waits.
+   ============================================================ */
+const SPEEDS=[
+  {k:'slow', lab:'0.5×', mul:0.5},
+  {k:'norm', lab:'1×', mul:1},
+  {k:'fast', lab:'2×', mul:2},
+  {k:'faster', lab:'4×', mul:4},
+  {k:'turbo', lab:'10×', mul:10},
+];
+let speedIdx=1;
+let beatOn=true;
+const sp=ms=>Math.max(8, ms/SPEEDS[speedIdx].mul);
+const wait=ms=>new Promise(res=>setTimeout(res,sp(ms)));
+function renderSpeedRow(){
+  const row=document.getElementById('speedCtl'); if(!row) return;
+  row.innerHTML='';
+  SPEEDS.forEach((s,i)=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.textContent=s.lab;
+    b.className=i===speedIdx?'on':'';
+    b.onclick=()=>{ speedIdx=i; renderSpeedRow(); };
+    row.appendChild(b);
+  });
+}
+function beatMark(col){
+  const bl=document.getElementById('beatLine');
+  if(!bl||!beatOn) return;
+  bl.querySelectorAll('.tick').forEach((t,i)=>{
+    t.classList.toggle('on', i<=col);
+    t.classList.toggle('mark', i===col);
+  });
+}
+function beatClear(){
+  const bl=document.getElementById('beatLine');
+  if(!bl) return;
+  bl.querySelectorAll('.tick').forEach(t=>t.classList.remove('on','mark'));
+}
+function overlay(id, btnId, autoMs){
+  return new Promise(resolve=>{
+    const ov=document.getElementById(id);
+    if(!ov){ resolve(); return; }
+    ov.classList.add('on');
+    let done=false;
+    const finish=()=>{
+      if(done) return; done=true;
+      ov.classList.remove('on');
+      resolve();
+    };
+    const btn=btnId?document.getElementById(btnId):null;
+    if(btn) btn.onclick=finish;
+    const ms=(autoMs||2500)/SPEEDS[speedIdx].mul;
+    setTimeout(finish, Math.max(400, ms));
+  });
+}
+async function jackpotLandFX(which){
+  const id='jp'+which.charAt(0).toUpperCase()+which.slice(1);
+  const el=document.getElementById(id);
+  if(!el) return;
+  el.classList.remove('land','reward');
+  void el.offsetWidth;
+  el.classList.add('land');
+  await wait(280);
+}
+async function jackpotRewardFX(which){
+  const id='jp'+which.charAt(0).toUpperCase()+which.slice(1);
+  const el=document.getElementById(id);
+  if(!el) return;
+  el.classList.remove('land','reward');
+  void el.offsetWidth;
+  el.classList.add('reward');
+  log('Jackpot VFX scaffold: <b>'+which+'</b> (trigger math awaiting).');
+  await wait(700);
+}
+async function expandSymbolDemo(c,r){
+  const el=cellEls.get(r+'-'+c);
+  if(!el) return;
+  el.classList.add('expanding');
+  await wait(550);
+  el.classList.remove('expanding');
+}
+
+/* ============================================================
+   STATE
+   ============================================================ */
+const BETS=[0.20,0.50,1,2,5,10,20,50];
+let betIdx=2, bet=BETS[betIdx];
+let balance=1000;
+let busy=false;
+let held={};          // "col-row" -> {value, hits} coin object, base game only
+let inBonus=false;
+let towers=[], reelSpinsLeft=[], reelDead=[];
+let pendingCollector=[]; // reel index -> a Collector landed there with nothing to collect, armed and waiting
+let bonusTotal=0;
+let force=null;        // active cheat key
+let inBaseRespin=false; // true while the base-game coin respin feature is running
+let basePendingCollectorCount=0; // how many Collectors have armed during this base respin session — each sweeps the full held total independently when respins end
+let lockedCollectorCells={}; // "col-row" -> true — cells showing an armed Collector, fixed in place (like a coin) until the respin session ends
+
+let sess={
+  spins:0,wagered:0,won:0,collects:0,bonuses:0,bonusWin:0,maxWin:0,cheats:0,
+  baseHits:0, lineHits:0, collectHits:0, overallHits:0,
+  lineWon:0, respinWon:0, lastWin:0, lastBonus:0, hiBase:0, hiBonus:0,
+  autoLeft:0, spinLineWin:0
+};
+const JACKPOTS={mini:100,minor:500,major:1000,grand:5000}; // display scaffold only
+let autoOn=false;
+
+
+/* ============================================================
+   SYMBOLS + LIVE C++ MATH (cpp/config.hpp / base_game.hpp)
+   ============================================================ */
+const LOWS=['10','J','Q','K','A'];
+const HIGHS=['BELL','CHR','FIRE7'];
+const SYM_LABEL={'10':'10','J':'J','Q':'Q','K':'K','A':'A','BELL':'BEL','CHR':'CHR','FIRE7':'FIR',
+  WILD:'WLD',COIN:'',COLL:'C',REPL:'R',MULT:'',BLANK:''};
+/* paytableTotalBet — × total bet for oak 5 / 4 / 3 */
+const PAY={ FIRE7:[10,5,3], BELL:[8,4,2], CHR:[6,3,1.5],
+  A:[3,2,1], K:[3,2,1], Q:[2,1,0.5], J:[2,1,0.5], '10':[2,1,0.5] };
+/* Legacy helper tables (Cash-Fall visual / older paths) — same as config.hpp */
+const COIN_VALUES=[0.25,0.25,0.25,0.5,0.5,0.5,1,1,1,2,2,5];
+const MULT_VALUES=[2,2,2,2,3,3,3,4,5,8];
+
+/* Base board-gen knobs — Config defaults (NOT reel weight tables) */
+const P_COLLECTOR_LAND=0.2;
+const COIN_COUNT_W=[600,260,110,69,50,10,1]; // counts 0..6
+const RESPIN_COIN_COUNT_W=[85,10,4,1];       // new coins per respin step 0..3
+const BASE_RESPIN_START=3;
+const HELD_BONUS_TRIGGER=6;
+
+/* BOARD_COIN_VALUE_W / RESPIN_COIN_VALUE_W — [value×bet, odds] */
+const BOARD_COIN_VALUE_W=[
+  [0.2,1000],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
+  [10,10],[20,10],[30,10],[40,10],[50,10],[75,1],[100,1]
+];
+const RESPIN_COIN_VALUE_W=[
+  [0.2,5000],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
+  [10,10],[20,10],[30,10],[40,10],[50,10],[75,1],[100,1]
+];
+
+/* Main pack reelsetW — weightPackForMode(Main) */
+const REELSET_W=[['Main1',100],['Main2',100],['Bad1',60],['Bad2',60]];
+
+/* Column weights w[sym][col] from makeReelsetMain1/2 + Bad1/2 (pays+wild only) */
+const REELSETS={
+  Main1:{
+    WILD:[0,10,10,10,10], FIRE7:[5,50,5,50,5], BELL:[50,5,50,5,50], CHR:[20,50,20,50,20],
+    A:[50,20,50,20,50], K:[20,50,20,50,20], Q:[100,80,100,80,100], J:[80,100,80,100,80], '10':[100,80,100,80,100]
+  },
+  Main2:{
+    WILD:[0,10,10,10,10], FIRE7:[50,5,50,5,50], BELL:[5,50,5,50,5], CHR:[50,20,50,20,50],
+    A:[20,50,20,50,20], K:[50,20,50,20,50], Q:[80,100,80,100,80], J:[100,80,100,80,100], '10':[80,100,80,100,80]
+  },
+  Bad1:{
+    WILD:[0,0,0,0,0], FIRE7:[100,1,100,1,100], BELL:[1,100,1,100,1], CHR:[100,1,100,1,100],
+    A:[1,100,1,100,1], K:[100,1,100,1,100], Q:[1,100,1,100,1], J:[100,1,100,1,100], '10':[1,100,1,100,1]
+  },
+  Bad2:{
+    WILD:[0,0,0,0,0], FIRE7:[1,100,1,100,1], BELL:[100,1,100,1,100], CHR:[1,100,1,100,1],
+    A:[100,1,100,1,100], K:[1,100,1,100,1], Q:[100,1,100,1,100], J:[1,100,1,100,1], '10':[100,1,100,1,100]
+  }
+};
+
+/* Scaffold pay+wild pool (pickScaffoldNormal) — empty columns only */
+const SCAFFOLD_NORMAL=[
+  ['FIRE7',32],['BELL',63],['CHR',63],['A',95],['K',127],['Q',127],['J',158],['10',158],['WILD',63]
+];
+
+const NORMAL_SYMS=['FIRE7','BELL','CHR','A','K','Q','J','10','WILD'];
+
+function weightedIndex(weights){
+  let sum=0; for(const w of weights) sum+=w;
+  if(sum<=0) return -1;
+  let t=Math.random()*sum;
+  for(let i=0;i<weights.length;i++){ t-=weights[i]; if(t<0) return i; }
+  return weights.length-1;
+}
+function pickWeightedPairs(pairs){
+  const w=pairs.map(p=>p[1]);
+  const i=weightedIndex(w);
+  return i<0 ? pairs[0][0] : pairs[i][0];
+}
+function shuffleInPlace(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    const tmp=arr[i]; arr[i]=arr[j]; arr[j]=tmp;
+  }
+  return arr;
+}
+function pickBoardCoinCashValue(){ return pickWeightedPairs(BOARD_COIN_VALUE_W); }
+function pickRespinCoinCashValue(){ return pickWeightedPairs(RESPIN_COIN_VALUE_W); }
+function pickCoinCount(){
+  const i=weightedIndex(COIN_COUNT_W);
+  return i<0 ? 0 : i;
+}
+function pickRespinCoinCount(){
+  const i=weightedIndex(RESPIN_COIN_COUNT_W);
+  if(i<0) return 0;
+  return i>3 ? 3 : i;
+}
+function pickReelsetId(){ return pickWeightedPairs(REELSET_W); }
+function pickNormalFromReel(rsId, col){
+  const rs=REELSETS[rsId];
+  const items=[];
+  for(const sym of NORMAL_SYMS){
+    const row=rs[sym];
+    const w=row ? row[col] : 0;
+    if(w>0) items.push([sym,w]);
+  }
+  if(!items.length) return pickWeightedPairs(SCAFFOLD_NORMAL);
+  return pickWeightedPairs(items);
+}
+
+/** Pre-assigned cash for COIN cells before lock (mirrors Cell.coinValue). */
+let cellCoinVal={}; // "col-row" -> ×bet
+
+/**
+ * genBaseBoard — C++ order: empty → collector → coins on EM → reelset fill.
+ * CN/CL are procedural; pays+wild from Main1/Main2/Bad1/Bad2.
+ */
+function genBaseBoard(){
+  const b=[];
+  for(let c=0;c<REELS;c++){ b[c]=[]; for(let r=0;r<ROWS;r++) b[c][r]='EM'; }
+  cellCoinVal={};
+
+  const empties=()=>{
+    const out=[];
+    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++) if(b[c][r]==='EM') out.push([c,r]);
+    return out;
+  };
+
+  let collectorLanded=false;
+  if(Math.random()<P_COLLECTOR_LAND){
+    const free=empties();
+    if(free.length){
+      const pos=free[Math.floor(Math.random()*free.length)];
+      b[pos[0]][pos[1]]='COLL';
+      collectorLanded=true;
+    }
+  }
+
+  let coinCount=pickCoinCount();
+  if(coinCount<0) coinCount=0;
+  if(coinCount>6) coinCount=6;
+  const free=empties();
+  let toPlace=Math.min(coinCount, free.length);
+  shuffleInPlace(free);
+  for(let i=0;i<toPlace;i++){
+    const c=free[i][0], r=free[i][1];
+    b[c][r]='COIN';
+    cellCoinVal[c+'-'+r]=pickBoardCoinCashValue();
+  }
+
+  const rsId=pickReelsetId();
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    if(b[c][r]==='EM') b[c][r]=pickNormalFromReel(rsId, c);
+  }
+  return {board:b, collectorLanded, coinsPlaced:toPlace, reelset:rsId};
+}
+
+/* Scaffold BASE_POOL ratios kept for Cash-Fall visual specials only (not base gen). */
+const BASE_POOL=[].concat(
+  Array(158).fill('10'),Array(158).fill('J'),Array(127).fill('Q'),Array(127).fill('K'),Array(95).fill('A'),
+  Array(63).fill('BELL'),Array(63).fill('CHR'),Array(32).fill('FIRE7'),
+  Array(63).fill('WILD')
+);
+
+function cellClass(sym){
+  if(sym==='COIN') return 'coin';
+  if(sym==='COLL') return 'coll';
+  if(sym==='REPL') return 'repl';
+  if(sym==='WILD') return 'wild';
+  if(sym==='MULT') return 'mult';
+  if(sym==='BLANK') return 'blank';
+  if(HIGHS.includes(sym)) return 'high';
+  return 'low';
+}
+
+const MAX_MULT_HITS=3; // each individual coin can be boosted by a Multiplier at most this many times
+function boostRandomCoin(coinList){
+  // coinList: array of {value,hits} coin objects (references — mutating the
+  // returned object updates the real held/tower entry). Picks one uniformly
+  // at random among coins not yet at the cap; returns null if none qualify
+  // (empty list, or every coin already maxed out).
+  const eligible=coinList.filter(c=>c.hits<MAX_MULT_HITS);
+  if(!eligible.length) return null;
+  return rnd(eligible);
+}
+
+/* ============================================================
+   BOARD RENDER (base game)
+   ============================================================ */
+let board=[]; // board[col][row] = symbol code, only meaningful for non-held cells
+function initBoard(){
+  const gen=genBaseBoard();
+  board=gen.board;
+}
+initBoard();
+
+const BONUS_ROWS=Math.max(...TOWER_H); // 7 — tallest tower (reel 5), whole board grows to fit it
+
+/* ============================================================
+   VISUAL LAYER — art, diffing renderer, reel motion, win show.
+   Presentation only: nothing here reads or writes game state, and
+   nothing here calls Math.random (it has its own stream, so the
+   outcome sequence is bit-identical with or without the effects).
+   ============================================================ */
+let VSEED=0x9e3779b9>>>0;
+function vr(){ VSEED^=VSEED<<13; VSEED^=VSEED>>>17; VSEED^=VSEED<<5; VSEED>>>=0; return VSEED/4294967296; }
+
+const PIP={
+  spade:'M50 12C64 30 82 40 82 56A17 17 0 0 1 54 70L58 86H42L46 70A17 17 0 0 1 18 56C18 40 36 30 50 12Z',
+  heart:'M50 88C22 66 12 52 12 39A21 21 0 0 1 50 27A21 21 0 0 1 88 39C88 52 78 66 50 88Z',
+  diamond:'M50 8 84 50 50 92 16 50Z',
+  club:'M50 8A17 17 0 0 1 63 36A17 17 0 1 1 70 66A22 22 0 0 1 55 60L59 86H41L45 60A22 22 0 0 1 30 66A17 17 0 1 1 37 36A17 17 0 0 1 50 8Z'
+};
+const CARD={ '10':{pip:'club',a:'#5fe08c',b:'#0d6b38'}, J:{pip:'club',a:'#5fb6ff',b:'#0a3f8c'},
+             Q:{pip:'diamond',a:'#ffb457',b:'#a04300'}, K:{pip:'heart',a:'#ff7d88',b:'#8c0f22'},
+             A:{pip:'spade',a:'#b18cff',b:'#3b1287'} };
+
+function gd(id,a,b){ return '<defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1">'+
+  '<stop offset="0" stop-color="'+a+'"/><stop offset="1" stop-color="'+b+'"/></linearGradient></defs>'; }
+const STK='stroke="rgba(0,0,0,.5)" stroke-width="3" stroke-linejoin="round"';
+
+function burstArt(id,a,b,txt,fill,fs){
+  return '<svg viewBox="0 0 100 100">'+gd(id,a,b)+
+    '<path d="M50 3 60 27 86 15 75 41 97 50 75 59 86 85 60 73 50 97 40 73 14 85 25 59 3 50 25 41 14 15 40 27Z" '+
+    'fill="url(#'+id+')" '+STK+'/>'+
+    '<text x="50" y="'+(fs>26?62:60)+'" text-anchor="middle" font-size="'+fs+'" font-weight="900" '+
+    'font-family="Avenir Next,Segoe UI,sans-serif" fill="'+fill+'" letter-spacing="-1">'+txt+'</text></svg>'; }
+
+function cardArt(rank){
+  const k=CARD[rank], id='cg'+rank.replace('1','x');
+  const big = rank==='10' ? 44 : 60, ix = rank==='10' ? 16 : 20;
+  return '<svg viewBox="0 0 100 100">'+gd(id,k.a,k.b)+
+    '<rect x="9" y="5" width="82" height="90" rx="11" fill="url(#cardface)" stroke="rgba(0,0,0,.35)" stroke-width="2"/>'+
+    '<text x="17" y="24" font-size="'+ix+'" font-weight="800" font-family="Georgia,serif" fill="'+k.b+'" opacity=".9">'+rank+'</text>'+
+    '<text x="52" y="58" text-anchor="middle" font-size="'+big+'" font-weight="800" font-family="Georgia,serif" '+
+    'fill="url(#'+id+')" stroke="rgba(0,0,0,.4)" stroke-width="1.6">'+rank+'</text>'+
+    '<g transform="translate(52 79) scale(.3) translate(-50 -50)"><path d="'+PIP[k.pip]+'" fill="url(#'+id+')" '+STK+'/></g>'+
+    '</svg>'; }
+
+const ART={
+  BELL:()=> '<svg viewBox="0 0 100 100">'+gd('gbell','#ffe9a3','#a86105')+
+    '<path d="M50 10a6 6 0 0 1 6 6v3a26 26 0 0 1 20 25v20l7 10H17l7-10V44a26 26 0 0 1 20-25v-3a6 6 0 0 1 6-6Z" '+
+    'fill="url(#gbell)" '+STK+'/><circle cx="50" cy="83" r="7" fill="url(#gbell)" '+STK+'/></svg>',
+  CHR:()=> '<svg viewBox="0 0 100 100">'+gd('gchr','#ff8a9c','#8f0f2c')+
+    '<path d="M52 18c12 6 22 14 26 26" fill="none" stroke="#3fd07a" stroke-width="6" stroke-linecap="round"/>'+
+    '<path d="M52 18c-10 8-20 18-24 30" fill="none" stroke="#3fd07a" stroke-width="6" stroke-linecap="round"/>'+
+    '<circle cx="30" cy="70" r="17" fill="url(#gchr)" '+STK+'/><circle cx="70" cy="66" r="15" fill="url(#gchr)" '+STK+'/></svg>',
+  FIRE7:()=> '<svg viewBox="0 0 100 100">'+gd('gf7','#ffd36a','#c0300a')+
+    '<path d="M50 6c10 16 3 22 10 30 6 7 16 4 16 18a26 26 0 1 1-52 0c0-14 8-16 12-26 3-8 1-14 14-22Z" '+
+    'fill="url(#gf7)" '+STK+' opacity=".95"/>'+
+    '<text x="50" y="76" text-anchor="middle" font-size="46" font-weight="900" font-family="Georgia,serif" '+
+    'fill="#fff6d8" stroke="rgba(120,20,0,.6)" stroke-width="2">7</text></svg>',
+  WILD:()=> burstArt('gw','#fff0ff','#7a2bd6','WILD','#3a0b7a',25),
+  COLL:()=> burstArt('gc','#dffff6','#0b8f86','COL','#04332c',27),
+  REPL:()=> burstArt('gr','#ffe0ee','#b81f74','REP','#4d0029',27)
+};
+const ARTC={};
+function artOf(sym){
+  if(ARTC[sym]!==undefined) return ARTC[sym];
+  let a='';
+  if(CARD[sym]) a=cardArt(sym);
+  else if(ART[sym]) a=ART[sym]();
+  else a='<div class="sym">'+(SYM_LABEL[sym]||'')+'</div>';
+  ARTC[sym]=a; return a;
+}
+/* one shared card-face gradient for the five poker cards */
+function injectDefs(){
+  if(document.getElementById('vfxdefs')) return;
+  const d=document.createElement('div');
+  d.id='vfxdefs'; d.style.cssText='position:absolute;width:0;height:0;overflow:hidden';
+  d.innerHTML='<svg><defs><linearGradient id="cardface" x1="0" y1="0" x2="0" y2="1">'+
+    '<stop offset="0" stop-color="#f7f9ff"/><stop offset="1" stop-color="#c3cdee"/></linearGradient></defs></svg>';
+  document.body.appendChild(d);
+}
+
+/* ---------- keyed cells, updated in place ---------- */
+const cellEls=new Map();
+let gridRows=0, lineLayer=null;
+const ANIMCLS=['reveal','pop','lockin','win','towerpay','flash'];
+
+function ensureGrid(rows){
+  const b=document.querySelector('#board');
+  if(gridRows===rows && cellEls.size===rows*REELS) return;
+  b.innerHTML=''; cellEls.clear();
+  b.style.gridTemplateRows='repeat('+rows+', var(--c))';
+  for(let r=0;r<rows;r++) for(let c=0;c<REELS;c++){
+    const el=document.createElement('div');
+    el.className='cell';
+    el.style.setProperty('--rd','0ms');
+    el.dataset.k=c+'-'+r;
+    b.appendChild(el); cellEls.set(r+'-'+c, el);
+  }
+  gridRows=rows;
+  if(!lineLayer){
+    lineLayer=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    lineLayer.setAttribute('class','lineLayer');
+    b.parentElement.appendChild(lineLayer);
+  }
+}
+function replay(el,cls,ms){
+  el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+  setTimeout(()=>el.classList.remove(cls), ms);
+}
+function applyCell(el,s,revealing){
+  const changed = el.dataset.sig !== s.sig;
+  if(changed){ el.dataset.sig=s.sig; el.innerHTML=s.html; }
+  const keep=ANIMCLS.filter(k=>el.classList.contains(k));
+  const want=s.cls+(keep.length?' '+keep.join(' '):'');
+  if(el.className!==want) el.className=want;
+  if(changed){
+    if(revealing) replay(el,'reveal',sp(46*REELS+340)+120);
+    else if(s.pop) replay(el,'pop',460);
+    if(s.lockin) replay(el,'lockin',700);
+  }
+}
+
+/* ---------- reel motion ---------- */
+function vfxSpinStart(){
+  const b=document.querySelector('#board');
+  vfxClearWins();
+  b.classList.add('spin');
+}
+function vfxStopSpin(){ document.querySelector('#board').classList.remove('spin'); }
+
+/* ---------- win presentation ---------- */
+let winTok=0;
+function vfxClearWins(){
+  winTok++;
+  const b=document.querySelector('#board');
+  b.classList.remove('dim');
+  cellEls.forEach(el=>el.classList.remove('win'));
+  if(lineLayer) lineLayer.innerHTML='';
+  document.querySelectorAll('.lineTag').forEach(e=>e.remove());
+}
+function cellCentre(c,r){
+  const el=cellEls.get(r+'-'+c); if(!el) return null;
+  const b=document.querySelector('#board').getBoundingClientRect();
+  const q=el.getBoundingClientRect();
+  return { x:q.left-b.left+q.width/2, y:q.top-b.top+q.height/2 };
+}
+const LINE_COL=['#ffd67e','#4fd98a','#5fb6ff','#ff7de0','#b18cff','#3fd0c7','#ff9a4d','#8cff6a'];
+function drawWinLine(w){
+  const pat=LINES[w.line-1]; if(!pat) return;
+  const pts=[];
+  for(let c=0;c<REELS;c++){ const p=cellCentre(c,pat[c]); if(!p) return; pts.push(p.x+','+p.y); }
+  const col=LINE_COL[(w.line-1)%LINE_COL.length];
+  const mk=(from,to,faint)=>{
+    const pl=document.createElementNS('http://www.w3.org/2000/svg','polyline');
+    pl.setAttribute('points',pts.slice(from,to).join(' '));
+    pl.setAttribute('stroke',col); pl.style.color=col;
+    if(faint){ pl.setAttribute('stroke-opacity','.2'); pl.setAttribute('stroke-width','2'); }
+    lineLayer.appendChild(pl);
+  };
+  if(w.count<REELS) mk(w.count-1,REELS,true);
+  mk(0,w.count,false);
+  const tag=document.createElement('div');
+  tag.className='lineTag'; tag.style.color=col;
+  tag.textContent=w.line+' · '+R2(w.pay);
+  const p0=cellCentre(0,pat[0]);
+  tag.style.left=Math.max(30,p0.x)+'px';
+  tag.style.top=Math.max(9,p0.y-38)+'px';
+  document.querySelector('#board').parentElement.appendChild(tag);
+  for(let c=0;c<w.count;c++){ const el=cellEls.get(pat[c]+'-'+c); if(el) el.classList.add('win'); }
+}
+/* non-blocking: cycles each winning line, then shows them together, then clears */
+async function vfxShowWins(wins){
+  vfxClearWins();
+  if(!wins||!wins.length) return;
+  const boardEl=document.querySelector('#board');
+  boardEl.classList.add('dim');
+  const n=wins.length;
+  const totalBudget = n>=15 ? 3000 : (n>=8 ? 2200 : 1150);
+  const per = Math.max(60, Math.min(220, totalBudget/n));
+  for(const w of wins){
+    drawWinLine(w);
+    const rows=LINES[w.line-1];
+    if(rows){
+      for(let c=0;c<REELS;c++){
+        const el=cellEls.get(rows[c]+'-'+c);
+        if(el) el.classList.add('win');
+      }
+    }
+    await wait(per);
+  }
+  await wait(n>=15 ? 350 : 450);
+}
+
+
+/* ---------- number roll ---------- */
+const rollState=new WeakMap();
+function rollTo(el,to,ms){
+  if(!el) return;
+  const prev=rollState.get(el);
+  if(prev) cancelAnimationFrame(prev.raf);
+  const from=parseFloat((el.textContent||'0').replace(/[^0-9.\-]/g,''))||0;
+  if(!isFinite(to)) { el.textContent=R2(to); return; }
+  if(Math.abs(to-from)<0.005 || ms<40){ el.textContent=R2(to); rollState.delete(el); return; }
+  const t0=performance.now();
+  const tick=now=>{
+    const k=Math.min(1,(now-t0)/ms);
+    const e=1-Math.pow(1-k,3);
+    el.textContent=R2(from+(to-from)*e);
+    if(k<1) rollState.set(el,{raf:requestAnimationFrame(tick)});
+    else { el.textContent=R2(to); rollState.delete(el); }
+  };
+  rollState.set(el,{raf:requestAnimationFrame(tick)});
+}
+
+/* ---------- board flares ---------- */
+function flare(kind,ms){
+  const w=document.querySelector('.boardwrap');
+  const cls = kind==='big'?'flarebig' : kind==='pink'?'flarepink' : 'flare';
+  w.classList.add(cls);
+  setTimeout(()=>w.classList.remove(cls), ms||520);
+}
+function vfxTowerPay(c,kind){
+  const h=TOWER_H[c], ceiling=BONUS_ROWS-h;
+  for(let r=ceiling;r<BONUS_ROWS;r++){
+    const el=cellEls.get(r+'-'+c);
+    if(el) replay(el,'towerpay',900);
+  }
+  flare(kind==='coll'?'':'big', 760);
+}
+function vfxReplicate(c){
+  for(let o=0;o<REELS;o++) if(o!==c) setTimeout(()=>beamTo(c,o,BONUS_ROWS-1), Math.abs(o-c)*70);
+  flare('pink',700);
+}
+function vfxRevive(c){
+  const h=TOWER_H[c], ceiling=BONUS_ROWS-h;
+  for(let r=ceiling;r<BONUS_ROWS;r++){ const el=cellEls.get(r+'-'+c); if(el) replay(el,'pop',500); }
+  flare('pink',700);
+}
+function beamTo(fromC,toC,row){
+  const a=cellCentre(fromC,row), b2=cellCentre(toC,row);
+  if(!a||!b2) return;
+  const el=document.createElement('div');
+  el.className='beam';
+  el.style.left=Math.min(a.x,b2.x)+'px';
+  el.style.top=a.y+'px';
+  el.style.width=Math.abs(b2.x-a.x)+'px';
+  if(b2.x<a.x) el.style.transformOrigin='100% 50%';
+  document.querySelector('#board').parentElement.appendChild(el);
+  setTimeout(()=>el.remove(),700);
+}
+
+function baseSpec(c,r){
+  const key=c+'-'+r;
+  if(held[key]!==undefined){
+    const co=held[key];
+    return { cls:'cell coin held'+(co.hits?' boosted':''),
+             html:'<div class="symwrap"><div class="coinface">'+co.value+'\u00d7</div></div>',
+             sig:'coin|'+co.value+'|'+co.hits, lockin:true };
+  }
+  const sym=board[c][r];
+  const armed=!!lockedCollectorCells[key];
+  let inner, sig;
+  if(sym==='MULT'){
+    const v=multDisplay[key];
+    inner='<div class="multface"><span>'+(v!==undefined?v+'\u00d7':'')+'</span></div>';
+    sig='mult|'+v;
+  } else if(sym==='BLANK'){ inner=''; sig='blank'; }
+  else if(sym==='COIN'){ inner='<div class="coinface"></div>'; sig='rawcoin'; }
+  else { inner=artOf(sym); sig='s|'+sym; }
+  return { cls:'cell '+cellClass(sym)+(armed?' locked-armed':''),
+           html:'<div class="symwrap">'+inner+'</div>',
+           sig:sig+(armed?'|a':'') };
+}
+
+/* bonus board: the grid grows to BONUS_ROWS (the tallest tower, reel 5) so every
+   tower is fully on screen at its real height — nothing is summarised off-window.
+   Each column's tower is bottom-aligned: coins land in the lowest empty slot and
+   stay exactly where they land, stacking upward, until the whole tower is full.
+   Rows above a shorter tower's ceiling are drawn as empty "no slot" cells. */
+function towerSpec(c,r){
+  const t=towers[c]||[];
+  const h=TOWER_H[c];
+  const filled=t.length;
+  const ceilingRow=BONUS_ROWS-h;
+  if(r<ceilingRow) return { cls:'cell noslot', html:'', sig:'noslot' };
+  const slotFromBottom=(BONUS_ROWS-1)-r;
+  const hasCoin=slotFromBottom<filled;
+  const co=hasCoin?t[slotFromBottom]:null;
+  let over='', sig;
+  if(hasCoin) sig='tcoin|'+co.value+'|'+co.hits; else sig='tempty';
+  let inner = hasCoin ? '<div class="coinface">'+co.value+'\u00d7</div>' : '';
+  if(r===ceilingRow){
+    over+='<div class="tow-fill">'+filled+'/'+h+'</div>';
+    sig+='|f'+filled+'/'+h;
+    if(pendingCollector[c]){ over+='<div class="pendingicon">C</div>'; sig+='|p'; }
+    if(specialFlash && specialFlash.c===c){
+      const ty=specialFlash.type;
+      const icon = ty==='HEART' ? '\u2665' : ty==='COLL' ? 'C' : ty==='REPL' ? 'R' : (specialFlash.value+'\u00d7');
+      const cls = ty==='HEART' ? 'sf-heart' : ty==='COLL' ? 'sf-coll' : ty==='REPL' ? 'sf-repl' : 'sf-mult';
+      over+='<div class="specialicon '+cls+'">'+icon+'</div>';
+      sig+='|sf'+ty+(specialFlash.value||'');
+    }
+  }
+  return { cls:'cell '+(hasCoin?'coin held'+(co.hits?' boosted':''):'')+(reelDead[c]?' locked':'')+
+                (filled>=h?' towerfull':''),
+           html:'<div class="symwrap">'+inner+'</div>'+over,
+           sig:sig+(reelDead[c]?'|d':''), lockin:hasCoin };
+}
+
+function renderBoard(){
+  const rows = inBonus ? BONUS_ROWS : ROWS;
+  ensureGrid(rows);
+  document.querySelector('#reelcounters').classList.toggle('on', inBonus);
+  const b=document.querySelector('#board');
+  const revealing=b.classList.contains('spin');
+  if(revealing) for(let r=0;r<rows;r++) for(let c=0;c<REELS;c++)
+    cellEls.get(r+'-'+c).style.setProperty('--rd', Math.round(sp(c*46))+'ms');
+  for(let r=0;r<rows;r++) for(let c=0;c<REELS;c++){
+    applyCell(cellEls.get(r+'-'+c), inBonus?towerSpec(c,r):baseSpec(c,r), revealing);
+  }
+  if(revealing) vfxStopSpin();
+  const n=Object.keys(held).length;
+  const hn=document.querySelector('#heldNum');
+  hn.textContent=n;
+  hn.classList.toggle('near', !inBonus && n>=4);
+}
+
+let rcEls=[], rcPrev=[];
+function renderReelCounters(){
+  const row=document.getElementById('reelcounters');
+  if(!inBonus){ row.innerHTML=''; rcEls=[]; rcPrev=[]; return; }
+  if(rcEls.length!==REELS){
+    row.innerHTML=''; rcEls=[]; rcPrev=[];
+    for(let c=0;c<REELS;c++){ const d=document.createElement('div'); d.className='rc';
+      row.appendChild(d); rcEls.push(d); rcPrev.push(null); }
+  }
+  for(let c=0;c<REELS;c++){
+    const d=rcEls[c];
+    const holdTag = pendingCollector[c] ? ' <span style="color:var(--coll)">\u2022hold</span>' : '';
+    const val = reelDead[c]?'\u2014':reelSpinsLeft[c];
+    const html='Reel '+(c+1)+holdTag+'<b>'+val+'</b>';
+    if(d.innerHTML!==html) d.innerHTML=html;
+    d.className='rc'+(reelDead[c]?' dead':' live');
+    const prev=rcPrev[c];
+    if(prev!==null && prev!==val && !reelDead[c]){
+      if(typeof prev==='number' && typeof val==='number' && val>prev) replay(d,'reset',700);
+      else replay(d,'tick',560);
+    }
+    rcPrev[c]=val;
+  }
+}
+
+/* ============================================================
+   LOG
+   ============================================================ */
+function log(msg){
+  const l=document.getElementById('log'); const d=document.createElement('div');
+  d.innerHTML=msg; l.prepend(d);
+  while(l.children.length>60) l.removeChild(l.lastChild);
+}
+
+/* ============================================================
+   METERS
+   ============================================================ */
+function setMeters(win){
+  const fmt=n=>R2(n);
+  const balEl=document.getElementById('mBal');
+  const betEl=document.getElementById('mBet');
+  const winEl=document.getElementById('mWin');
+  if(balEl) balEl.textContent=fmt(balance);
+  if(betEl) betEl.textContent=fmt(bet);
+  if(winEl) winEl.textContent=fmt(win||0);
+  const fh=document.getElementById('fhWin');
+  if(fh && (inBonus||inBaseRespin)) fh.textContent=fmt(inBonus?bonusTotal:(win||0));
+  updateSessionUI();
+}
+
+function setMode(){
+  const mb=document.getElementById('modebar');
+  const lab=document.getElementById('modeLab');
+  const lab2=document.getElementById('modeLab2');
+  const heldN=Object.keys(held).length;
+  const mode = inBonus ? 'Cash-Fall' : (inBaseRespin ? 'Coin Respin' : 'Base');
+  if(lab) lab.textContent=mode;
+  if(lab2) lab2.textContent = inBonus ? 'Cash-Fall Bonus' : (inBaseRespin ? 'Coin Respin' : 'Base Game');
+  if(mb) mb.classList.toggle('bonus', inBonus);
+  const hn=document.getElementById('heldNum');
+  const hn2=document.getElementById('heldNum2');
+  if(hn){ hn.textContent=heldN+' / 6'; hn.classList.toggle('near', heldN>=5); }
+  if(hn2){ hn2.textContent=String(heldN); hn2.classList.toggle('near', heldN>=5); }
+  const tag=document.getElementById('roundTag');
+  if(tag){
+    if(inBonus){ tag.textContent='Cash-Fall Bonus'; tag.classList.add('on'); }
+    else if(inBaseRespin){ tag.textContent='Coin Respin'; tag.classList.add('on'); }
+    else { tag.classList.remove('on'); tag.textContent=''; }
+  }
+}
+
+
+/* ============================================================
+   BASE GAME SPIN — now with a coin respin feature: only a Collector landing
+   on a normal spin (with <6 held) triggers it — a plain coin landing on its
+   own just locks silently and the spin ends as usual, no respins. Once a
+   Collector triggers the feature, any coin(s) already on that board lock
+   into place; low/high paying symbols (and Wild) stop spinning on the
+   remaining open cells — only the coin-range pool draws there. Respins keep
+   going as long as each one lands a new coin or a Multiplier (which also
+   resets the respin counter); they stop the moment a respin lands neither.
+   A Multiplier boosts one random eligible held coin (each coin can be
+   boosted at most MAX_MULT_HITS times). The Collector itself does NOT pay
+   immediately: it arms and stays on screen, waiting for the respin feature
+   to actually finish before it sweeps whatever's held — unless the board
+   fills completely first (double pay, ends respins immediately), or the
+   held count reaches 6+ on that SAME trigger spin, in which case the bonus
+   takes priority and the Collector is simply discarded (no payout). Once
+   respins are actually running, though, the 6+ threshold no longer applies —
+   the feature is self-contained from that point on.
+   ============================================================ */
+let multDisplay={}; // key -> rolled value, only for cells currently showing a Multiplier
+
+function lockNewCoins(){
+  let n=0;
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    const key=c+'-'+r;
+    if(held[key]!==undefined) continue;
+    if(board[c][r]==='COIN'){
+      const v = cellCoinVal[key]!==undefined ? cellCoinVal[key] : pickBoardCoinCashValue();
+      held[key]={value:v,hits:0};
+      delete cellCoinVal[key];
+      n++;
+    }
+  }
+  return n;
+}
+function openRespinCells(){
+  const out=[];
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    const key=c+'-'+r;
+    if(held[key]===undefined && !lockedCollectorCells[key]) out.push([c,r]);
+  }
+  return out;
+}
+function blankOpenRespinCells(){
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    const key=c+'-'+r;
+    if(held[key]!==undefined || lockedCollectorCells[key]) continue;
+    board[c][r]='BLANK';
+    delete cellCoinVal[key];
+  }
+}
+/** Place procedural respin coins (C++ playCoinRespin open-cell path — no mid-respin MULT/CL). */
+function placeRespinCoins(){
+  blankOpenRespinCells();
+  const open=openRespinCells();
+  let toPlace=pickRespinCoinCount();
+  if(toPlace>open.length) toPlace=open.length;
+  shuffleInPlace(open);
+  let n=0;
+  for(let i=0;i<toPlace;i++){
+    const c=open[i][0], r=open[i][1];
+    const key=c+'-'+r;
+    board[c][r]='COIN';
+    const v=pickRespinCoinCashValue();
+    cellCoinVal[key]=v;
+    held[key]={value:v,hits:0};
+    delete cellCoinVal[key];
+    n++;
+  }
+  return n;
+}
+function resolveMultipliers(){
+  // each Multiplier landed this draw boosts one random eligible held coin
+  // (not yet at the per-coin cap); with several landing at once, each picks
+  // independently, so the same coin could still be picked more than once
+  let landed=false;
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    const key=c+'-'+r;
+    if(held[key]!==undefined) continue;
+    if(board[c][r]==='MULT'){
+      const v=rnd(MULT_VALUES);
+      multDisplay[key]=v;
+      landed=true;
+      const coin=boostRandomCoin(Object.values(held));
+      if(coin){
+        coin.value=R2N(coin.value*v); coin.hits++;
+        log(`<b>${v}× Multiplier</b> boosted a held coin to ${coin.value}× (hit ${coin.hits}/${MAX_MULT_HITS}).`);
+      } else {
+        log(`<b>${v}× Multiplier</b> landed — no eligible coin to boost.`);
+      }
+    }
+  }
+  return landed;
+}
+function collectorOnBoard(){
+  return countNewCollectorsAndLock()>0;
+}
+function countNewCollectorsAndLock(){
+  // more than one Collector can land on the same draw — each is tracked and
+  // armed independently (each sweeps the FULL held total on its own), and
+  // each also gets its cell locked in place — like a coin — so it stays
+  // visible on screen instead of being rerolled away on the next respin
+  let n=0;
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    const key=c+'-'+r;
+    if(held[key]!==undefined || lockedCollectorCells[key]) continue;
+    if(board[c][r]==='COLL'){ lockedCollectorCells[key]=true; n++; }
+  }
+  return n;
+}
+function collectBaseMulti(count){
+  // each armed Collector sweeps the full held total independently — 2
+  // Collectors means the whole sum gets paid out twice, not split in half
+  const heldVals=Object.values(held);
+  const sum=heldVals.reduce((a,c)=>a+c.value,0);
+  const pay=sum*bet*count;
+  const label = count>1 ? `${count} Collectors` : 'Collector';
+  const multNote = count>1 ? ` — each independently swept the full ${heldVals.length} coin(s) (${R2(sum)}×), × ${count}` : ` swept ${heldVals.length} coin(s), sum ${R2(sum)}×`;
+  log(`<b>${label}</b>${multNote} → total paid ${R2(pay)}.`);
+  held={};
+  sess.collects+=count;
+  return pay;
+}
+function collectBaseFullBoard(collectorCount){
+  // every cell on the board is a locked coin — an automatic full-board
+  // collect that ends the respin feature immediately, regardless of
+  // remaining respins. It's always at least double, and if any Collector(s)
+  // had already armed this session, each still gets its own independent
+  // sweep on top of that — they are not discarded just because the board
+  // happened to fill up at the same time.
+  const heldVals=Object.values(held);
+  const sum=heldVals.reduce((a,c)=>a+c.value,0);
+  const mult=2*Math.max(1,collectorCount);
+  const pay=sum*bet*mult;
+  const collNote = collectorCount>0
+    ? ` (double, plus ${collectorCount} armed Collector${collectorCount>1?'s':''} each independently sweeping too)`
+    : ' (double)';
+  log(`<b>Board filled with coins!</b> Full-board bonus${collNote} — swept ${heldVals.length} coins, sum ${R2(sum)}× × ${mult} → ${R2(pay)}.`);
+  held={};
+  sess.collects+=Math.max(1,collectorCount);
+  return pay;
+}
+
+async function doSpin(){
+  if(busy) return;
+  if(inBonus){ return; } // bonus runs its own loop
+  if(balance<bet){ log('<b>Balance too low</b> for this bet.'); return; }
+  busy=true; const spinBtn=document.getElementById('spin'); if(spinBtn) spinBtn.disabled=true;
+  balance-=bet; sess.spins++; sess.wagered+=bet;
+  setMeters(0);
+  document.getElementById('msg').textContent='Dropping\u2026';
+  beatClear();
+  vfxSpinStart();
+
+  // Dropping settle budget: <1s at 1× — L→R columns, top→bottom cell feel via --rd
+  // Pre-roll board via C++ genBaseBoard order (collector → coins → reelset fill)
+  multDisplay={};
+  sess.spinLineWin=0;
+  const gen=genBaseBoard();
+  board=gen.board;
+  applyForceBase();
+
+  // Optional anticipation: if N-1 feature symbols already on settled prefix — scaffold after force
+  // Count coins+coll on board for anticipation hook on last reel
+  let featOnFirst4=0;
+  for(let c=0;c<4;c++) for(let r=0;r<ROWS;r++){
+    const s=board[c][r];
+    if(s==='COIN'||s==='COLL') featOnFirst4++;
+  }
+  const antic = featOnFirst4>=5; // N-1-ish feature density on early reels
+
+  // Staggered land: total ~780ms at 1× (<1s)
+  const baseDrop=780;
+  if(beatOn) await wait(40);
+  for(let c=0;c<REELS;c++){
+    beatMark(c);
+    // apply --rd per cell top→bottom within column
+    for(let r=0;r<ROWS;r++){
+      const el=cellEls.get(r+'-'+c);
+      if(el){
+        const rd = Math.round((c*95 + r*28) * (beatOn?1.08:1));
+        el.style.setProperty('--rd', rd+'ms');
+        if(antic && c===REELS-1) el.classList.add('antic');
+      }
+    }
+    if(antic && c===REELS-2) await wait(120); // brief hold before last reel
+  }
+  const newCoins=lockNewCoins();
+  resolveMultipliers();
+  if(newCoins) log(`${newCoins} new coin${newCoins>1?'s':''} landed and held.`);
+  renderBoard();
+  // ensure reveal delays reapplied after render
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    const el=cellEls.get(r+'-'+c);
+    if(el){
+      const key=c+'-'+r;
+      const locked=held[key]!==undefined||lockedCollectorCells[key];
+      if(!locked) el.style.setProperty('--rd', Math.round((c*95+r*28)*(beatOn?1.08:1))+'ms');
+    }
+  }
+  await wait(baseDrop + (antic?160:0));
+  document.querySelectorAll('.cell.antic').forEach(el=>el.classList.remove('antic'));
+  beatClear();
+  vfxStopSpin();
+
+  // REAL line win evaluation — the 30 fixed lines are actually scanned now,
+  // with Wild substitution and the existing paytable, instead of a random
+  // placeholder disconnected from the board.
+  const lineResult=evaluateLines();
+  let lineWin=lineResult.total;
+  if(lineResult.wins.length){
+    const summary=lineResult.wins.map(w=>`Line ${w.line}: ${w.count}× ${w.symbol} → ${R2(w.pay)}`).join('; ');
+    log(`Line win(s): ${summary}`);
+  }
+  await vfxShowWins(lineResult.wins);
+  sess.spinLineWin=lineWin;
+  if(lineWin>0){ sess.baseHits++; sess.lineHits++; sess.lineWon+=lineWin; }
+
+  const collectorCount=countNewCollectorsAndLock();
+  const collectorLanded=collectorCount>0;
+  let win=lineWin;
+  const heldCount=Object.keys(held).length;
+
+  if(heldCount>=HELD_BONUS_TRIGGER){
+    // 6+ held → Cash-Fall priority; same-spin Collector discarded (C++ playBaseRound)
+    if(collectorLanded) log('<b>Collector</b> discarded — 6+ coins triggers the bonus instead.');
+    log(`<b>${heldCount} coins held</b> at spin end — Cash-Fall Bonus triggered.`);
+    if(lineWin>0) sess.overallHits++;
+    balance+=win; sess.won+=win; if(win>sess.maxWin) sess.maxWin=win;
+    sess.lastWin=win; if(win>sess.hiBase) sess.hiBase=win;
+    setMeters(win);
+    lockedCollectorCells={};
+    busy=false; document.getElementById('spin').disabled=false;
+    await startBonus();
+    return;
+  } else if(collectorLanded && heldCount>=1){
+    // C++ trigger: collector + ≥1 coin and <6 held — collector alone does NOT trigger
+    basePendingCollectorCount+=collectorCount;
+    log(collectorCount>1
+      ? `<b>${collectorCount} Collectors</b> + ${heldCount} coin(s) — Coin Respin armed.`
+      : `<b>Collector</b> + ${heldCount} coin(s) — Coin Respin armed.`);
+    balance+=win; sess.won+=win; if(win>sess.maxWin) sess.maxWin=win;
+    setMeters(win);
+    busy=false; document.getElementById('spin').disabled=false;
+    await runBaseRespins();
+    return;
+  }
+
+  balance+=win; sess.won+=win; if(win>sess.maxWin) sess.maxWin=win;
+  sess.lastWin=win; if(win>sess.hiBase) sess.hiBase=win;
+  if(lineWin>0) sess.overallHits++;
+  setMeters(win);
+  document.getElementById('msg').textContent = win>0 ? 'Nice win!' : 'No win this spin.';
+  document.getElementById('msg').classList.toggle('hot', win>=bet*10);
+  // No Coin Respin (no collector, or collector with 0 coins) and under 6 —
+  // transient coins / lone collector clear (C++ clearHeldFeatureCells).
+  if(Object.keys(held).length || Object.keys(lockedCollectorCells).length){
+    if(collectorLanded && heldCount===0)
+      log('Lone Collector cleared — needs ≥1 coin to trigger Coin Respin.');
+    else if(Object.keys(held).length)
+      log('Coin(s) from this spin cleared — no Collector was present to hold them.');
+    held={};
+  }
+  lockedCollectorCells={};
+  renderStats();
+  busy=false; document.getElementById('spin').disabled=false;
+
+  maybeAutoContinue();
+}
+
+function noteCollectHit(pay){
+  // C++ HF: overall = line and/or collect; collectHits when collectWin > 0
+  if(pay>0) sess.collectHits++;
+  if(sess.spinLineWin>0 || pay>0) sess.overallHits++;
+}
+
+async function runBaseRespins(){
+  inBaseRespin=true;
+  let respinsLeft=BASE_RESPIN_START;
+  document.getElementById('msg').textContent = basePendingCollectorCount>0
+    ? `Coin Respin \u2014 ${basePendingCollectorCount} Collector${basePendingCollectorCount>1?'s':''} armed, will collect when respins end.`
+    : 'Coin Respin \u2014 locked coins stay; open cells get procedural coins.';
+  document.getElementById('msg').classList.add('hot');
+  log('<b>Coin Respin triggered.</b> Open cells: respinCoinCountW + RESPIN_COIN_VALUE_W (C++). Reset on new coin.');
+  await wait(400);
+
+  while(respinsLeft>0){
+    vfxSpinStart();
+    await wait(360);
+
+    multDisplay={};
+    // C++ playCoinRespin: blank open → place 0..3 new coins (no mid-respin MULT/CL in live math)
+    let newCoins=placeRespinCoins();
+    let multLanded=false;
+    if(force==='basemult'){
+      // Demo-only MULT (not in live C++ respin knobs this pass)
+      const open=openRespinCells();
+      if(open.length){
+        const c=open[0][0], r=open[0][1];
+        board[c][r]='MULT';
+        multLanded=resolveMultipliers();
+      }
+      force=null;
+      document.querySelectorAll('#forceBox button').forEach(b=>b.classList.remove('on'));
+    }
+    renderBoard();
+    await wait(300);
+
+    // Full locked board (no open cells) → double collect × max(1, collectors)
+    if(openRespinCells().length===0){
+      const pay=collectBaseFullBoard(basePendingCollectorCount);
+      noteCollectHit(pay);
+      balance+=pay; sess.won+=pay; sess.respinWon+=pay; if(pay>sess.maxWin) sess.maxWin=pay;
+      sess.lastWin=pay; if(pay>sess.hiBase) sess.hiBase=pay;
+      setMeters(pay);
+      basePendingCollectorCount=0;
+      lockedCollectorCells={};
+      held={};
+      renderBoard();
+      document.getElementById('msg').textContent='Board full — double pay, respins ended!';
+      inBaseRespin=false;
+      renderStats();
+      busy=false; document.getElementById('spin').disabled=false;
+      maybeAutoContinue();
+      return;
+    }
+
+    // Once respins run, 6+ does NOT jump to Cash-Fall (C++).
+
+    if(newCoins>0 || multLanded){
+      respinsLeft=BASE_RESPIN_START;
+      if(newCoins) log(`${newCoins} new coin${newCoins>1?'s':''} locked — respins reset to ${BASE_RESPIN_START}.`);
+      else if(multLanded) log('Respins reset (demo MULT — not in live C++ respin knobs).');
+    } else {
+      respinsLeft--;
+      const armedNote = basePendingCollectorCount>0 ? ` (${basePendingCollectorCount} Collector${basePendingCollectorCount>1?'s':''} armed)` : '';
+      document.getElementById('msg').textContent = respinsLeft>0
+        ? `Coin Respin — ${respinsLeft} respin${respinsLeft>1?'s':''} left.${armedNote}`
+        : `Coin Respin ended.${armedNote}`;
+    }
+  }
+
+  // Respins exhausted — armed collectors each sweep the full held sum
+  if(basePendingCollectorCount>0){
+    const pay=collectBaseMulti(basePendingCollectorCount);
+    noteCollectHit(pay);
+    balance+=pay; sess.won+=pay; sess.respinWon+=pay; if(pay>sess.maxWin) sess.maxWin=pay;
+    sess.lastWin=pay; if(pay>sess.hiBase) sess.hiBase=pay;
+    setMeters(pay);
+    basePendingCollectorCount=0;
+    lockedCollectorCells={};
+    held={};
+    renderBoard();
+    document.getElementById('msg').textContent='Respins ended \u2014 Collector(s) swept the held coins.';
+    document.getElementById('msg').classList.remove('hot');
+  } else {
+    lockedCollectorCells={};
+    held={};
+    document.getElementById('msg').textContent='Respins ended.';
+    document.getElementById('msg').classList.remove('hot');
+    if(sess.spinLineWin>0) sess.overallHits++;
+  }
+
+  inBaseRespin=false;
+  renderStats();
+  busy=false; document.getElementById('spin').disabled=false;
+  maybeAutoContinue();
+}
+
+function applyForceBase(){
+  if(!force) return;
+  if(force==='collector'){
+    // C++ needs collector + ≥1 coin — place both on empty-ish center cells
+    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+      if(board[c][r]==='COLL'||board[c][r]==='COIN') board[c][r]='10';
+    }
+    board[2][1]='COLL';
+    board[1][1]='COIN';
+    cellCoinVal['1-1']=pickBoardCoinCashValue();
+  } else if(force==='lonecollector'){
+    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+      if(board[c][r]==='COLL'||board[c][r]==='COIN') board[c][r]='10';
+    }
+    board[2][1]='COLL';
+  } else if(force==='basecoinrespin'){
+    // 1 coin, no Collector — must NOT trigger Coin Respin
+    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+      if(board[c][r]==='COLL') board[c][r]='10';
+      if(board[c][r]==='COIN') board[c][r]='10';
+    }
+    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+      const key=c+'-'+r;
+      if(held[key]===undefined){
+        board[c][r]='COIN';
+        cellCoinVal[key]=pickBoardCoinCashValue();
+        force=null;
+        document.querySelectorAll('#forceBox button').forEach(b=>b.classList.remove('on'));
+        return;
+      }
+    }
+  } else if(force==='sixcoins'){
+    // 6 held coins → Cash-Fall; strip Collectors so bonus wins the branch
+    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+      if(board[c][r]==='COLL'||board[c][r]==='COIN') board[c][r]='10';
+      delete cellCoinVal[c+'-'+r];
+    }
+    let placed=0;
+    for(let r=0;r<ROWS && placed<6;r++) for(let c=0;c<REELS && placed<6;c++){
+      const key=c+'-'+r;
+      if(held[key]===undefined){
+        board[c][r]='COIN';
+        cellCoinVal[key]=pickBoardCoinCashValue();
+        placed++;
+      }
+    }
+  }
+  force=null;
+  document.querySelectorAll('#forceBox button').forEach(b=>b.classList.remove('on'));
+}
+
+/* ============================================================
+   BONUS: CASH-FALL TOWERS
+   ============================================================ */
+async function animateCoinsRising(){
+  // grabs every held coin currently showing on the base board and flies a
+  // clone of it straight up off the top of the board, fading out — a light
+  // stand-in for "coins rise from their landed row into the tower above that
+  // reel" without needing to compute exact destination tower-cell geometry
+  const cells=[...document.querySelectorAll('#board .cell.coin.held')];
+  if(!cells.length) return;
+  const boardEl=document.getElementById('board'); boardEl.classList.add('rising');
+  const flyers=cells.map(cell=>{
+    const rect=cell.getBoundingClientRect();
+    const face=cell.querySelector('.coinface');
+    const col=+(cell.dataset.k||'0-0').split('-')[0];
+    const fly=document.createElement('div');
+    fly.className='flying-coin';
+    fly.style.left=rect.left+'px';
+    fly.style.top=rect.top+'px';
+    fly.style.width=rect.width+'px';
+    fly.style.height=rect.height+'px';
+    fly.style.fontSize=(rect.width*0.28)+'px';
+    fly.textContent=face?face.textContent:'';
+    fly.style.animationDuration=sp(550)+'ms';
+    /* leave reel by reel rather than all at once — the carry-over reads as
+       five columns lifting, which is what actually happens next */
+    fly.style.animationDelay=Math.round(sp(col*55))+'ms';
+    document.body.appendChild(fly);
+    return fly;
+  });
+  flare('big', sp(700));
+  await wait(560);
+  flyers.forEach(f=>f.remove());
+  boardEl.classList.remove('rising');
+}
+
+async function startBonus(){
+  document.getElementById('inTitle').textContent='Cash-Fall Bonus';
+  document.getElementById('inBig').textContent=String(Object.keys(held).length)+' coins';
+  document.getElementById('inSub').textContent='Towers open (heights 3–7). Each reel starts with 3 spins. Leftover coins forfeit when all reels die.';
+  await overlay('ovIntro','inGo', 2600);
+  await animateCoinsRising();
+  inBonus=true; setMode();
+  towers=[]; for(let c=0;c<REELS;c++) towers.push([]);
+  // carry the held coins up into the lowest open tower slots on the same reel,
+  // bottom to top, one per empty space — matches the game card's carry-over rule
+  for(let c=0;c<REELS;c++){
+    for(let r=0;r<ROWS;r++){
+      const key=c+'-'+r;
+      if(held[key]!==undefined && towers[c].length<TOWER_H[c]) towers[c].push(held[key]);
+    }
+  }
+  held={};
+  reelSpinsLeft=[3,3,3,3,3];
+  reelDead=[false,false,false,false,false];
+  pendingCollector=[false,false,false,false,false];
+  bonusTotal=0;
+  renderReelCounters(); renderBoard(); setMeters(0);
+  document.getElementById('msg').textContent='Cash-Fall Bonus \u2014 towers open above every reel.';
+  document.getElementById('msg').classList.add('hot'); flare('big',1100);
+  log('<b>Cash-Fall Bonus started.</b> Each reel gets 3 spins, resetting on a new coin.');
+  await wait(400);
+
+  while(reelDead.some(d=>!d)){
+    await bonusStep();
+    if(reelDead.every(d=>d)) break;
+  }
+
+  // no closing collect: once every reel is dead (no spins left anywhere, and
+  // therefore no chance left for a Heart to revive anything), whatever coins
+  // are still sitting in any tower are forfeited, not paid out.
+  let forfeited=0;
+  for(let c=0;c<REELS;c++) if(towers[c].length){ forfeited+=towers[c].reduce((a,co)=>a+co.value,0); towers[c]=[]; }
+  if(forfeited>0){
+    log(`Bonus ends — ${R2(forfeited)}× still sitting in towers is forfeited (no revives left).`);
+  }
+
+  balance+=bonusTotal; sess.won+=bonusTotal; sess.bonusWin+=bonusTotal; sess.bonuses++;
+  if(bonusTotal>sess.maxWin) sess.maxWin=bonusTotal;
+  sess.lastBonus=bonusTotal; if(bonusTotal>sess.hiBonus) sess.hiBonus=bonusTotal;
+  setMeters(bonusTotal);
+  document.getElementById('msg').textContent=`Cash-Fall Bonus total: ${R2(bonusTotal)}.`;
+  log(`<b>Bonus total: ${R2(bonusTotal)}.</b>`);
+  updateSessionUI();
+  document.getElementById('enBig').textContent=R2(bonusTotal);
+  document.getElementById('enSub').textContent='Cash-Fall complete. Leftover tower coins (if any) were forfeited.';
+  await overlay('ovEnd','enGo', 2200);
+
+  inBonus=false; setMode(); initBoard(); renderBoard(); renderReelCounters();
+  document.getElementById('msg').textContent='Back to base game.';
+  document.getElementById('msg').classList.remove('hot');
+  maybeAutoContinue();
+}
+
+let specialFlash=null; // {c, type, value?} — brief on-reel icon shown when a special symbol lands
+
+async function flashSpecial(c,type,value){
+  specialFlash={c,type,value};
+  renderBoard();
+  await wait(520);
+  specialFlash=null;
+}
+
+async function bonusStep(){
+  vfxSpinStart();
+  await wait(360);
+  const forced=force;
+  let heartUsed=false;
+  if(forced==='bonusheart'){
+    // guarantee a revivable target: reel 1 becomes a dead tower holding a coin,
+    // so the forced heart on another reel has something to bring back
+    if(!(reelDead[0] && towers[0].length>0)){
+      if(towers[0].length===0) towers[0].push(rnd(COIN_VALUES));
+      reelDead[0]=true; reelSpinsLeft[0]=0;
+    }
+  }
+  for(let c=0;c<REELS;c++){
+    if(reelDead[c]) continue;
+    let landed=false, special=null, multRolled=null;
+
+    if(forced==='towerfill'){
+      // force this reel's tower to fill completely this step
+      while(towers[c].length<TOWER_H[c]) towers[c].push({value:rnd(COIN_VALUES),hits:0});
+      landed=true;
+    } else if(forced==='bonuscollector' && c===2){
+      special='COLL';
+    } else if(forced==='bonuscollectorhold' && c===3){
+      towers[3]=[]; // make sure it's empty so this arms the hold instead of collecting immediately
+      special='COLL';
+    } else if(forced==='bonusreplicator' && c===0 && towers[0].length){
+      special='REPL';
+    } else if(forced==='bonusheart' && c!==0 && !heartUsed){
+      special='HEART'; heartUsed=true;
+    } else if(forced==='bonusmult' && c===1){
+      special='MULT'; multRolled=rnd(MULT_VALUES);
+    } else {
+      const roll=Math.random();
+      // hand-tuned so the bonus bucket lands near 46% RTP overall — see
+      // BASE_POOL's comment for how its trigger frequency was derived
+      if(roll<0.43 && towers[c].length<TOWER_H[c]){ towers[c].push({value:rnd(COIN_VALUES),hits:0}); landed=true; }
+      else if(roll<0.47){ special='COLL'; }
+      else if(roll<0.50 && towers[c].some(()=>true)){ special='REPL'; }
+      else if(roll<0.53){ special='HEART'; }
+      else if(roll<0.56){ special='MULT'; multRolled=rnd(MULT_VALUES); }
+    }
+
+    // show the incoming special symbol on its reel for a beat before it acts,
+    // so a Collector / Replicator / Heart / Multiplier landing is actually
+    // visible on screen
+    if(special) await flashSpecial(c,special,multRolled);
+
+    if(special==='COLL'){
+      if(towers[c].length===0){
+        // nothing to collect yet — arm it on this reel instead of firing for zero.
+        // It stays live until a coin actually appears on this reel (from any
+        // source), then fires immediately on that coin.
+        pendingCollector[c]=true;
+        log(`Reel ${c+1}: <b>Collector</b> landed with no coins to collect — held, waiting for one.`);
+      } else {
+        const sum=towers[c].reduce((a,co)=>a+co.value,0);
+        const pay=sum*bet;
+        bonusTotal+=pay;
+        log(`Reel ${c+1}: <b>Collector</b> — collected ${R2(sum)}× → ${R2(pay)}. Reel resets to 3 spins.`);
+        vfxTowerPay(c,'coll');
+        towers[c]=[];
+      }
+      reelSpinsLeft[c]=3; landed=true;
+    } else if(special==='REPL'){
+      // towers are stored bottom-up (index 0 = the first/lowest coin that landed),
+      // so picking the first N entries always means the bottom N coins on the
+      // reel — never a coin plucked from partway up while a lower one is skipped.
+      // Copies are cloned so boosting one copy later doesn't also change the
+      // others sharing the same original value/hit-count.
+      const src=towers[c];
+      if(src.length){
+        const n=1+Math.floor(Math.random()*src.length);
+        const bottomCoins=src.slice(0,n);
+        let copied=0;
+        for(let o=0;o<REELS;o++){
+          if(o===c) continue;
+          // each push lands in that reel's next-lowest empty slot, so the copy
+          // fills the destination tower bottom-up too, in the same order.
+          for(const co of bottomCoins){
+            if(towers[o].length<TOWER_H[o]){ towers[o].push({...co}); copied++; }
+          }
+        }
+        log(`Reel ${c+1}: <b>Replicator</b> copied its bottom ${bottomCoins.length} coin(s) outward (${copied} slots filled).`);
+        vfxReplicate(c);
+      }
+    } else if(special==='HEART'){
+      // revives a random dead reel — but only one that still holds coins in its
+      // tower, since an empty dead reel has nothing worth bringing back. Landing
+      // the heart also resets the reel it landed on to 3 spins, same as a coin.
+      const candidates=[];
+      for(let o=0;o<REELS;o++){ if(o!==c && reelDead[o] && towers[o].length>0) candidates.push(o); }
+      if(candidates.length){
+        const revive=rnd(candidates);
+        reelDead[revive]=false; reelSpinsLeft[revive]=3;
+        vfxRevive(revive);
+        log(`Reel ${c+1}: <b>Heart</b> — revived reel ${revive+1} (3 spins) and reset itself to 3 spins.`);
+      } else {
+        log(`Reel ${c+1}: <b>Heart</b> landed — no dead tower holding coins to revive, resets itself to 3 spins.`);
+      }
+      landed=true;
+    } else if(special==='MULT'){
+      // boosts one random eligible coin already sitting in this reel's tower
+      // (each coin capped at MAX_MULT_HITS) and resets this reel's spin
+      // counter, same as landing a coin
+      const coin=boostRandomCoin(towers[c]);
+      if(coin){
+        coin.value=R2N(coin.value*multRolled); coin.hits++;
+        log(`Reel ${c+1}: <b>${multRolled}× Multiplier</b> boosted a coin to ${coin.value}× (hit ${coin.hits}/${MAX_MULT_HITS}) — resets to 3 spins.`);
+      } else {
+        log(`Reel ${c+1}: <b>${multRolled}× Multiplier</b> landed — no eligible coin to boost, resets to 3 spins.`);
+      }
+      landed=true;
+    }
+
+    if(landed){ reelSpinsLeft[c]=3; }
+    else if(!special){ reelSpinsLeft[c]--; }
+
+    if(reelSpinsLeft[c]<=0){ reelDead[c]=true; }
+  }
+  if(forced){ force=null; document.querySelectorAll('#forceBox button').forEach(b=>b.classList.remove('on')); }
+
+  // a Collector armed on an empty reel stays live across steps. Resolve it here
+  // (once, after every reel/special has acted this step) so it fires the moment
+  // a coin shows up on that reel — whether from a normal landing, a forced tower
+  // fill, or a Replicator copy pushed in from another reel. If the reel is DEAD,
+  // though, it does not fire yet — a dead reel's coins (and any armed Collector)
+  // stay frozen exactly as they are until a Heart revives that reel, at which
+  // point this same check (running again on a later step) pays it out.
+  for(let c=0;c<REELS;c++){
+    if(!reelDead[c] && pendingCollector[c] && towers[c].length>0){
+      const sum=towers[c].reduce((a,co)=>a+co.value,0);
+      const pay=sum*bet; bonusTotal+=pay;
+      log(`Reel ${c+1}: <b>held Collector</b> fires on its first coin — collected ${R2(sum)}× → ${R2(pay)}.`);
+      vfxTowerPay(c,'coll');
+      towers[c]=[]; pendingCollector[c]=false; reelSpinsLeft[c]=3;
+    }
+  }
+
+  // coins stay exactly where they land — nothing is collected mid-fill. Only
+  // once a reel's tower has no empty spaces left does it pay out, so show the
+  // full tower on screen for a beat before sweeping it. DEAD reels are excluded
+  // here on purpose: a Replicator can still push copies onto an inactive reel's
+  // tower and fill it, but that payout is held until the reel is revived by a
+  // Heart — it does not fire on its own just because the tower happens to fill.
+  renderReelCounters(); renderBoard(); setMeters(bonusTotal);
+  const justFilled=[];
+  for(let c=0;c<REELS;c++) if(!reelDead[c] && towers[c].length>=TOWER_H[c]) justFilled.push(c);
+  if(justFilled.length){
+    justFilled.forEach(c=>vfxTowerPay(c,'fill'));
+    await wait(500);
+    for(const c of justFilled){
+      const sum=towers[c].reduce((a,co)=>a+co.value,0);
+      const pay=sum*bet; bonusTotal+=pay;
+      log(`Reel ${c+1}: <b>tower full</b> — all coins collected, ${R2(sum)}× → ${R2(pay)}.`);
+      towers[c]=[];
+    }
+  }
+  renderReelCounters(); renderBoard(); setMeters(bonusTotal);
+}
+
+/* ============================================================
+   CHEATS
+   ============================================================ */
+const CHEATS=[
+  {grp:'Feature interactions (C++ trigger)'},
+  {k:'collector', lab:'Force Collector + coin', tip:'COLL + ≥1 coin (&lt;6) → Coin Respin (C++ trigger).'},
+  {k:'basecoinrespin', lab:'Force lone coin (no respin)', tip:'1 coin, no Collector — does NOT trigger.'},
+  {k:'lonecollector', lab:'Force lone Collector', tip:'Collector, 0 coins — does NOT trigger (C++).'},
+  {k:'basemult', lab:'Force Mult (demo respin)', tip:'Demo only — mid-respin MULT not in live C++ knobs.'},
+  {k:'sixcoins', lab:'Force 6-coin Cash-Fall', tip:'Seeds 6 held coins → Cash-Fall.'},
+  {k:'towerfill', lab:'Force tower fill (bonus)', tip:'Fills & auto-collects next active reel.'},
+  {k:'bonuscollector', lab:'Force bonus Collector', tip:'Lands Collector on reel 3.'},
+  {k:'bonuscollectorhold', lab:'Force held Collector', tip:'Arms Collector on empty reel 4.'},
+  {k:'bonusreplicator', lab:'Force bonus Replicator', tip:'Replicator on reel 1.'},
+  {k:'bonusheart', lab:'Force bonus Heart', tip:'Heart revive scenario.'},
+  {k:'bonusmult', lab:'Force bonus Multiplier', tip:'MULT on reel 2 in bonus.'},
+  {k:'maxwin', lab:'Force max win UI', tip:'Placeholder max-win presentation.', cls:'max'},
+  {grp:'PLACEHOLDER — awaiting math'},
+  {k:'ph_rare_mini', lab:'Rarest · Mini path', tip:'PLACEHOLDER — awaiting math', ph:1},
+  {k:'ph_rare_minor', lab:'Rarest · Minor path', tip:'PLACEHOLDER — awaiting math', ph:1},
+  {k:'ph_rare_major', lab:'Rarest · Major path', tip:'PLACEHOLDER — awaiting math', ph:1},
+  {k:'ph_rare_grand', lab:'Rarest · Grand path', tip:'PLACEHOLDER — awaiting math', ph:1},
+  {k:'ph_pay_series', lab:'Payout series catalog', tip:'PLACEHOLDER — awaiting math (all tiers)', ph:1},
+  {k:'ph_expand', lab:'Expanding symbol demo', tip:'Visual expand-from-cell hook (no math).'},
+  {k:'ph_jp_land', lab:'Jackpot land VFX', tip:'Scaffold Mini land + reward FX (no trigger math).'},
+];
+function renderCheats(){
+  const g=document.getElementById('forceBox'); if(!g) return;
+  g.innerHTML='';
+  CHEATS.forEach(c=>{
+    if(c.grp){
+      const d=document.createElement('div'); d.className='grp'; d.textContent=c.grp; g.appendChild(d); return;
+    }
+    const b=document.createElement('button');
+    b.type='button';
+    b.className=c.cls||'';
+    b.innerHTML=c.lab+'<small>'+c.tip+'</small>';
+    b.onclick=async ()=>{
+      if(c.k==='maxwin'){ forceMaxWin(); return; }
+      if(c.k==='ph_expand'){ await expandSymbolDemo(2,1); log('Expanding-symbol anim hook (demo).'); return; }
+      if(c.k==='ph_jp_land'){ await jackpotLandFX('mini'); await jackpotRewardFX('mini'); return; }
+      if(c.ph){ log('<b>PLACEHOLDER</b> cheat — awaiting math: '+c.lab); return; }
+      document.querySelectorAll('#forceBox button').forEach(x=>x.classList.remove('on'));
+      force=(force===c.k)?null:c.k;
+      if(force){ b.classList.add('on'); log('Cheat armed: <b>'+c.lab+'</b>'); sess.cheats++; }
+    };
+    g.appendChild(b);
+  });
+  const clear=document.createElement('button');
+  clear.type='button'; clear.className='clr'; clear.textContent='Clear armed cheat';
+  clear.onclick=()=>{ force=null; document.querySelectorAll('#forceBox button').forEach(x=>x.classList.remove('on')); log('Cheat cleared.'); };
+  g.appendChild(clear);
+}
+
+async function forceMaxWin(){
+  if(busy||inBonus) return;
+  sess.cheats++;
+  log('<b>Cheat:</b> forcing a placeholder max-win outcome.');
+  const cap=bet*5000; // arbitrary placeholder cap, not derived from any real math
+  balance+=cap; sess.won+=cap; if(cap>sess.maxWin) sess.maxWin=cap;
+  setMeters(cap);
+  document.getElementById('msg').textContent='MAX WIN (placeholder, capped)';
+  const wp=document.getElementById('winPop'); if(wp){ wp.innerHTML='<b>MAX</b><small>placeholder</small>'; wp.classList.add('on','max'); }
+  renderStats();
+}
+
+/* ============================================================
+   PAYTABLE
+   ============================================================ */
+function renderPaytable(){
+  const rows=[['FIRE7','Fire 7'],['BELL','Golden Bell'],['CHR','Cherry'],['A','A'],['K','K'],['Q','Q'],['J','J'],['10','10']];
+  const body=document.getElementById('payTable'); if(!body) return;
+  body.innerHTML='<tr><th></th><th class="r">5</th><th class="r">4</th><th class="r">3</th></tr>';
+  rows.forEach(([k,label])=>{
+    const p=PAY[k];
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td><span class="mini">'+artOf(k)+'</span>'+label+'</td>'+
+      '<td class="r">'+(p[0]*bet).toFixed(2)+'</td>'+
+      '<td class="r">'+(p[1]*bet).toFixed(2)+'</td>'+
+      '<td class="r">'+(p[2]*bet).toFixed(2)+'</td>';
+    body.appendChild(tr);
+  });
+  const tr=document.createElement('tr');
+  tr.innerHTML='<td colspan="4" style="color:var(--mute);font-size:11px">Wild / Coin / Collector / Replicator / Heart / Mult — feature only. Pays = cpp paytableTotalBet × current bet. Jackpots HUD: Mini 100 / Minor 500 / Major 1000 / Grand 5000 (VFX scaffold).</td>';
+  body.appendChild(tr);
+}
+
+
+/* ============================================================
+   STATS
+   ============================================================ */
+function updateSessionUI(){
+  const rtp = sess.wagered>0 ? (sess.won/sess.wagered*100) : 0;
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=v; };
+  set('ssRtp', sess.wagered? rtp.toFixed(1)+'%' : '—');
+  set('ssSpins', String(sess.spins));
+  set('ssOverallHf', sess.spins? ((sess.overallHits/sess.spins)*100).toFixed(1)+'%' : '—');
+  set('ssLineHf', sess.spins? ((sess.lineHits/sess.spins)*100).toFixed(1)+'%' : '—');
+  set('ssCoinHf', sess.spins? ((sess.collectHits/sess.spins)*100).toFixed(1)+'%' : '—');
+  set('ssBonusHit', sess.spins? ((sess.bonuses/sess.spins)*100).toFixed(2)+'%' : '—');
+  set('ssBonuses', String(sess.bonuses));
+  set('ssBet', R2(sess.wagered));
+  set('ssWon', R2(sess.won));
+  set('ssRtpBase', sess.wagered? ((sess.lineWon/sess.wagered)*100).toFixed(1)+'%' : '—');
+  set('ssRtpRespin', sess.wagered? ((sess.respinWon/sess.wagered)*100).toFixed(1)+'%' : '—');
+  set('ssRtpBonus', sess.wagered? ((sess.bonusWin/sess.wagered)*100).toFixed(1)+'%' : '—');
+  set('ssMax', sess.maxWin? R2(sess.maxWin) : '—');
+  set('ssHiBase', sess.hiBase? R2(sess.hiBase) : '—');
+  set('ssHiBonus', sess.hiBonus? R2(sess.hiBonus) : '—');
+  set('ssLast', sess.lastWin? R2(sess.lastWin) : '—');
+  set('ssLastBonus', sess.lastBonus? R2(sess.lastBonus) : '—');
+}
+function renderStats(){ updateSessionUI(); renderStatsTab(); }
+function resetSession(){
+  sess={spins:0,wagered:0,won:0,collects:0,bonuses:0,bonusWin:0,maxWin:0,cheats:0,
+    baseHits:0,lineHits:0,collectHits:0,overallHits:0,
+    lineWon:0,respinWon:0,lastWin:0,lastBonus:0,hiBase:0,hiBonus:0,autoLeft:0,spinLineWin:0};
+  updateSessionUI(); log('Session stats reset.');
+}
+
+
+/* ============================================================
+   TABS
+   ============================================================ */
+function showTab(which){
+  const map={Game:'paneGame',Lines:'paneLines',Card:'paneCard',Stats:'paneStats'};
+  const tabs={Game:'tabGame',Lines:'tabLines',Card:'tabCard',Stats:'tabStats'};
+  Object.keys(map).forEach(k=>{
+    const p=document.getElementById(map[k]); if(p) p.classList.toggle('on', k===which);
+    const t=document.getElementById(tabs[k]); if(t) t.classList.toggle('on', k===which);
+  });
+  if(which==='Card') renderCard();
+  if(which==='Stats') renderStatsTab();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+
+/* ============================================================
+   PAYLINES — 30 fixed lines, each an array of 5 row indices
+   (0=top,1=mid,2=bottom), one per reel, left to right.
+   ============================================================ */
+const LINES=[
+  [0,0,0,0,0],[1,1,1,1,1],[2,2,2,2,2],[0,0,1,0,0],[0,1,0,1,0],
+  [0,1,1,1,0],[0,1,2,1,0],[1,0,0,0,1],[1,0,1,0,1],[1,1,0,1,1],
+  [1,1,2,1,1],[1,2,1,2,1],[1,2,2,2,1],[2,1,0,1,2],[2,1,1,1,2],
+  [2,1,2,1,2],[2,2,1,2,2],[0,0,0,0,1],[0,0,0,1,0],[0,0,0,1,1],
+  [0,0,0,1,2],[0,0,1,0,1],[0,0,1,1,0],[0,0,1,1,1],[0,0,1,1,2],
+  [0,0,1,2,1],[0,0,1,2,2],[0,1,0,0,0],[0,1,0,0,1],[0,1,0,1,1]
+];
+function evaluateLines(){
+  // real payline evaluation: for each of the 30 fixed lines, walk left to
+  // right from reel 1, matching (or Wild-substituting) the same low/high
+  // symbol. Coin, Collector, Replicator, Heart and Multiplier are feature
+  // symbols — a line landing on one simply breaks the run, same as any
+  // other mismatched symbol.
+  let total=0;
+  const wins=[];
+  for(let li=0; li<LINES.length; li++){
+    const rowPerReel=LINES[li];
+    const symbols=rowPerReel.map((r,c)=>board[c][r]);
+    let anchor=null;
+    for(const s of symbols){ if(s!=='WILD'){ anchor=s; break; } }
+    if(anchor===null) anchor='FIRE7'; // all 5 Wild — pays as the top symbol
+    const payTable=PAY[anchor];
+    if(!payTable) continue; // anchor is a feature symbol — no line pay
+    let runLen=0;
+    for(const s of symbols){
+      if(s===anchor || s==='WILD') runLen++;
+      else break;
+    }
+    if(runLen>=3){
+      const payMult = runLen>=5?payTable[0] : runLen===4?payTable[1] : payTable[2];
+      const pay=payMult*bet;
+      total+=pay;
+      wins.push({line:li+1, symbol:anchor, count:runLen, pay});
+    }
+  }
+  return {total, wins};
+}
+function renderLines(){
+  const g=document.getElementById('linesGrid'); g.innerHTML='';
+  LINES.forEach((line,i)=>{
+    const card=document.createElement('div'); card.className='lineCard';
+    const dotXs=[10,32.5,55,77.5,100].map(x=>x); // 5 columns
+    const rowYs=[10,30,50]; // 3 rows, viewBox 0 0 110 60
+    let svg=`<svg viewBox="0 0 110 60" xmlns="http://www.w3.org/2000/svg">`;
+    // faint background dots for every cell
+    for(let c=0;c<5;c++) for(let r=0;r<3;r++){
+      svg+=`<circle cx="${dotXs[c]}" cy="${rowYs[r]}" r="3.2" fill="#3a3153"/>`;
+    }
+    // the line path itself
+    const pts=line.map((r,c)=>`${dotXs[c]},${rowYs[r]}`).join(' ');
+    svg+=`<polyline points="${pts}" fill="none" stroke="var(--acc2)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+    line.forEach((r,c)=>{ svg+=`<circle cx="${dotXs[c]}" cy="${rowYs[r]}" r="4" fill="var(--acc2)"/>`; });
+    svg+=`</svg>`;
+    card.innerHTML=`<div class="lbl">Line ${i+1}</div>${svg}`;
+    g.appendChild(card);
+  });
+}
+
+/* ============================================================
+   GAME CARD / STATS TAB / WIRE
+   ============================================================ */
+function renderCard(){
+  const body=document.getElementById('cardBody'); if(!body) return;
+  const towerMg = (()=>{
+    let h='<div class="mg" style="grid-template-rows:repeat(7,14px);grid-auto-flow:column">';
+    for(let c=0;c<5;c++){
+      for(let r=0;r<7;r++){
+        const fromBottom=6-r;
+        const on = fromBottom < TOWER_H[c];
+        h+='<i class="'+(on?'coin':'noslot')+'"></i>';
+      }
+    }
+    return h+'</div>';
+  })();
+  body.innerHTML=`
+  <div class="card"><h3>Core specification</h3>
+    <table class="spec">
+      <tr><td>Product</td><td><b>Bamboo Tower</b> · Coin Collector · Cash-Fall Towers</td></tr>
+      <tr><td>Base grid</td><td>5 × 3 · 30 fixed paylines (L→R)</td></tr>
+      <tr><td>Reel motion</td><td>Dropping — top→bottom feel, left→right settle (&lt;1s at 1×)</td></tr>
+      <tr><td>Jackpots (HUD)</td><td>Mini 100 · Minor 500 · Major 1000 · Grand 5000 — VFX scaffold</td></tr>
+      <tr><td>Math status</td><td>Synced to <b>cpp/config.hpp</b> board-gen / Coin Respin knobs (Cash-Fall still visual stub)</td></tr>
+    </table>
+  </div>
+  <div class="two">
+    <div class="card blueprint"><h3>Base → features</h3>
+      <div class="bp"><h4>1. Base spin</h4>
+        <div class="flow"><span class="chip">CL p=${P_COLLECTOR_LAND}</span><span class="arrow">→</span><span class="chip">coins 0–6</span><span class="arrow">→</span><span class="chip">Main/Bad fill</span></div>
+        <p>genBaseBoard order. Pays+wild from Main1/Main2/Bad1/Bad2. Coin cash = BOARD_COIN_VALUE_W. Lone collector or coins without collector clear.</p>
+      </div>
+      <div class="bp"><h4>2. Coin Respin</h4>
+        <div class="flow"><span class="chip">CL + ≥1 coin + &lt;6</span><span class="arrow">→</span><span class="chip">${BASE_RESPIN_START} respins</span><span class="arrow">→</span><span class="chip">Collect sweep</span></div>
+        <p>Open cells: respinCoinCountW 0–3 + RESPIN_COIN_VALUE_W. Reset on new coin. Full board → double × max(1, collectors). Mid-respin MULT/CL not in live C++.</p>
+      </div>
+      <div class="bp"><h4>3. Cash-Fall</h4>
+        <div class="flow"><span class="chip">6+ held</span><span class="arrow">→</span><span class="chip">Intro 2–3s</span><span class="arrow">→</span><span class="chip">Towers 3–7</span></div>
+        <p>Same-spin Collector discarded. Visual tower loop; C++ Cash-Fall still stubbed at 0.</p>
+      </div>
+    </div>
+    <div class="card blueprint"><h3>Tower blueprint</h3>
+      <p>Per-reel heights <b>TOWER_H = [3,4,5,6,7]</b> — bottom-aligned; dashed cells are noslot.</p>
+      ${towerMg}
+      <p style="margin-top:10px">Held coins carry bottom-up into the same reel. Fill badge shows capacity.</p>
+    </div>
+  </div>
+  <div class="card"><h3>Symbols</h3>
+    <p><b>Highs:</b> FIRE7 / BELL / CHR (H1–H3) · <b>Lows:</b> A K Q J 10 (L1–L5) · <b>Wild</b> WW ·
+    <b>Coin / Collector / Replicator / Mult / Heart / Blank</b> — features. No H4.</p>
+  </div>
+  <div class="card"><h3>Bonus Buy / Xpress</h3>
+    <p>Menu entries are <b>empty scaffolds</b> — costs and packs labeled awaiting math. Do not invent weights here.</p>
+  </div>`;
+}
+
+function renderStatsTab(){
+  const body=document.getElementById('statsBody'); if(!body) return;
+  body.innerHTML=`
+  <div class="card">
+    <div class="cert-head"><h3><span class="cert-banner">Awaiting math</span> Certified / C++ feeds</h3></div>
+    <p class="cert-note">No invented certified RTP blobs. Wire C++ sim CSV / pack estimates here when math is fed.</p>
+    <div class="kpi">
+      <div class="kbox"><div class="l">Certified RTP</div><div class="n">—</div><div class="s">awaiting math</div></div>
+      <div class="kbox"><div class="l">Hit rate</div><div class="n">—</div><div class="s">awaiting math</div></div>
+      <div class="kbox"><div class="l">Bonus rate</div><div class="n">—</div><div class="s">awaiting math</div></div>
+      <div class="kbox"><div class="l">Max win ×</div><div class="n a">10,000</div><div class="s">config scaffold</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Quick browser simulation <span class="placeholder-tag">visual · live C++ knobs</span></h3>
+    <p>Headless genBaseBoard + line eval + Coin Respin trigger branch (collect approximated). Not a certified C++ sim substitute.</p>
+    <div class="simctl">
+      <select id="simN"><option value="1000">1k</option><option value="5000">5k</option><option value="10000" selected>10k</option><option value="100000">100k</option></select>
+      <button type="button" id="simGo">Run simulation</button>
+    </div>
+    <div class="prog"><i id="simProg"></i></div>
+    <div id="simOut" style="margin-top:10px;font-size:13px;color:var(--dim)"></div>
+  </div>
+  <div class="card">
+    <h3>This session</h3>
+    <div class="kpi">
+      <div class="kbox"><div class="l">Spins</div><div class="n i">${sess.spins}</div></div>
+      <div class="kbox"><div class="l">Session RTP</div><div class="n g">${sess.wagered?(sess.won/sess.wagered*100).toFixed(1)+'%':'—'}</div></div>
+      <div class="kbox"><div class="l">Bonuses</div><div class="n">${sess.bonuses}</div></div>
+      <div class="kbox"><div class="l">Biggest win</div><div class="n a">${sess.maxWin?R2(sess.maxWin):'—'}</div></div>
+    </div>
+  </div>`;
+  const go=document.getElementById('simGo');
+  if(go) go.onclick=()=>runVisualSim(+document.getElementById('simN').value);
+}
+
+function runVisualSim(n){
+  const note=document.getElementById('simNote');
+  const out=document.getElementById('simOut');
+  const prog=document.getElementById('simProg');
+  if(note) note.textContent='Running visual sim '+n+'…';
+  let wag=0, won=0, overall=0, lineHits=0, coinHits=0, bonuses=0;
+  const chunk=Math.max(1, Math.floor(n/20));
+  let i=0;
+  function step(){
+    const end=Math.min(n, i+chunk);
+    for(;i<end;i++){
+      wag+=bet;
+      const gen=genBaseBoard();
+      const b=gen.board;
+      let coins=0;
+      for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++) if(b[c][r]==='COIN') coins++;
+      const saved=board; board=b;
+      const lr=evaluateLines();
+      board=saved;
+      won+=lr.total;
+      let collectApprox=0;
+      if(coins>=HELD_BONUS_TRIGGER){ bonuses++; }
+      else if(gen.collectorLanded && coins>=1){
+        // Approximate collect: sum of board coin cash already in cellCoinVal from gen
+        // (genBaseBoard filled cellCoinVal; reuse then clear for next iter)
+        let sum=0;
+        for(const k of Object.keys(cellCoinVal)) sum+=cellCoinVal[k];
+        collectApprox=sum*bet; // one collector sweep
+        won+=collectApprox;
+        if(collectApprox>0) coinHits++;
+      }
+      cellCoinVal={};
+      if(lr.total>0) lineHits++;
+      if(lr.total>0 || collectApprox>0) overall++;
+    }
+    if(prog) prog.style.width=((i/n)*100)+'%';
+    if(i<n){ setTimeout(step, 0); }
+    else {
+      const msg=`Visual ${n}: RTP ${(won/wag*100).toFixed(2)}% · HF ${(overall/n*100).toFixed(1)}% · LineHF ${(lineHits/n*100).toFixed(1)}% · CoinHF ${(coinHits/n*100).toFixed(1)}% · CashFall trig ${(bonuses/n*100).toFixed(2)}% — browser approx of C++ knobs, not certified.`;
+      if(note) note.textContent=msg;
+      if(out) out.textContent=msg;
+      log('<b>Sim</b> '+msg);
+    }
+  }
+  step();
+}
+
+function maybeAutoContinue(){
+  if(!autoOn || inBonus) return;
+  if(sess.autoLeft>0){
+    sess.autoLeft--;
+    const ab=document.getElementById('autoBtn');
+    if(ab) ab.textContent = sess.autoLeft>0 ? ('STOP · '+sess.autoLeft) : 'AUTO';
+    if(sess.autoLeft<=0){ autoOn=false; if(ab){ ab.classList.remove('on'); ab.textContent='AUTO'; } }
+    else setTimeout(()=>{ if(autoOn && !busy && !inBonus) doSpin(); }, sp(450));
+  } else {
+    setTimeout(()=>{ if(autoOn && !busy && !inBonus) doSpin(); }, sp(450));
+  }
+}
+
+// Track wins into session splits (patch hooks via wrapping setMeters callers — update in doSpin paths)
+const _origCollectBaseMulti = typeof collectBaseMulti==='function' ? collectBaseMulti : null;
+
+document.getElementById('tabGame').onclick=()=>showTab('Game');
+document.getElementById('tabLines').onclick=()=>showTab('Lines');
+document.getElementById('tabCard').onclick=()=>showTab('Card');
+document.getElementById('tabStats').onclick=()=>showTab('Stats');
+document.getElementById('betDown').onclick=()=>{ if(busy||inBonus) return; betIdx=Math.max(0,betIdx-1); bet=BETS[betIdx]; setMeters(0); renderPaytable(); };
+document.getElementById('betUp').onclick=()=>{ if(busy||inBonus) return; betIdx=Math.min(BETS.length-1,betIdx+1); bet=BETS[betIdx]; setMeters(0); renderPaytable(); };
+document.getElementById('spin').onclick=doSpin;
+document.getElementById('buyBtn').onclick=()=>document.getElementById('ovBuy').classList.add('on');
+document.getElementById('xpressBtn').onclick=()=>document.getElementById('ovBuy').classList.add('on');
+document.getElementById('buyCancel').onclick=()=>document.getElementById('ovBuy').classList.remove('on');
+document.getElementById('beatBtn').onclick=()=>{
+  beatOn=!beatOn;
+  const b=document.getElementById('beatBtn');
+  b.classList.toggle('on', beatOn);
+  b.querySelector('.bd').textContent=beatOn?'On':'Off';
+  document.getElementById('beatLine').classList.toggle('off', !beatOn);
+};
+document.getElementById('ssReset').onclick=resetSession;
+document.getElementById('autoBtn').onclick=()=>{
+  if(autoOn){ autoOn=false; sess.autoLeft=0; const ab=document.getElementById('autoBtn'); ab.classList.remove('on'); ab.textContent='AUTO'; return; }
+  autoOn=true; sess.autoLeft=+document.getElementById('autoCount').value;
+  const ab=document.getElementById('autoBtn'); ab.classList.add('on'); ab.textContent='STOP · '+sess.autoLeft;
+  if(!busy && !inBonus) doSpin();
+};
+document.querySelectorAll('#simsBox button, #simRunsProto button').forEach(btn=>{
+  btn.onclick=()=>{
+    const n = +(btn.dataset.n || btn.id.replace('run','').replace('k','000').replace('5','5'));
+    const map={run1k:1000,run5k:5000,run10k:10000,run100k:100000};
+    runVisualSim(map[btn.id] || n || 1000);
+  };
+});
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space' && document.getElementById('paneGame').classList.contains('on')){
+    e.preventDefault(); if(!busy) doSpin();
+  }
+});
+
+renderSpeedRow();
+renderCheats();
+renderPaytable();
+renderLines();
+renderStats();
+injectDefs();
+renderBoard();
+setMeters(0);
+setMode();
+log('Bamboo Tower visual proto ready. Board gen / Coin Respin / PAY synced to cpp/config.hpp. Cash-Fall visual stub. No audio.');
+
+</script>
+</body>
+</html>

@@ -1,3 +1,12 @@
 # Bamboo Tower — prototypes
 
-- `coin-collector-cashfall-proto7-visual.html` — interactive design reference (5×3 · held coins · collector · Cash-Fall towers). Placeholder math, not tuned.
+Open in a browser (local file):
+
+```bash
+open proto/bamboo-tower.html
+```
+
+| File | Role |
+|------|------|
+| `bamboo-tower.html` | **Main visual proto** — WD-grade shell + Cash-Fall / Coin Respin play (5×3 · 30 lines · dropping reels · jackpot HUD scaffold). Base board gen, coin tables, Main/Bad reelsets, and Coin Respin trigger/knobs synced to `cpp/config.hpp`. Cash-Fall loop remains a visual stub (C++ still returns 0). No audio. |
+| `coin-collector-cashfall-proto7-visual.html` | Earlier interactive design reference (feature loops / symbol art source). Older placeholder pools. |

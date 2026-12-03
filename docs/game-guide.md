@@ -1,0 +1,459 @@
+# Bamboo Tower — Game Guide
+
+**Product names:** Bamboo Tower · Coin Collector · Cash-Fall Towers  
+**Math pack:** `/Users/prakhyatsood/Documents/GitHub/bamboo-tower-math`  
+**Design reference:** `proto/coin-collector-cashfall-proto7-visual.html`  
+**Engine:** modular C++ under `cpp/` (wild-descent layout, rebranded)
+
+This guide describes **how the game is supposed to play** (proto) and **what the C++ math pack currently implements**. Stubbed sections are called out explicitly. Base `Main1`/`Main2` reelset weights are authored (wild-descent paste); Respin/Bonus packs stay empty until asked.
+
+---
+
+## 1. At a glance
+
+| Item | Value |
+|------|--------|
+| Base grid | **5 reels × 3 rows** (`COLS=5`, `ROWS=3`) |
+| Paylines | **30** fixed, left → right (`LINE_COUNT`, `PAYLINES()`) |
+| Bet accounting | Line pays are **× total bet** (`paytableTotalBet`) |
+| Default stake | `Config::bet = 1.0` (`BET`) |
+| Max win | `Config::maxWinX = 10000.0` (`MAX_WIN_X`) |
+| Cash-Fall towers | Heights `{3,4,5,6,7}` per reel (`TOWER_H`) → bonus grid **7** rows (`BONUS_ROWS`) |
+| Bonus trigger threshold | **6+** held coins (`HELD_BONUS_TRIGGER`) |
+| Coin Respin start | **3** respins (`BASE_RESPIN_START`) |
+| Per-reel Cash-Fall spins | **3** (`BONUS_REEL_SPINS`) |
+| Mult boost cap | **3** hits per coin (`MAX_MULT_HITS`) |
+
+**Sim modes** (`SimMode` in `cpp/types.hpp`):
+
+| Mode | CLI | Role today |
+|------|-----|------------|
+| `Main` | `--mode main` | Paid base round via `playBaseRound` |
+| `Respin` | `--mode respin` | Same base path; pack slot for future coin-respin isolation |
+| `CashFall` | `--mode cashfall` | Jump to `playCashFallBuy` (**stub → 0**) |
+
+Entry: `cpp/main.cpp` → `runSim` (`cpp/sim.hpp`) → `playSpin` → `playBaseRound` / `playCashFallBuy`.
+
+---
+
+## 2. Symbols
+
+Defined in `cpp/types.hpp` (`SymId`). Proto labels in parentheses.
+
+| Math id | Proto | Pays lines? | Notes |
+|---------|-------|-------------|--------|
+| `H1` | FIRE7 | Yes | Top high |
+| `H2` | BELL | Yes | High |
+| `H3` | CHR | Yes | High |
+| `L1`–`L5` | A K Q J 10 | Yes | Lows |
+| `W` / strip `WW` | WILD | No (substitutes) | Substitutes for pay symbols only |
+| `CN` | COIN | No | Feature; cash value on cell |
+| `CL` | COLL | No | Collector |
+| `RP` | REPL | No | Replicator (bonus design) |
+| `MU` | MULT | No | Multiplier (respin/bonus design) |
+| `HT` | HEART | No | Revive (bonus design) |
+| `BL` | BLANK | No | Respin open-cell fill (design) |
+| `EM` | — | No | Engine empty; **not** a strip token |
+
+Feature symbols (`isFeatureSym`) **break** a payline run the same as a mismatch (`evaluateLines` in `cpp/base_game.hpp`).
+
+---
+
+## 3. Paytable & lines (implemented)
+
+### 3.1 Line evaluation
+
+`evaluateLines(board, cfg)` — `cpp/base_game.hpp`:
+
+1. For each of 30 lines in `PAYLINES()` (row index per reel, 0 = top).
+2. Read the five symbols on that path.
+3. Choose **anchor**: first non-wild symbol left → right. If all wild → anchor **`H1`** (FIRE7).
+4. If anchor is not a pay symbol → skip (feature-only run).
+5. Count left-to-right oak while symbol matches anchor **or** is wild; stop on mismatch/feature.
+6. If oak ≥ 3, add `paytableTotalBet(anchor, oak)` to the spin’s ×bet total.
+
+Pays are credited as `lineWin = round2(totalX * cfg.bet)` in `playBaseRound`.
+
+### 3.2 Paytable (current C++ values)
+
+`paytableTotalBet` in `cpp/config.hpp` — × **total bet** for oak 5 / 4 / 3 (oak ≥ 5 uses the 5-oak row). Placeholder / retunable; **not** a reel weight table.
+
+| Symbol | 5 oak | 4 oak | 3 oak |
+|--------|------:|------:|------:|
+| H1 (FIRE7) | 10.0 | 5.0 | 3.0 |
+| H2 (BELL) | 8.0 | 4.0 | 2.0 |
+| H3 (CHR) | 6.0 | 3.0 | 1.5 |
+| L1 (A) | 3.0 | 2.0 | 1.0 |
+| L2 (K) | 3.0 | 2.0 | 1.0 |
+| L3 (Q) | 2.0 | 1.0 | 0.5 |
+| L4 (J) | 2.0 | 1.0 | 0.5 |
+| L5 (10) | 2.0 | 1.0 | 0.5 |
+
+Wild / features have no line pay.
+
+### 3.3 Paylines
+
+`PAYLINES()` copies the proto `LINES[]` array (30 paths). See `cpp/config.hpp` and the Lines pane in the HTML proto.
+
+---
+
+## 4. Base spin — implemented C++ flow
+
+### 4.1 Round pipeline
+
+```text
+playSpin(Main|Respin)
+  └─ playBaseRound(rng, cfg, st)          // cpp/base_game.hpp
+       ├─ genBaseBoard(rng, cfg)          // board construction
+       ├─ evaluateLines(board, cfg)       // 30-line pays
+       ├─ lock coins + collectors (held)
+       ├─ branch:
+       │    ├─ 6+ held → Cash-Fall stub (discard collector; bonusWin=0)
+       │    ├─ collector + ≥1 coin + <6 → playCoinRespin → collectWin
+       │    └─ else clear transient coins / lone collector
+       └─ clamp to maxWinX
+```
+
+`playBaseRound` credits **line wins + Coin Respin collect**. `bonusWin` stays 0 until Cash-Fall is implemented. `res.heldAtEnd` is 0 after a completed collect (or cleared transient path).
+
+### 4.2 Board generation — `genBaseBoard`
+
+**File:** `cpp/base_game.hpp`  
+**Order is fixed** (do not reorder without updating this guide and sanity tests):
+
+| Step | Action | Code |
+|------|--------|------|
+| 1 | Create empty board (all `EM`) | `blankBoard(SymId::EM)` |
+| 2 | Decide collector land | `rng.chance(cfg.pCollectorLand)` |
+| 3 | If yes, place one `CL` on a random empty cell | `emptyCells` + `rng.nextInt` |
+| 4 | Decide coin count **0–6** | `pickCoinCount(rng, cfg.coinCountW)` |
+| 5 | Place that many `CN` on **empty** cells only; assign cash | shuffle empties + `pickBoardCoinCashValue` → `BOARD_COIN_VALUE_W()` |
+| 6 | Fill remaining `EM` with pays + wild | `fillRemainingNormals` → `pickNormalFromReel` |
+
+**Invariants:**
+
+- Coins **never** replace an already-present symbol — placement targets **empty (`EM`) cells only** after collector placement (collector cell is never overwritten).
+- Coin count is clamped to remaining empty cells after collector placement.
+- Held cells (if any later) are skipped by the fill step; base gen currently sets `held = false` on new CL/CN.
+
+### 4.3 Config knobs (not reel weight tables)
+
+On `Config` (`cpp/config.hpp`):
+
+| Knob | Default | Meaning |
+|------|---------|---------|
+| `pCollectorLand` | `0.2` | P(place one collector this spin) |
+| `coinCountW[7]` | `{50,25,15,10,5,4,1}` | Integer weights for counts **0..6** (index = count; ×100 of target probs `{0.5,0.25,0.15,0.10,0.05,0.04,0.01}`, sum 110) |
+| `BOARD_COIN_VALUE_W()` | see below | Discrete weighted ×bet cash per **base-gen** coin |
+| `respinCoinCountW[4]` | `{50,25,20,15}` | Integer weights for **new coins per respin step** counts **0..3** (stated probs `{0.5,0.25,0.20,0.15}` sum **1.10** → weights sum 110; `weightedIndex` normalizes) |
+| `RESPIN_COIN_VALUE_W()` | see §6.2 | Discrete weighted ×bet cash per **respin** new coin |
+
+**Board coin cash table** (`BOARD_COIN_VALUE_W()` — not a reel weight table):
+
+| Value (×bet) | Odds |
+|-------------:|-----:|
+| 0.2 | 1000 |
+| 0.5 | 500 |
+| 1 | 10 |
+| 2 | 10 |
+| 3 | 10 |
+| 4 | 10 |
+| 5 | 10 |
+| 10 | 10 |
+| 20 | 10 |
+| 30 | 10 |
+| 40 | 10 |
+| 50 | 10 |
+| 75 | 1 |
+| 100 | 1 |
+
+`ModeWeightPack.pCollector` exists for later pack wiring but is **unused** by board gen today (`Config::pCollectorLand` is authoritative).
+
+### 4.4 Base reelsets (Main1 / Main2)
+
+`REELSETS()` registers `Main1`, `Main2`, `Respin1`, `Bonus1`. Main mode pack:
+
+| Reelset | `reelsetW` |
+|---------|-----------:|
+| Main1 | 100 |
+| Main2 | 100 |
+
+Paste-equivalent column weights from wild-descent Main1/Main2 for bamboo symbols only (**H1–H3**, **L1–L5**, **WW**). Bamboo has no H4 (`SymId` / `ReelDraw` / paytable); **WD H4 rows are omitted**, not folded.
+
+**Main1** (per-col weights):
+
+| Draw | Cols 0…4 |
+|------|----------|
+| WW | `{0,14,10,10,14}` |
+| H1 | `{50,7,50,7,50}` |
+| H2 | `{7,50,7,50,7}` |
+| H3 | `{50,20,50,20,50}` |
+| L1 | `{50,20,50,20,50}` |
+| L2 | `{20,50,20,50,20}` |
+| L3 | `{100,80,100,80,100}` |
+| L4 | `{80,100,80,100,80}` |
+| L5 | `{50,10,50,10,50}` |
+
+**Main2:**
+
+| Draw | Cols 0…4 |
+|------|----------|
+| WW | `{0,10,14,10,14}` |
+| H1 | `{7,50,7,50,7}` |
+| H2 | `{50,7,50,7,50}` |
+| H3 | `{20,50,20,50,20}` |
+| L1 | `{20,50,20,50,20}` |
+| L2 | `{50,20,50,20,50}` |
+| L3 | `{80,100,80,100,80}` |
+| L4 | `{100,80,100,80,100}` |
+| L5 | `{10,50,10,50,10}` |
+
+`Respin1` / `Bonus1` column weights remain **all-zero** until authored.
+
+### 4.5 Normal fill & scaffold
+
+`fillRemainingNormals` → `pickReelset` → for each remaining `EM` cell, `pickNormalFromReel(rng, rs, col)`:
+
+1. If the reelset column has any positive **pay/wild** weight → weighted draw from those (skips CN/CL/etc. in normals-only mode). **Main1/Main2 always hit this path.**
+2. Else → **`pickScaffoldNormal(rng)`** — proto `BASE_POOL` pay+wild ratios **outside** `REELSETS()` (fallback for empty Respin/Bonus columns only).
+
+Scaffold weights (pays + wild only; used when column weights are empty):
+
+| Draw | Weight |
+|------|-------:|
+| H1 FIRE7 | 32 |
+| H2 BELL | 63 |
+| H3 CHR | 63 |
+| L1 A | 95 |
+| L2 K | 127 |
+| L3 Q | 127 |
+| L4 J | 158 |
+| L5 10 | 158 |
+| WW | 63 |
+
+---
+
+## 5. RNG sequence (implemented base board)
+
+RNG class: `bambootower::Rng` (`cpp/rng.hpp`) — `mt19937_64`; primitive is `nextDouble()` in `[0,1)`.  
+Wrappers that need no draw: `chance(0)`, `chance(1)`, `nextInt(n≤1)`, empty/all-zero weighted picks.
+
+Below is the **draw order** for one `genBaseBoard` call. “Consume” means one `nextDouble()` (possibly via `nextInt` / `weightedIndex` / `pickWeighted`).
+
+### 5.1 Collector
+
+1. **`rng.chance(cfg.pCollectorLand)`**  
+   - `p ≤ 0` → false, **no draw**  
+   - `p ≥ 1` → true, **no draw**  
+   - else → one `nextDouble()`, true if `< p`
+2. If landing: build `emptyCells` (col-major: c=0..4, r=0..2).  
+   **`rng.nextInt(free.size())`** → pick collector cell (no draw if size ≤ 1).
+
+### 5.2 Coin count
+
+3. **`pickCoinCount` → `rng.weightedIndex(coinCountW)`**  
+   - Sum of weights ≤ 0 → return 0, **no draw**  
+   - else → one `nextDouble()`, index `0..6` = count  
+4. Clamp count to `[0, 6]` then to `emptyCells().size()`.
+
+### 5.3 Coin placement
+
+5. Rebuild empty cells; **`rng.shuffle(free)`** — Fisher–Yates: for `i = n-1 .. 1`, `nextInt(i+1)` (each may consume a draw when `i+1 > 1`).
+6. For each of `toPlace` coins (first `toPlace` shuffled empties):  
+   **`pickBoardCoinCashValue(rng)`** → `rng.pickWeighted(BOARD_COIN_VALUE_W())` (one draw; discrete ×bet table).
+
+### 5.4 Remaining fill
+
+7. **`pickReelset(rng, cfg.pack)`**  
+   - If `pack.reelsetW` empty → `Main1`, **no draw**  
+   - else → `pickWeighted(reelsetW)` (one draw) — Main defaults: Main1/Main2 @ 100 each
+8. For each cell still `EM`, left-to-right columns then top-to-bottom rows:  
+   **`pickNormalFromReel`**  
+   - Reel column has normal weights → `pickWeighted` (one draw) — Main1/Main2 always  
+   - else → **`pickScaffoldNormal` → `pickWeighted(scaffold)`** (one draw; empty packs only)
+
+### 5.5 After board gen
+
+9. `evaluateLines` — deterministic.  
+10. Feature branch (see §6) — may consume further RNG inside `playCoinRespin`.  
+11. Max-win clamp — deterministic.
+
+### 5.6 Default-config note
+
+With stock defaults (`pCollectorLand=0.2`, `coinCountW={50,25,15,10,5,4,1}`, Main `reelsetW` Main1+Main2 @ 100):
+
+- Step 1 always draws for the collector chance.  
+- Steps 3–6 draw for count, shuffle, and each coin’s cash value when coins land.  
+- Step 7 draws once for Main1 vs Main2.  
+- Step 8 draws once per remaining `EM` from the chosen reelset column.  
+- When Coin Respin triggers, each step draws respin coin count + placement shuffle + each new coin’s `RESPIN_COIN_VALUE_W()` cash.
+
+---
+
+## 6. Feature design (proto + C++ status)
+
+The HTML proto is the design source for hold / respin / bonus. **Coin Respin is live** in `playBaseRound` via `playCoinRespin` (`cpp/bonus_game.hpp`). **Cash-Fall remains stubbed**.
+
+### 6.1 After a base board exists
+
+1. Evaluate **line wins** (implemented).
+2. Newly landed **coins** are candidates to hold; **collector** arms / triggers features.
+3. Branch (implemented in `playBaseRound`):
+   - **6+ held coins** at spin end → **Cash-Fall** flag (same-spin collector **discarded**, not paid). Bonus loop still returns 0.
+   - Else if **collector landed** with **≥1** and **&lt;6** held coins → **Coin Respin** (collector arms; pays when respins end).
+   - Else → ordinary end; transient coins / lone collector clear (collector alone does **not** trigger).
+
+### 6.2 Coin Respin (live)
+
+**Trigger (C++):** collector present **and** held/placed coins **≥ 1** and **&lt; 6**.
+- Start with **3** respins (`BASE_RESPIN_START` / `cfg.baseRespinStart`); reset when a new **coin** or **multiplier** lands.
+- Armed collectors each sweep the **full** held sum when the feature ends (independent sweeps if multiple).
+- Full locked board (no open cells) → **double** collect × `max(1, armedCollectors)`, ends immediately.
+- Once respins are running, the 6+ Cash-Fall threshold no longer applies.
+
+**C++ open-cell landings (procedural knobs — not `Respin1` reel weights):**
+
+| Knob | Default | Notes |
+|------|---------|--------|
+| `respinCoinCountW[0..3]` | `{50,25,20,15}` | New coins per step. Stated probs `{0.5,0.25,0.20,0.15}` sum **1.10** → integer weights sum 110; normalized by `weightedIndex`. |
+| `RESPIN_COIN_VALUE_W()` | see table | ×bet cash for each new respin coin |
+
+**Respin coin cash table** (`RESPIN_COIN_VALUE_W()`):
+
+| Value (×bet) | Odds |
+|-------------:|-----:|
+| 0.2 | 5000 |
+| 0.5 | 500 |
+| 1 | 10 |
+| 2 | 10 |
+| 3 | 10 |
+| 4 | 10 |
+| 5 | 10 |
+| 10 | 10 |
+| 20 | 10 |
+| 30 | 10 |
+| 40 | 10 |
+| 50 | 10 |
+| 75 | 1 |
+| 100 | 1 |
+
+**Per respin step (C++):**
+
+1. Blank all **open** (non-held) cells to `BL`.
+2. Roll new-coin count 0..3 via `pickRespinCoinCount` → clamp to open-cell count.
+3. Shuffle open cells; place that many `CN` with `pickRespinCoinCashValue`; mark `held=true`.
+4. **Never** replace held coins or armed collectors.
+5. If no open cells remain → full-board collect and end.
+6. Else if any new coin landed → reset respins to `baseRespinStart`; else decrement.
+
+**Not wired yet (vs full HTML proto pool):** mid-respin `MULT` / extra `CL` landings (no respin MULT knobs in this pass). `Respin1` reelset stays empty.
+
+**Entry:** `playCoinRespin` ← `playBaseRound` after `evaluateLines`.
+
+### 6.3 Cash-Fall Bonus (proto; C++ stub)
+
+- Trigger: **6+** held coins (or future buy / `--mode cashfall`).
+- Held coins **carry** into same-reel tower slots (bottom-up).
+- Per-reel tower capacities `TOWER_H = {3,4,5,6,7}`; board grows to 7 rows.
+- Each live reel starts with **3** spins; dead when spins exhausted (revives possible via Heart).
+- Specials (proto roll design; pack knobs `pCoinLand` / `pCollector` / … on `ModeWeightPack` reserved, currently 0):
+  - **Coin** — stack into tower if capacity remains; may reset spins.
+  - **COLL** — collect that reel’s tower (or arm if empty).
+  - **REPL** — replicator (copy behavior per proto).
+  - **HEART** — revive a dead reel that still has something to play for.
+  - **MULT** — boost a tower coin (same hit cap idea).
+- End: all reels dead → **leftover tower coins forfeited** (no closing collect).
+
+**C++ status:** natural 6+ sets `res.cashFall` and discards the collector; `playCashFall` / `playCashFallBuy` still return **zero** (no tower credit).
+
+---
+
+## 7. What is live vs stubbed
+
+| Area | Status | Entry points |
+|------|--------|----------------|
+| Types, RNG, config, CLI, stats CSV | Live | `types.hpp`, `rng.hpp`, `config.hpp`, `main.cpp`, `sim.hpp`, `stats.hpp` |
+| Board gen order (CL → CN → fill) | Live | `genBaseBoard` |
+| Main1/Main2 reelset fill | Live | `makeReelsetMain1/2`, `pickNormalFromReel` |
+| Scaffold normal fill | Live (empty columns only) | `pickScaffoldNormal` |
+| 30-line eval + paytable | Live | `evaluateLines`, `paytableTotalBet`, `PAYLINES()` |
+| `REELSETS()` Main weights | Authored (WD paste; H4 omitted) | `REELSETS()` — do not retune unless asked |
+| Respin1 / Bonus1 weights | Empty zeros | until authored |
+| Coin Respin loop | **Live** (procedural coin knobs) | `playCoinRespin` ← `playBaseRound` |
+| Cash-Fall loop | Stub | `playCashFall` → 0; natural 6+ discards collector only |
+| Mid-respin MULT / extra CL | Stub | no knobs this pass |
+
+---
+
+## 8. Sim hit-frequency reporting
+
+Paid-spin hit frequencies (denominator = `spins`) are aggregated in `Stats` / `SimReport` and printed in the CSV summary + stderr progress:
+
+| Label | Counter | Definition |
+|-------|---------|------------|
+| `overall_hit_freq` | `hits` / `hitRate` | `lineWin > 0` **and/or** `collectWin > 0` |
+| `line_hit_freq` | `baseHits` / `lineHitRate` | `lineWin > 0` |
+| `base_coin_hit_freq` | `collectHits` / `baseCoinHitRate` | `collectWin > 0` (Coin Respin collect on base path) |
+
+Cash-Fall `bonusWin` is **not** part of these three HF definitions (still stubbed at 0). Existing RTP rows (`base_lines`, `collect`, `coin_respin`, …) are unchanged; trigger rate for Coin Respin remains `collect` / `coin_respin`.
+
+## 8b. Sim variance reporting
+
+Population Var(win/bet) per paid spin (`E[X²] − E[X]²`), aggregated in `Stats` and printed in the CSV summary (`avg_x` column) + stderr variance summary:
+
+| Label | Method | Definition |
+|-------|--------|------------|
+| `total_variance` | `varianceTotal()` | Var(total ×bet) |
+| `base_variance` | `varianceBase()` | Var(line + collect ×bet); excludes Cash-Fall |
+| `line_variance` | `varianceLine()` | Var(line ×bet) |
+| `base_coin_variance` | `varianceCollect()` | Var(collect ×bet) — Coin Respin collect |
+
+Moments accumulate in `Stats::recordSpin` (`sumX` / `sumBaseX` / `sumLineX` / `sumCollectX` + squares, `paidCount`). Same metric as wild-descent / board-expander.
+
+## 9. How to run
+
+```bash
+cd /Users/prakhyatsood/Documents/GitHub/bamboo-tower-math
+
+# Sanity (required after config / board-gen edits)
+./scripts/run_sanity_checks.sh
+
+# Main-mode sim (Main1/Main2 fill → base-line RTP)
+cd cpp
+c++ -std=c++17 -O2 -pthread -o bamboo-tower main.cpp
+./bamboo-tower --mode main --spins 50000 --threads 1
+```
+
+Interactive proto:
+
+```bash
+open proto/coin-collector-cashfall-proto7-visual.html
+```
+
+---
+
+## 10. Key file map
+
+| Path | Role |
+|------|------|
+| `cpp/types.hpp` | Geometry, symbols, modes, `RoundResult` |
+| `cpp/rng.hpp` | RNG API / draw primitives |
+| `cpp/config.hpp` | Knobs, paytable, paylines, reelsets, scaffold |
+| `cpp/base_game.hpp` | `genBaseBoard`, `evaluateLines`, `playBaseRound` (feature branch) |
+| `cpp/bonus_game.hpp` | `playCoinRespin` (live); Cash-Fall stubs |
+| `cpp/stats.hpp` | Accumulators incl. HF counters + ×bet variance moments |
+| `cpp/sim.hpp` | `playSpin`, `runSim`, CSV report + HF / variance summary |
+| `cpp/main.cpp` | CLI |
+| `cpp/test_bamboo_tower.cpp` | Sanity harness |
+| `proto/coin-collector-cashfall-proto7-visual.html` | Design reference |
+| `docs/bamboo-tower-base-notes.md` | Short status notes |
+
+---
+
+## 11. Alignment checklist for math / proto work
+
+1. Keep **`genBaseBoard` RNG order** stable (section 5) or update this guide + tests together.  
+2. Do **not** retune `REELSETS()` weights unless explicitly asked; Main1/Main2 are user-fed WD paste (H4 omitted — bamboo symbols only).  
+3. Coin Respin / Cash-Fall hook after `evaluateLines` in `playBaseRound` and mirror proto branch rules (section 6).  
+4. Base-gen coin cash uses **`BOARD_COIN_VALUE_W()`**; respin new-coin cash uses **`RESPIN_COIN_VALUE_W()`** — both separate from proto `COIN_VALUES()` / helper `COIN_VALUES()`.  
+5. Prefer absolute entry-point names above when discussing parity with the HTML proto.
