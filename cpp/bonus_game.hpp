@@ -4,7 +4,9 @@
  * Bamboo Tower Cash-Fall Bonus (+ Coin Respin).
  *
  * Coin Respin (base feature, live):
- *   - Trigger: Collector lands with <6 held coins (wired from playBaseRound)
+ *   - Trigger: Collector + ≥1 coin with <6 held (wired from playBaseRound)
+ *   - Board view: ≥1 held CL; held cells are CL/CN only; open cells BL or CN
+ *     (trigger-spin pays/wild stripped on entry — no normals visible)
  *   - Open cells: procedural new-coin landings (not Respin1 reel weights)
  *   - New coins / step: count 0..3 via Config::respinCoinCountW; cash from
  *     RESPIN_COIN_VALUE_W(); only on open (non-held) cells
@@ -132,8 +134,8 @@ inline void clearHeldFeatureCells(Board& g) {
 }
 
 /**
- * Paint open cells as BLANK before / after a respin step so non-held cells
- * are not leftover pays/wild from the trigger spin.
+ * Paint open cells as BLANK so non-held cells are not leftover pays/wild
+ * from the trigger spin (or prior step). Held CL/CN stay locked.
  */
 inline void blankOpenRespinCells(Board& g) {
   for (int c = 0; c < COLS; ++c)
@@ -145,6 +147,23 @@ inline void blankOpenRespinCells(Board& g) {
       cell.multHits = 0;
       cell.rolledMult = 0;
     }
+}
+
+/** Respin visual alphabet: collector, coin, or blank open cell. */
+inline bool isRespinViewSym(SymId id) {
+  return isCoin(id) || isCollector(id) || isBlank(id);
+}
+
+/**
+ * True when every cell is CL / CN / BL (no pays, wild, EM, or other specials).
+ * Held feature cells should be CL+CN; open cells BL (or CN once placed+held).
+ */
+inline bool boardIsRespinViewOnly(const Board& g) {
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r)
+      if (!isRespinViewSym(g[static_cast<size_t>(c)][static_cast<size_t>(r)].sym))
+        return false;
+  return true;
 }
 
 /**
@@ -169,8 +188,9 @@ inline double collectBaseFullBoardX(const Board& g, int armedCount) {
  * Coin Respin loop (proto runBaseRespins, procedural open-cell coin landings).
  *
  * Precondition: trigger board already has held coins + armed collector cells
- * marked `held=true`. Does not draw MULT / mid-respin collectors yet — user
- * knobs cover new-coin count + cash only.
+ * marked `held=true`. On entry, strips open-cell pays/wild to BL so the respin
+ * view is CL+CN held and BL/CN open only. Does not draw MULT / mid-respin
+ * collectors yet — user knobs cover new-coin count + cash only.
  */
 inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
                                        int armedCollectors) {
@@ -178,6 +198,9 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
   out.board = board;
   out.armedCollectors = armedCollectors > 0 ? armedCollectors : countArmedCollectors(out.board);
   if (out.armedCollectors <= 0) out.armedCollectors = 1; // trigger path always arms ≥1
+
+  // Strip trigger-spin normals from view before the first respin step.
+  blankOpenRespinCells(out.board);
 
   int respinsLeft = cfg.baseRespinStart;
   if (respinsLeft < 1) respinsLeft = BASE_RESPIN_START;

@@ -1346,23 +1346,14 @@ function setMode(){
 
 
 /* ============================================================
-   BASE GAME SPIN — now with a coin respin feature: only a Collector landing
-   on a normal spin (with <6 held) triggers it — a plain coin landing on its
-   own just locks silently and the spin ends as usual, no respins. Once a
-   Collector triggers the feature, any coin(s) already on that board lock
-   into place; low/high paying symbols (and Wild) stop spinning on the
-   remaining open cells — only the coin-range pool draws there. Respins keep
-   going as long as each one lands a new coin or a Multiplier (which also
-   resets the respin counter); they stop the moment a respin lands neither.
-   A Multiplier boosts one random eligible held coin (each coin can be
-   boosted at most MAX_MULT_HITS times). The Collector itself does NOT pay
-   immediately: it arms and stays on screen, waiting for the respin feature
-   to actually finish before it sweeps whatever's held — unless the board
-   fills completely first (double pay, ends respins immediately), or the
-   held count reaches 6+ on that SAME trigger spin, in which case the bonus
-   takes priority and the Collector is simply discarded (no payout). Once
-   respins are actually running, though, the 6+ threshold no longer applies —
-   the feature is self-contained from that point on.
+   BASE GAME SPIN — Coin Respin (aligned with C++ playCoinRespin):
+   Trigger: Collector + ≥1 coin with <6 held. On entry, pays/wild are stripped
+   from open cells — board view is held CL+CN only; open cells are BLANK or
+   procedural new coins (respinCoinCountW + RESPIN_COIN_VALUE_W). Mid-respin
+   MULT / extra CL are demo-only (not in live C++ knobs). Respins reset on a
+   new coin; Collector arms and sweeps when the feature ends (or full-board
+   double collect). 6+ held on the SAME trigger spin → Cash-Fall priority
+   (collector discarded). Once respins run, 6+ no longer applies.
    ============================================================ */
 let multDisplay={}; // key -> rolled value, only for cells currently showing a Multiplier
 
@@ -1620,11 +1611,15 @@ function noteCollectHit(pay){
 async function runBaseRespins(){
   inBaseRespin=true;
   let respinsLeft=BASE_RESPIN_START;
+  // C++ playCoinRespin entry: strip pays/wild from open cells — board view is
+  // held CL+CN only, open cells BL (then procedural CN). ≥1 collector armed.
+  blankOpenRespinCells();
+  renderBoard();
   document.getElementById('msg').textContent = basePendingCollectorCount>0
     ? `Coin Respin \u2014 ${basePendingCollectorCount} Collector${basePendingCollectorCount>1?'s':''} armed, will collect when respins end.`
     : 'Coin Respin \u2014 locked coins stay; open cells get procedural coins.';
   document.getElementById('msg').classList.add('hot');
-  log('<b>Coin Respin triggered.</b> Open cells: respinCoinCountW + RESPIN_COIN_VALUE_W (C++). Reset on new coin.');
+  log('<b>Coin Respin triggered.</b> Normals cleared — board shows CL+CN held; open cells blank or new coins. Reset on new coin.');
   await wait(400);
 
   while(respinsLeft>0){
@@ -2259,7 +2254,7 @@ function renderCard(){
       </div>
       <div class="bp"><h4>2. Coin Respin</h4>
         <div class="flow"><span class="chip">CL + ≥1 coin + &lt;6</span><span class="arrow">→</span><span class="chip">${BASE_RESPIN_START} respins</span><span class="arrow">→</span><span class="chip">Collect sweep</span></div>
-        <p>Open cells: respinCoinCountW 0–3 + RESPIN_COIN_VALUE_W. Reset on new coin. Full board → double × max(1, collectors). Mid-respin MULT/CL not in live C++.</p>
+        <p>On entry: strip pays/wild — held CL+CN only; open cells BL or procedural CN (respinCoinCountW 0–3 + RESPIN_COIN_VALUE_W). Reset on new coin. Full board → double × max(1, collectors). Mid-respin MULT/CL not in live C++.</p>
       </div>
       <div class="bp"><h4>3. Cash-Fall</h4>
         <div class="flow"><span class="chip">6+ held</span><span class="arrow">→</span><span class="chip">Intro 2–3s</span><span class="arrow">→</span><span class="chip">Towers 3–7</span></div>

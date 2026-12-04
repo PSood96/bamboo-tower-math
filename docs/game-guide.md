@@ -306,10 +306,16 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin is 
 ### 6.2 Coin Respin (live)
 
 **Trigger (C++):** collector present **and** held/placed coins **≥ 1** and **&lt; 6**.
-- Start with **3** respins (`BASE_RESPIN_START` / `cfg.baseRespinStart`); reset when a new **coin** or **multiplier** lands.
+- Start with **3** respins (`BASE_RESPIN_START` / `cfg.baseRespinStart`); reset when a new **coin** lands (mid-respin MULT not wired).
 - Armed collectors each sweep the **full** held sum when the feature ends (independent sweeps if multiple).
 - Full locked board (no open cells) → **double** collect × `max(1, armedCollectors)`, ends immediately.
 - Once respins are running, the 6+ Cash-Fall threshold no longer applies.
+
+**Board view (math + proto):**
+- **≥1** armed collector (`CL`) on the respin board.
+- **Held / feature cells:** `CL` + `CN` only.
+- **Open cells:** `BL` (empty) or newly placed `CN` — **no** pays, wild, or other symbols.
+- On feature entry, `blankOpenRespinCells` strips leftover trigger-spin normals from open cells before the first respin step (proto mirrors this visually).
 
 **C++ open-cell landings (procedural knobs — not `Respin1` reel weights):**
 
@@ -337,10 +343,10 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin is 
 | 75 | 1 |
 | 100 | 1 |
 
-**Per respin step (C++):**
+**On entry + per respin step (C++ `playCoinRespin`):**
 
-1. Blank all **open** (non-held) cells to `BL`.
-2. Roll new-coin count 0..3 via `pickRespinCoinCount` → clamp to open-cell count.
+1. **Entry:** blank all **open** (non-held) cells to `BL` (strip pays/wild from view).
+2. Each step: blank open cells again, then roll new-coin count 0..3 via `pickRespinCoinCount` → clamp to open-cell count.
 3. Shuffle open cells; place that many `CN` with `pickRespinCoinCashValue`; mark `held=true`.
 4. **Never** replace held coins or armed collectors.
 5. If no open cells remain → full-board collect and end.

@@ -42,7 +42,7 @@ Main1/Main2 column weights are authored (wild-descent paste for H1–H3 / L1–L
 2. **Coins** lock only if a **Collector** lands with **≥1** and **&lt;6** held → **Coin Respin** (collector alone does not trigger).
 3. Else if **6+** held at spin end → **Cash-Fall Bonus** (same-spin collector discarded).
 4. Else coins / lone collector from that spin clear (do not carry).
-5. **Coin Respin** (live) — open cells get procedural new coins (count 0..3 via `respinCoinCountW`, cash `RESPIN_COIN_VALUE_W()`); 3 respins reset on new coin; armed collectors sweep held total at end; full locked board → double collect. Mid-respin MULT/extra CL not wired yet.
+5. **Coin Respin** (live) — on entry strip open-cell pays/wild to `BL` (board view: ≥1 `CL`, held `CL`/`CN` only, open `BL` or new `CN`); open cells get procedural new coins (count 0..3 via `respinCoinCountW`, cash `RESPIN_COIN_VALUE_W()`); 3 respins reset on new coin; armed collectors sweep held total at end; full locked board → double collect. Mid-respin MULT/extra CL not wired yet.
 6. **Cash-Fall** — carry held into same-reel towers; per-reel 3 spins; COLL/REPL/HEART/MULT; leftover tower coins forfeited when all reels dead. (Natural 6+ discards collector; bonus loop still stubbed.)
 
 ## Base board-gen order

@@ -484,6 +484,45 @@ static void test_coin_respin_collect_pays_held_sum() {
   CHECK(countArmedCollectors(cr.board) == 0, "armed collectors cleared");
 }
 
+static void test_coin_respin_strips_normals_on_entry() {
+  // forcedCollectorBoard fills open cells with L5 — must not stay visible in respin.
+  Board g = forcedCollectorBoard(2, 1.0);
+  lockTriggerCoinsAndCollectors(g);
+  CHECK(countArmedCollectors(g) >= 1, "≥1 collector on trigger");
+  CHECK(countHeldCoins(g) == 2, "2 held coins");
+  CHECK(!boardIsRespinViewOnly(g), "pre-entry: open cells still pays/wild");
+  blankOpenRespinCells(g);
+  CHECK(boardIsRespinViewOnly(g), "after blank: only CL / CN / BL");
+  CHECK(countArmedCollectors(g) == 1, "collector still armed");
+  CHECK(countHeldCoins(g) == 2, "held coins preserved");
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r) {
+      const Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      if (cell.held) {
+        CHECK(isCoin(cell.sym) || isCollector(cell.sym), "held cells are CL or CN");
+      } else {
+        CHECK(isBlank(cell.sym), "open cells blanked to BL");
+      }
+    }
+}
+
+static void test_play_coin_respin_entry_blanks_before_steps() {
+  Rng rng(21);
+  Config cfg = Config::defaults();
+  cfg.respinCoinCountW = {{1.0, 0, 0, 0}}; // 0 new coins → 3 blank steps → collect
+  Board g = forcedCollectorBoard(2, 1.5);
+  // Leave a wild on an open cell to prove strip-on-entry.
+  g[4][2].sym = SymId::W;
+  g[4][2].held = false;
+  lockTriggerCoinsAndCollectors(g);
+  CHECK(!boardIsRespinViewOnly(g), "wild still on open cell before playCoinRespin");
+  CoinRespinResult cr = playCoinRespin(rng, cfg, g, 1);
+  // Feature completes (board cleared); collect paid from the 2 trigger coins.
+  CHECK(cr.collectX == 3.0, "1 collector × sum 3.0× after blanked steps");
+  CHECK(cr.steps == 3, "three empty respin steps");
+  CHECK(countHeldCoins(cr.board) == 0, "collect cleared board");
+}
+
 static void test_coin_respin_new_coins_only_on_open_cells() {
   Rng rng(9);
   Config cfg = Config::defaults();
@@ -845,6 +884,8 @@ int main() {
   test_play_base_round_live_knobs_land_features();
   test_play_base_round_nonzero_line_wins();
   test_coin_respin_collect_pays_held_sum();
+  test_coin_respin_strips_normals_on_entry();
+  test_play_coin_respin_entry_blanks_before_steps();
   test_coin_respin_new_coins_only_on_open_cells();
   test_play_base_round_collector_triggers_respin();
   test_play_base_round_collector_alone_no_respin();
