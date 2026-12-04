@@ -83,14 +83,6 @@ h1{font-size:20px;font-weight:700;margin:0 0 2px;letter-spacing:.01em}
 .msg{font-size:12px;color:var(--dim);min-height:18px;margin:6px 0 4px;text-align:center}
 .msg.hot{color:var(--amber);font-weight:600}
 
-/* Beat line */
-.beatline{display:flex;align-items:center;gap:4px;margin:6px 0 2px;height:18px;opacity:.85}
-.beatline.off{opacity:.25}
-.beatline .tick{flex:1;height:4px;border-radius:2px;background:#1a2438;position:relative}
-.beatline .tick.on{background:var(--ice);box-shadow:0 0 8px rgba(95,214,242,.5)}
-.beatline .tick.mark::after{content:"";position:absolute;left:50%;top:-4px;width:2px;height:12px;margin-left:-1px;background:var(--amber)}
-.beatline .lab{font-size:10px;color:var(--mute);min-width:52px}
-
 /* Expand anim hook */
 .cell.expanding .symwrap{animation:symExpand .55s var(--ease)}
 @keyframes symExpand{0%{transform:scale(1)}40%{transform:scale(1.35);filter:brightness(1.4)}100%{transform:scale(1)}}
@@ -109,17 +101,15 @@ h1{font-size:20px;font-weight:700;margin:0 0 2px;letter-spacing:.01em}
 .ctrl-act{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}
 #spin{flex:1 1 140px;min-width:120px;font-size:18px;font-weight:700;padding:12px 14px;text-transform:uppercase;letter-spacing:.06em;
   background:linear-gradient(180deg,#ffd27a,var(--amber) 55%,#c98418);color:#2a1a04;border-color:#e0a030}
-.buybtn,.speedbtn,.beatbtn,.xpressbtn{flex:0 0 auto;min-width:110px;padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;
+.buybtn,.speedbtn,.xpressbtn{flex:0 0 auto;min-width:110px;padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;
   text-align:left;line-height:1.1;text-transform:uppercase;letter-spacing:.05em}
-.buybtn .bt,.xpressbtn .bt,.speedbtn .bt,.beatbtn .bt{font-size:13px;font-weight:700}
-.buybtn .bd,.xpressbtn .bd,.speedbtn .bd,.beatbtn .bd{font-size:10px;font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:none}
+.buybtn .bt,.xpressbtn .bt,.speedbtn .bt{font-size:13px;font-weight:700}
+.buybtn .bd,.xpressbtn .bd,.speedbtn .bd{font-size:10px;font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:none}
 .buybtn{background:linear-gradient(180deg,#e35fae,#9a2f6e);border-color:#c45a8a;color:#fff}
 .buybtn .bd{color:#ffd0ea}
 .xpressbtn{background:linear-gradient(180deg,#5fd6f2,#2a8fad);color:#04263a;border-color:var(--ice)}
 .xpressbtn .bd{color:#06354a}
-.speedbtn,.beatbtn{background:var(--panel2);border-color:var(--line);min-width:100px;justify-content:center;align-items:center;font-size:12px;font-weight:700;color:var(--dim)}
-.beatbtn.on{border-color:var(--ice);color:var(--ice)}
-.gamblebtn{opacity:.42;cursor:not-allowed}
+.speedbtn{background:var(--panel2);border-color:var(--line);min-width:100px;justify-content:center;align-items:center;font-size:12px;font-weight:700;color:var(--dim)}
 .speedrow{display:flex;flex-wrap:wrap;gap:6px}
 .speedrow button{font-size:11px;padding:6px 10px}
 .speedrow button.on{border-color:var(--amber);color:var(--amber);background:#2e2616}
@@ -517,15 +507,6 @@ table{border-collapse:collapse;width:100%}
       <div class="winpop" id="winPop"></div>
     </div>
 
-    <div class="beatline" id="beatLine" title="Step beat line">
-      <span class="lab">Beat</span>
-      <div class="tick" data-i="0"></div>
-      <div class="tick" data-i="1"></div>
-      <div class="tick" data-i="2"></div>
-      <div class="tick" data-i="3"></div>
-      <div class="tick" data-i="4"></div>
-    </div>
-
     <div class="msg" id="msg">Place your bet and spin. Board gen / Coin Respin match live C++ knobs.</div>
 
     <div class="ctrl">
@@ -550,13 +531,6 @@ table{border-collapse:collapse;width:100%}
         <button class="xpressbtn" id="xpressBtn" type="button" title="Xpress — awaiting math">
           <span class="bt">Xpress</span>
           <span class="bd">awaiting math</span>
-        </button>
-        <button class="beatbtn on" id="beatBtn" type="button" aria-pressed="true">
-          <span class="bt">Beat Line</span>
-          <span class="bd">On</span>
-        </button>
-        <button class="gamblebtn" id="gambleBtn" type="button" disabled title="Gamble disabled">
-          Gamble
         </button>
       </div>
       <div class="speedrow" id="speedCtl" aria-label="Game speed"></div>
@@ -699,7 +673,6 @@ const SPEEDS=[
   {k:'turbo', lab:'10×', mul:10},
 ];
 let speedIdx=1;
-let beatOn=true;
 const sp=ms=>Math.max(8, ms/SPEEDS[speedIdx].mul);
 const wait=ms=>new Promise(res=>setTimeout(res,sp(ms)));
 function renderSpeedRow(){
@@ -713,19 +686,6 @@ function renderSpeedRow(){
     b.onclick=()=>{ speedIdx=i; renderSpeedRow(); };
     row.appendChild(b);
   });
-}
-function beatMark(col){
-  const bl=document.getElementById('beatLine');
-  if(!bl||!beatOn) return;
-  bl.querySelectorAll('.tick').forEach((t,i)=>{
-    t.classList.toggle('on', i<=col);
-    t.classList.toggle('mark', i===col);
-  });
-}
-function beatClear(){
-  const bl=document.getElementById('beatLine');
-  if(!bl) return;
-  bl.querySelectorAll('.tick').forEach(t=>t.classList.remove('on','mark'));
 }
 function overlay(id, btnId, autoMs){
   return new Promise(resolve=>{
@@ -1536,7 +1496,6 @@ async function doSpin(){
   balance-=bet; sess.spins++; sess.wagered+=bet;
   setMeters(0);
   document.getElementById('msg').textContent='Dropping\u2026';
-  beatClear();
   vfxSpinStart();
 
   // Dropping settle budget: <1s at 1× — L→R columns, top→bottom cell feel via --rd
@@ -1558,14 +1517,12 @@ async function doSpin(){
 
   // Staggered land: total ~780ms at 1× (<1s)
   const baseDrop=780;
-  if(beatOn) await wait(40);
   for(let c=0;c<REELS;c++){
-    beatMark(c);
     // apply --rd per cell top→bottom within column
     for(let r=0;r<ROWS;r++){
       const el=cellEls.get(r+'-'+c);
       if(el){
-        const rd = Math.round((c*95 + r*28) * (beatOn?1.08:1));
+        const rd = Math.round(c*95 + r*28);
         el.style.setProperty('--rd', rd+'ms');
         if(antic && c===REELS-1) el.classList.add('antic');
       }
@@ -1582,12 +1539,11 @@ async function doSpin(){
     if(el){
       const key=c+'-'+r;
       const locked=held[key]!==undefined||lockedCollectorCells[key];
-      if(!locked) el.style.setProperty('--rd', Math.round((c*95+r*28)*(beatOn?1.08:1))+'ms');
+      if(!locked) el.style.setProperty('--rd', Math.round(c*95+r*28)+'ms');
     }
   }
   await wait(baseDrop + (antic?160:0));
   document.querySelectorAll('.cell.antic').forEach(el=>el.classList.remove('antic'));
-  beatClear();
   vfxStopSpin();
 
   // REAL line win evaluation — the 30 fixed lines are actually scanned now,
@@ -2434,13 +2390,6 @@ document.getElementById('spin').onclick=doSpin;
 document.getElementById('buyBtn').onclick=()=>document.getElementById('ovBuy').classList.add('on');
 document.getElementById('xpressBtn').onclick=()=>document.getElementById('ovBuy').classList.add('on');
 document.getElementById('buyCancel').onclick=()=>document.getElementById('ovBuy').classList.remove('on');
-document.getElementById('beatBtn').onclick=()=>{
-  beatOn=!beatOn;
-  const b=document.getElementById('beatBtn');
-  b.classList.toggle('on', beatOn);
-  b.querySelector('.bd').textContent=beatOn?'On':'Off';
-  document.getElementById('beatLine').classList.toggle('off', !beatOn);
-};
 document.getElementById('ssReset').onclick=resetSession;
 document.getElementById('autoBtn').onclick=()=>{
   if(autoOn){ autoOn=false; sess.autoLeft=0; const ab=document.getElementById('autoBtn'); ab.classList.remove('on'); ab.textContent='AUTO'; return; }
