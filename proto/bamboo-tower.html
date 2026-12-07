@@ -497,7 +497,7 @@ table{border-collapse:collapse;width:100%}
 
     <div id="modebar" class="modebar">
       <div class="tag">Mode: <b id="modeLab2">Base Game</b></div>
-      <div class="heldcount" id="heldLab">Held: <b id="heldNum2">0</b> / 6 → Cash-Fall</div>
+      <div class="heldcount" id="heldLab">Held: <b id="heldNum2">0</b> / 6 → Cash-Fall (base)</div>
     </div>
 
     <div class="boardwrap" id="boardwrap">
@@ -892,7 +892,7 @@ function genBaseBoard(){
 
   let coinCount=pickCoinCount();
   if(coinCount<0) coinCount=0;
-  if(coinCount>6) coinCount=6;
+  if(coinCount>HELD_BONUS_TRIGGER) coinCount=HELD_BONUS_TRIGGER;
   const free=empties();
   let toPlace=Math.min(coinCount, free.length);
   shuffleInPlace(free);
@@ -900,6 +900,9 @@ function genBaseBoard(){
     const c=free[i][0], r=free[i][1];
     b[c][r]='COIN';
     cellCoinVal[c+'-'+r]=pickBoardCoinCashValue();
+  }
+  if(toPlace>HELD_BONUS_TRIGGER){
+    throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
   }
 
   const rsId=pickReelsetId();
@@ -1346,14 +1349,13 @@ function setMode(){
 
 
 /* ============================================================
-   BASE GAME SPIN — Coin Respin (aligned with C++ playCoinRespin):
-   Trigger: Collector + ≥1 coin with <6 held. On entry, pays/wild are stripped
-   from open cells — board view is held CL+CN only; open cells are BLANK or
-   procedural new coins (respinCoinCountW + RESPIN_COIN_VALUE_W). Mid-respin
-   MULT / extra CL are demo-only (not in live C++ knobs). Respins reset on a
-   new coin; Collector arms and sweeps when the feature ends (or full-board
-   double collect). 6+ held on the SAME trigger spin → Cash-Fall priority
-   (collector discarded). Once respins run, 6+ no longer applies.
+   BASE GAME SPIN — aligned with C++ playBaseRound / playCoinRespin:
+   After lines: exactly 6 held coins → Cash-Fall (CL optional). >6 is a fatal
+   error (gen caps at 6). Else <6: collector + ≥1 coin → Coin Respin; no
+   collector → end. On Coin Respin entry, pays/wild stripped — held CL+CN only;
+   open BLANK or procedural new coins. Mid-respin MULT / extra CL are demo-only.
+   Respins reset on a new coin; Collector arms and sweeps when the feature ends
+   (or full-board double collect). Cash-Fall never triggers during/after Coin Respin.
    ============================================================ */
 let multDisplay={}; // key -> rolled value, only for cells currently showing a Multiplier
 
@@ -1555,20 +1557,23 @@ async function doSpin(){
   let win=lineWin;
   const heldCount=Object.keys(held).length;
 
-  if(heldCount>=HELD_BONUS_TRIGGER){
-    // 6+ held → Cash-Fall priority; same-spin Collector discarded (C++ playBaseRound)
-    if(collectorLanded) log('<b>Collector</b> discarded — 6+ coins triggers the bonus instead.');
-    log(`<b>${heldCount} coins held</b> at spin end — Cash-Fall Bonus triggered.`);
+  if(heldCount>HELD_BONUS_TRIGGER){
+    throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
+  }
+  if(heldCount===HELD_BONUS_TRIGGER){
+    // Exactly 6 held coins → Cash-Fall (C++ playBaseRound); CL optional, kept if present
+    log(collectorLanded
+      ? `<b>${heldCount} coins + Collector</b> — Cash-Fall Bonus triggered.`
+      : `<b>${heldCount} coins</b> — Cash-Fall Bonus triggered.`);
     if(lineWin>0) sess.overallHits++;
     balance+=win; sess.won+=win; if(win>sess.maxWin) sess.maxWin=win;
     sess.lastWin=win; if(win>sess.hiBase) sess.hiBase=win;
     setMeters(win);
-    lockedCollectorCells={};
     busy=false; document.getElementById('spin').disabled=false;
     await startBonus();
     return;
   } else if(collectorLanded && heldCount>=1){
-    // C++ trigger: collector + ≥1 coin and <6 held — collector alone does NOT trigger
+    // C++ trigger: collector + ≥1 coin and <6 held — never upgrades to Cash-Fall
     basePendingCollectorCount+=collectorCount;
     log(collectorCount>1
       ? `<b>${collectorCount} Collectors</b> + ${heldCount} coin(s) — Coin Respin armed.`
@@ -1586,7 +1591,7 @@ async function doSpin(){
   setMeters(win);
   document.getElementById('msg').textContent = win>0 ? 'Nice win!' : 'No win this spin.';
   document.getElementById('msg').classList.toggle('hot', win>=bet*10);
-  // No Coin Respin (no collector, or collector with 0 coins) and under 6 —
+  // No feature: no collector, or collector with 0 coins (<6) —
   // transient coins / lone collector clear (C++ clearHeldFeatureCells).
   if(Object.keys(held).length || Object.keys(lockedCollectorCells).length){
     if(collectorLanded && heldCount===0)
@@ -1644,6 +1649,8 @@ async function runBaseRespins(){
     renderBoard();
     await wait(300);
 
+    // Cash-Fall never triggers during Coin Respin (C++ playCoinRespin).
+
     // Full locked board (no open cells) → double collect × max(1, collectors)
     if(openRespinCells().length===0){
       const pay=collectBaseFullBoard(basePendingCollectorCount);
@@ -1662,8 +1669,6 @@ async function runBaseRespins(){
       maybeAutoContinue();
       return;
     }
-
-    // Once respins run, 6+ does NOT jump to Cash-Fall (C++).
 
     if(newCoins>0 || multLanded){
       respinsLeft=BASE_RESPIN_START;
@@ -1737,14 +1742,16 @@ function applyForceBase(){
       }
     }
   } else if(force==='sixcoins'){
-    // 6 held coins → Cash-Fall; strip Collectors so bonus wins the branch
+    // 6 held coins → Cash-Fall (CL optional; force still seeds CL for demo)
     for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
       if(board[c][r]==='COLL'||board[c][r]==='COIN') board[c][r]='10';
       delete cellCoinVal[c+'-'+r];
     }
+    board[0][0]='COLL';
     let placed=0;
     for(let r=0;r<ROWS && placed<6;r++) for(let c=0;c<REELS && placed<6;c++){
       const key=c+'-'+r;
+      if(c===0 && r===0) continue;
       if(held[key]===undefined){
         board[c][r]='COIN';
         cellCoinVal[key]=pickBoardCoinCashValue();
@@ -2029,7 +2036,7 @@ const CHEATS=[
   {k:'basecoinrespin', lab:'Force lone coin (no respin)', tip:'1 coin, no Collector — does NOT trigger.'},
   {k:'lonecollector', lab:'Force lone Collector', tip:'Collector, 0 coins — does NOT trigger (C++).'},
   {k:'basemult', lab:'Force Mult (demo respin)', tip:'Demo only — mid-respin MULT not in live C++ knobs.'},
-  {k:'sixcoins', lab:'Force 6-coin Cash-Fall', tip:'Seeds 6 held coins → Cash-Fall.'},
+  {k:'sixcoins', lab:'Force 6-coin Cash-Fall', tip:'Seeds 6 held coins (+ Collector demo) → Cash-Fall.'},
   {k:'towerfill', lab:'Force tower fill (bonus)', tip:'Fills & auto-collects next active reel.'},
   {k:'bonuscollector', lab:'Force bonus Collector', tip:'Lands Collector on reel 3.'},
   {k:'bonuscollectorhold', lab:'Force held Collector', tip:'Arms Collector on empty reel 4.'},
@@ -2250,15 +2257,15 @@ function renderCard(){
     <div class="card blueprint"><h3>Base → features</h3>
       <div class="bp"><h4>1. Base spin</h4>
         <div class="flow"><span class="chip">CL p=${P_COLLECTOR_LAND}</span><span class="arrow">→</span><span class="chip">coins 0–6</span><span class="arrow">→</span><span class="chip">Main/Bad fill</span></div>
-        <p>genBaseBoard order. Pays+wild from Main1/Main2/Bad1/Bad2. Coin cash = BOARD_COIN_VALUE_W. Lone collector or coins without collector clear.</p>
+        <p>genBaseBoard order. Pays+wild from Main1/Main2/Bad1/Bad2. Coin cash = BOARD_COIN_VALUE_W. Lone collector or &lt;6 coins without collector clear; exactly 6 coins → Cash-Fall (hard cap ≤6; &gt;6 error).</p>
       </div>
       <div class="bp"><h4>2. Coin Respin</h4>
-        <div class="flow"><span class="chip">CL + ≥1 coin + &lt;6</span><span class="arrow">→</span><span class="chip">${BASE_RESPIN_START} respins</span><span class="arrow">→</span><span class="chip">Collect sweep</span></div>
-        <p>On entry: strip pays/wild — held CL+CN only; open cells BL or procedural CN (respinCoinCountW 0–3 + RESPIN_COIN_VALUE_W). Reset on new coin. Full board → double × max(1, collectors). Mid-respin MULT/CL not in live C++.</p>
+        <div class="flow"><span class="chip">CL + ≥1 coin + &lt;6</span><span class="arrow">→</span><span class="chip">${BASE_RESPIN_START} respins</span><span class="arrow">→</span><span class="chip">Collect / Cash-Fall</span></div>
+        <p>On entry: strip pays/wild — held CL+CN only; open cells BL or procedural CN (respinCoinCountW 0–3 + RESPIN_COIN_VALUE_W). Reset on new coin. Never upgrades to Cash-Fall. Full board → double × max(1, collectors). Mid-respin MULT/CL not in live C++.</p>
       </div>
       <div class="bp"><h4>3. Cash-Fall</h4>
-        <div class="flow"><span class="chip">6+ held</span><span class="arrow">→</span><span class="chip">Intro 2–3s</span><span class="arrow">→</span><span class="chip">Towers 3–7</span></div>
-        <p>Same-spin Collector discarded. Visual tower loop; C++ Cash-Fall still stubbed at 0.</p>
+        <div class="flow"><span class="chip">Exactly 6 coins (base)</span><span class="arrow">→</span><span class="chip">Intro 2–3s</span><span class="arrow">→</span><span class="chip">Towers 3–7</span></div>
+        <p>Base spin only (exactly 6 coins; CL optional; &gt;6 fatal). Never from Coin Respin. Visual tower loop; C++ Cash-Fall still stubbed at 0.</p>
       </div>
     </div>
     <div class="card blueprint"><h3>Tower blueprint</h3>
@@ -2333,7 +2340,8 @@ function runVisualSim(n){
       board=saved;
       won+=lr.total;
       let collectApprox=0;
-      if(coins>=HELD_BONUS_TRIGGER){ bonuses++; }
+      if(coins>HELD_BONUS_TRIGGER) throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
+      if(coins===HELD_BONUS_TRIGGER){ bonuses++; }
       else if(gen.collectorLanded && coins>=1){
         // Approximate collect: sum of board coin cash already in cellCoinVal from gen
         // (genBaseBoard filled cellCoinVal; reuse then clear for next iter)

@@ -509,7 +509,7 @@ const MULT_VALUES=[2,2,2,2,3,3,3,4,5,8]; // small scale on purpose — up to 3 c
    Weights hand-tuned (via a headless simulation pass, not shipped) so the
    three RTP buckets land close to a 96% total split 30/20/46 — line wins /
    base coin-collect / bonus. COIN's weight is especially sensitive: it's
-   what drives how often a single spin naturally rolls 6+ coins across its
+   what drives how often a single spin naturally rolls up to 6 coins across its
    15 cells, which is the only way left to trigger the bonus. */
 const BASE_POOL=[].concat(
   Array(158).fill('10'),Array(158).fill('J'),Array(127).fill('Q'),Array(127).fill('K'),Array(95).fill('A'),
@@ -942,23 +942,13 @@ function setMode(){
 }
 
 /* ============================================================
-   BASE GAME SPIN — now with a coin respin feature: only a Collector landing
-   on a normal spin (with <6 held) triggers it — a plain coin landing on its
-   own just locks silently and the spin ends as usual, no respins. Once a
-   Collector triggers the feature, any coin(s) already on that board lock
-   into place; low/high paying symbols (and Wild) stop spinning on the
-   remaining open cells — only the coin-range pool draws there. Respins keep
-   going as long as each one lands a new coin or a Multiplier (which also
-   resets the respin counter); they stop the moment a respin lands neither.
-   A Multiplier boosts one random eligible held coin (each coin can be
-   boosted at most MAX_MULT_HITS times). The Collector itself does NOT pay
-   immediately: it arms and stays on screen, waiting for the respin feature
-   to actually finish before it sweeps whatever's held — unless the board
-   fills completely first (double pay, ends respins immediately), or the
-   held count reaches 6+ on that SAME trigger spin, in which case the bonus
-   takes priority and the Collector is simply discarded (no payout). Once
-   respins are actually running, though, the 6+ threshold no longer applies —
-   the feature is self-contained from that point on.
+   BASE GAME SPIN — after line wins: exactly 6 held coins trigger Cash-Fall
+   (collector optional). >6 on the base board is a fatal error. With <6 coins:
+   no collector → end; collector + ≥1 coin → Coin Respin. A plain coin landing
+   alone just locks then clears when the spin ends (no respins). Once Coin
+   Respin starts, pays/wild stop on open cells — coin-range pool only. Respins
+   reset on new coin / Mult; Collector arms and sweeps when the feature ends,
+   or the board fills (double pay). Cash-Fall never triggers during/after Coin Respin.
    ============================================================ */
 let multDisplay={}; // key -> rolled value, only for cells currently showing a Multiplier
 
@@ -1091,27 +1081,26 @@ async function doSpin(){
   let win=lineWin;
   const heldCount=Object.keys(held).length;
 
-  if(heldCount>=6){
-    // the bonus threshold always wins — any Collector present this same
-    // instant is simply discarded, not paid, and every held coin carries in
-    if(collectorLanded) log('<b>Collector</b> discarded — 6+ coins triggers the bonus instead.');
-    log(`<b>${heldCount} coins held</b> at spin end — Cash-Fall Bonus triggered.`);
+  if(heldCount>6){
+    throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
+  }
+  if(heldCount===6){
+    // Exactly 6 held coins → Cash-Fall (collector optional; kept if present)
+    log(collectorLanded
+      ? `<b>${heldCount} coins + Collector</b> — Cash-Fall Bonus triggered.`
+      : `<b>${heldCount} coins</b> — Cash-Fall Bonus triggered.`);
     balance+=win; sess.won+=win; if(win>sess.maxWin) sess.maxWin=win;
     setMeters(win);
-    lockedCollectorCells={};
     busy=false; $('#spin').disabled=false;
     await startBonus();
     return;
-  } else if(collectorLanded){
-    // only a Collector (with <6 held) triggers the respin feature — a plain
-    // coin landing on its own just locks in place and the spin ends normally,
-    // falling through below. The Collector doesn't pay here either: it arms
-    // and waits for respins to end before it collects. More than one
-    // Collector can land on the same spin — each is armed independently.
+  } else if(collectorLanded && heldCount>=1){
+    // Collector + ≥1 coin with <6 held → Coin Respin. Collector alone does
+    // not trigger. Never upgrades to Cash-Fall mid/after respin.
     basePendingCollectorCount+=collectorCount;
     log(collectorCount>1
-      ? `<b>${collectorCount} Collectors</b> landed — each held, waiting for respins to end before collecting.`
-      : '<b>Collector</b> landed — held, waiting for respins to end before it collects.');
+      ? `<b>${collectorCount} Collectors</b> + ${heldCount} coin(s) — Coin Respin armed.`
+      : `<b>Collector</b> + ${heldCount} coin(s) — Coin Respin armed.`);
     balance+=win; sess.won+=win; if(win>sess.maxWin) sess.maxWin=win;
     setMeters(win);
     busy=false; $('#spin').disabled=false;
@@ -1123,12 +1112,13 @@ async function doSpin(){
   setMeters(win);
   $('#msg').textContent = win>0 ? 'Nice win!' : 'No win this spin.';
   $('#msg').classList.toggle('hot', win>=bet*10);
-  // coins only stick across spins while an active Coin Respin session is
-  // holding them for a reason. This is an ordinary spin with no Collector
-  // (and under 6, so no bonus either) — any coin(s) that landed here are
-  // transient to this one spin and do not carry into the next.
-  if(Object.keys(held).length){
-    log('Coin(s) from this spin cleared — no Collector was present to hold them.');
+  // No feature: no collector, or lone collector with 0 coins (<6) —
+  // transient coins / lone collector clear.
+  if(Object.keys(held).length || Object.keys(lockedCollectorCells).length){
+    if(collectorLanded && heldCount===0)
+      log('Lone Collector cleared — needs ≥1 coin to trigger Coin Respin.');
+    else if(Object.keys(held).length)
+      log('Coin(s) from this spin cleared — no Collector was present to hold them.');
     held={};
   }
   lockedCollectorCells={}; // defensive — should already be empty on this plain-ending path
@@ -1173,6 +1163,8 @@ async function runBaseRespins(){
     renderBoard();
     await wait(300);
 
+    // Cash-Fall never triggers during Coin Respin (any coin count).
+
     // full board (every one of the 5x3 cells now a locked coin): an automatic
     // double-pay collect that ends the respin feature immediately, overriding
     // even any armed Collectors and any respins that would otherwise remain
@@ -1190,13 +1182,6 @@ async function runBaseRespins(){
       if(autoOn) setTimeout(()=>{ if(autoOn && !inBonus) doSpin(); }, sp(450));
       return;
     }
-
-    // NOTE: 6+ coins does NOT break out into the Cash-Fall Bonus here. That
-    // threshold is only checked on a fresh (non-respin) trigger spin — once
-    // the Coin Respin feature is actually running, it's self-contained and
-    // plays out on its own terms (ends on no new coin, or the armed
-    // Collector(s) fire at the end), no matter how many coins pile up along
-    // the way.
 
     const cThisRound=countNewCollectorsAndLock();
     if(cThisRound>0){
@@ -1275,21 +1260,16 @@ function applyForceBase(){
       }
     }
   } else if(force==='sixcoins'){
-    // seed the board so this spin ends with 6 held coins. Also strip out any
-    // Collector that randomly rolled elsewhere on the board — otherwise it can
-    // sweep the held coins instead of letting the 6+ count trigger the bonus,
-    // which made this cheat feel like it randomly "didn't work".
+    // 6 held coins → Cash-Fall (CL optional; force still seeds CL for demo)
     for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
-      if(board[c][r]==='COLL') board[c][r]='10';
+      if(board[c][r]==='COLL'||board[c][r]==='COIN') board[c][r]='10';
     }
+    board[0][0]='COLL';
     let placed=0;
-    // spread the 6 forced coins across reels (row-major: one per reel, then
-    // wrap) instead of stacking them all onto reel 1+2. Every tower is at
-    // least 3 slots tall, so at most 2-per-reel here means no reel starts the
-    // bonus already at full capacity — which used to make reel 1 collect (or
-    // flash a Collector over its coin) the instant the bonus began.
+    // spread the 6 forced coins across reels (row-major), skipping the CL cell
     for(let r=0;r<ROWS && placed<6;r++) for(let c=0;c<REELS && placed<6;c++){
       const key=c+'-'+r;
+      if(c===0 && r===0) continue;
       if(held[key]===undefined){ board[c][r]='COIN'; placed++; }
     }
   }
@@ -1561,7 +1541,7 @@ const CHEATS=[
   {k:'collector', lab:'Force base Collector', sub:'Next spin lands a Collector — arms it (no payout yet), waits for respins to end.'},
   {k:'basecoinrespin', lab:'Force lone coin (no respin)', sub:'Next spin lands exactly 1 coin, no Collector — locks silently, does NOT trigger respins.'},
   {k:'basemult', lab:'Force base Multiplier (in respin)', sub:'During an active Coin Respin, lands a Multiplier — boosts a random held coin, resets respins to 3.'},
-  {k:'sixcoins', lab:'Force 6-coin bonus trigger', sub:'Next spin seeds 6 held coins with no Collector — triggers Cash-Fall Bonus.'},
+  {k:'sixcoins', lab:'Force 6-coin Cash-Fall', sub:'Next spin seeds 6 held coins (+ Collector demo) — triggers Cash-Fall Bonus.'},
   {k:'towerfill', lab:'Force tower fill (in bonus)', sub:'During the bonus, fills & auto-collects the next active reel\'s tower.'},
   {k:'bonuscollector', lab:'Force bonus Collector', sub:'During the bonus, lands a Collector on reel 3.'},
   {k:'bonuscollectorhold', lab:'Force held Collector', sub:'Lands a Collector on an empty reel 4 — arms it, then it fires on that reel\'s next coin.'},
@@ -1616,7 +1596,7 @@ function renderPaytable(){
   });
   const extra=[['WILD','Wild — substitutes, no line pay of its own'],
     ['Coin','0.25×–10× held value, paid only when collected'],
-    ['Collector','No line pay — triggers the base Coin Respin along with a coin, but doesn\'t pay right away: it arms and waits for the respin feature to finish before sweeping whatever\'s held (unless 6+ coins triggers the bonus first, which discards it); on an empty reel in the bonus it holds until the next coin lands there'],
+    ['Collector','No line pay — with ≥1 coin and <6 held triggers Coin Respin; arms and waits for the feature to finish before sweeping held coins (Cash-Fall is base-only at exactly 6 coins, CL optional, >6 fatal — never mid-respin); on an empty reel in the bonus it holds until the next coin lands there'],
     ['Replicator','No line pay — copies coins, bonus only'],
     ['Heart','No line pay — revives a random dead reel that still holds coins, bonus only'],
     ['Multiplier','2×–100×, no line pay — boosts one random eligible held coin (base Coin Respin or a bonus reel\'s tower) and resets the respin/spin counter; each coin can be boosted up to 3 times']];

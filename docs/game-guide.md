@@ -19,7 +19,7 @@ This guide describes **how the game is supposed to play** (proto) and **what the
 | Default stake | `Config::bet = 1.0` (`BET`) |
 | Max win | `Config::maxWinX = 10000.0` (`MAX_WIN_X`) |
 | Cash-Fall towers | Heights `{3,4,5,6,7}` per reel (`TOWER_H`) → bonus grid **7** rows (`BONUS_ROWS`) |
-| Bonus trigger threshold | **6+** held coins (`HELD_BONUS_TRIGGER`) |
+| Bonus trigger threshold | **Exactly 6** held coins on **base** (`HELD_BONUS_TRIGGER`; CL optional; >6 fatal) |
 | Coin Respin start | **3** respins (`BASE_RESPIN_START`) |
 | Per-reel Cash-Fall spins | **3** (`BONUS_REEL_SPINS`) |
 | Mult boost cap | **3** hits per coin (`MAX_MULT_HITS`) |
@@ -105,16 +105,18 @@ Wild / features have no line pay.
 playSpin(Main|Respin)
   └─ playBaseRound(rng, cfg, st)          // cpp/base_game.hpp
        ├─ genBaseBoard(rng, cfg)          // board construction
-       ├─ evaluateLines(board, cfg)       // 30-line pays
+       ├─ evaluateLines(board, cfg)       // 30-line pays (award first)
        ├─ lock coins + collectors (held)
+       ├─ requireBaseBoardCoinCap (fatal if >6 coins)
        ├─ branch:
-       │    ├─ 6+ held → Cash-Fall stub (discard collector; bonusWin=0)
-       │    ├─ collector + ≥1 coin + <6 → playCoinRespin → collectWin
+       │    ├─ exactly 6 coins → Cash-Fall stub (CL optional; kept if present; bonusWin=0)
+       │    ├─ <6 + collector + ≥1 coin → playCoinRespin
+       │    │     └─ never upgrades to Cash-Fall (any coin count)
        │    └─ else clear transient coins / lone collector
        └─ clamp to maxWinX
 ```
 
-`playBaseRound` credits **line wins + Coin Respin collect**. `bonusWin` stays 0 until Cash-Fall is implemented. `res.heldAtEnd` is 0 after a completed collect (or cleared transient path).
+`playBaseRound` credits **line wins + Coin Respin collect**. `bonusWin` stays 0 until Cash-Fall is implemented. `res.heldAtEnd` is 0 after a completed collect (or cleared transient path); Cash-Fall stub leaves held coins (and collector if present) on the board for carry.
 
 ### 4.2 Board generation — `genBaseBoard`
 
@@ -296,20 +298,21 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin is 
 
 ### 6.1 After a base board exists
 
-1. Evaluate **line wins** (implemented).
-2. Newly landed **coins** are candidates to hold; **collector** arms / triggers features.
+1. Evaluate **line wins** (implemented) — award first.
+2. Newly landed **coins** are candidates to hold; **collector** arms Coin Respin when under threshold.
 3. Branch (implemented in `playBaseRound`):
-   - **6+ held coins** at spin end → **Cash-Fall** flag (same-spin collector **discarded**, not paid). Bonus loop still returns 0.
-   - Else if **collector landed** with **≥1** and **&lt;6** held coins → **Coin Respin** (collector arms; pays when respins end).
+   - Base hard cap: **>6 coins is fatal** (`requireBaseBoardCoinCap`). Gen clamps count to **0..6**.
+   - **Exactly 6 held coins** → **Cash-Fall** flag (collector **optional**; kept if present). Bonus loop still returns 0.
+   - Else if **&lt;6** held: **collector landed** with **≥1** coin → **Coin Respin** (collector arms; **never** upgrades to Cash-Fall; pays when respins end).
    - Else → ordinary end; transient coins / lone collector clear (collector alone does **not** trigger).
 
 ### 6.2 Coin Respin (live)
 
 **Trigger (C++):** collector present **and** held/placed coins **≥ 1** and **&lt; 6**.
 - Start with **3** respins (`BASE_RESPIN_START` / `cfg.baseRespinStart`); reset when a new **coin** lands (mid-respin MULT not wired).
+- **Never** triggers Cash-Fall during or after Coin Respin, regardless of coin count.
 - Armed collectors each sweep the **full** held sum when the feature ends (independent sweeps if multiple).
 - Full locked board (no open cells) → **double** collect × `max(1, armedCollectors)`, ends immediately.
-- Once respins are running, the 6+ Cash-Fall threshold no longer applies.
 
 **Board view (math + proto):**
 - **≥1** armed collector (`CL`) on the respin board.
@@ -349,7 +352,7 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin is 
 2. Each step: blank open cells again, then roll new-coin count 0..3 via `pickRespinCoinCount` → clamp to open-cell count.
 3. Shuffle open cells; place that many `CN` with `pickRespinCoinCashValue`; mark `held=true`.
 4. **Never** replace held coins or armed collectors.
-5. If no open cells remain → full-board collect and end.
+5. If no open cells remain → full-board collect and end (**no** Cash-Fall divert).
 6. Else if any new coin landed → reset respins to `baseRespinStart`; else decrement.
 
 **Not wired yet (vs full HTML proto pool):** mid-respin `MULT` / extra `CL` landings (no respin MULT knobs in this pass). `Respin1` reelset stays empty.
@@ -358,7 +361,8 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin is 
 
 ### 6.3 Cash-Fall Bonus (proto; C++ stub)
 
-- Trigger: **6+** held coins (or future buy / `--mode cashfall`).
+- Trigger: **exactly 6 held coins on a base spin only** (collector optional), or future buy / `--mode cashfall`. **Never** from Coin Respin. Base board must never exceed 6 coins.
+- Coins are counted **apart from** the collector; if a collector is present it is **kept**.
 - Held coins **carry** into same-reel tower slots (bottom-up).
 - Per-reel tower capacities `TOWER_H = {3,4,5,6,7}`; board grows to 7 rows.
 - Each live reel starts with **3** spins; dead when spins exhausted (revives possible via Heart).
@@ -370,7 +374,7 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin is 
   - **MULT** — boost a tower coin (same hit cap idea).
 - End: all reels dead → **leftover tower coins forfeited** (no closing collect).
 
-**C++ status:** natural 6+ sets `res.cashFall` and discards the collector; `playCashFall` / `playCashFallBuy` still return **zero** (no tower credit).
+**C++ status:** natural exactly-6 base coins sets `res.cashFall` and keeps CN (and CL if present) on the board; `playCashFall` / `playCashFallBuy` still return **zero** (no tower credit).
 
 ---
 
@@ -385,8 +389,8 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin is 
 | 30-line eval + paytable | Live | `evaluateLines`, `paytableTotalBet`, `PAYLINES()` |
 | `REELSETS()` Main weights | Authored (WD paste; H4 omitted) | `REELSETS()` — do not retune unless asked |
 | Respin1 / Bonus1 weights | Empty zeros | until authored |
-| Coin Respin loop | **Live** (procedural coin knobs) | `playCoinRespin` ← `playBaseRound` |
-| Cash-Fall loop | Stub | `playCashFall` → 0; natural 6+ discards collector only |
+| Coin Respin loop | **Live** (procedural coin knobs; no Cash-Fall upgrade) | `playCoinRespin` ← `playBaseRound` |
+| Cash-Fall loop | Stub | `playCashFall` → 0; trigger = exactly 6 coins on base only (CL optional; >6 fatal) |
 | Mid-respin MULT / extra CL | Stub | no knobs this pass |
 
 ---
