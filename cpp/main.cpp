@@ -22,7 +22,7 @@ static void usage(const char* argv0) {
     << "\n"
     << "Bamboo Tower — Coin Collector · Cash-Fall Towers.\n"
     << "  Base: 5×3 · 30 lines · held coins · Collector → Coin Respin (live).\n"
-    << "  6+ held coins → Cash-Fall Bonus (per-reel towers 3–7; bonus loop stubbed).\n"
+    << "  Exactly 6 held coins → Cash-Fall Bonus (base only; CL optional; >6 fatal; loop stubbed).\n"
     << "  Base Main1/Main2 reelsets authored; Respin/Bonus packs empty until asked.\n"
     << "  Reported RTP = line wins + Coin Respin collect (Cash-Fall credit still 0).\n";
 }

@@ -26,7 +26,7 @@ constexpr double MAX_WIN_X = 10000.0;
 /** Per-reel Cash-Fall tower capacities (proto TOWER_H). */
 constexpr std::array<int, COLS> TOWER_H = {{3, 4, 5, 6, 7}};
 
-constexpr int HELD_BONUS_TRIGGER = 6; // 6+ held coins → Cash-Fall Bonus
+constexpr int HELD_BONUS_TRIGGER = 6; // exactly 6 held coins on base → Cash-Fall (CL optional; >6 is fatal)
 constexpr int BASE_RESPIN_START = 3;  // Coin Respin counter
 constexpr int BONUS_REEL_SPINS = 3;   // per-reel Cash-Fall spins
 constexpr int MAX_MULT_HITS = 3;      // per-coin multiplier boost cap

@@ -18,6 +18,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -72,7 +73,7 @@ static void test_board_geometry() {
   CHECK(BONUS_ROWS == 7, "bonus grid grows to 7 rows");
   CHECK(LINE_COUNT == 30, "30 fixed paylines");
   CHECK(TOWER_H[0] == 3 && TOWER_H[4] == 7, "tower heights 3..7");
-  CHECK(HELD_BONUS_TRIGGER == 6, "6+ held coins trigger Cash-Fall");
+  CHECK(HELD_BONUS_TRIGGER == 6, "exactly 6 coins on base trigger Cash-Fall");
 }
 
 static void test_symbol_list_basics() {
@@ -445,7 +446,7 @@ static void test_play_base_round_live_knobs_land_features() {
 }
 
 // -----------------------------------------------------------------------------
-// Coin Respin (collector + <6 held)
+// Coin Respin (collector + ≥1 and <6 held; never upgrades to Cash-Fall)
 // -----------------------------------------------------------------------------
 
 static Board forcedCollectorBoard(int coins, double coinValue = 1.0) {
@@ -536,11 +537,28 @@ static void test_coin_respin_new_coins_only_on_open_cells() {
   CoinRespinResult cr = playCoinRespin(rng, cfg, g, 1);
   // Full locked board (14 coins + 1 CL) → full-board double collect.
   CHECK(cr.fullBoard, "filling last open cell triggers full-board collect");
+  CHECK(!cr.cashFall, "Coin Respin never upgrades to Cash-Fall");
   CHECK(cr.collectX > round2(triggerSum * 2.0), "full-board pay includes new coin cash");
   CHECK(cr.collectX == round2(cr.collectX), "collectX already rounded");
   // New coin only occupied the previously open cell — never replaced held CL/CN.
   CHECK(countArmedCollectors(cr.board) == 0, "collect cleared armed collector");
   CHECK(countHeldCoins(cr.board) == 0, "collect cleared held coins");
+}
+
+static void test_coin_respin_six_coins_does_not_cashfall() {
+  Rng rng(23);
+  Config cfg = Config::defaults();
+  cfg.respinCoinCountW = {{0, 1.0, 0, 0}}; // always 1 new coin per step
+  Board g = forcedCollectorBoard(5, 1.0); // under threshold on entry
+  lockTriggerCoinsAndCollectors(g);
+  CHECK(countHeldCoins(g) == 5, "start with 5 held coins");
+  CoinRespinResult cr = playCoinRespin(rng, cfg, g, 1);
+  CHECK(!cr.cashFall, "reaching 6+ coins mid-respin never → Cash-Fall");
+  CHECK(cr.fullBoard, "continues until full-board collect with always-1 coin");
+  CHECK(cr.collectX > 0.0, "collect pay on respin path (no bonus divert)");
+  CHECK(cr.heldAtEnd == 0, "held cleared after collect");
+  CHECK(countHeldCoins(cr.board) == 0, "coins cleared after collect");
+  CHECK(countArmedCollectors(cr.board) == 0, "collector cleared after collect");
 }
 
 static void test_play_base_round_collector_triggers_respin() {
@@ -573,18 +591,75 @@ static void test_play_base_round_collector_alone_no_respin() {
   CHECK(countSym(res.board, SymId::CL) == 0, "lone collector cleared (no carry)");
 }
 
-static void test_play_base_round_six_plus_discards_collector() {
+static void test_play_base_round_six_coins_plus_collector_cashfall() {
   Rng rng(13);
   Config cfg = Config::defaults();
   cfg.pCollectorLand = 1.0;
   cfg.coinCountW = {{0, 0, 0, 0, 0, 0, 1.0}}; // always 6 coins
   Stats st{};
   RoundResult res = playBaseRound(rng, cfg, st);
-  CHECK(res.cashFall, "6+ held → Cash-Fall flag");
-  CHECK(!res.coinRespin, "6+ discards collector / no Coin Respin");
-  CHECK(res.collectWin == 0.0, "collector not paid on 6+ path");
+  CHECK(res.cashFall, "exactly 6 coins + collector → Cash-Fall flag");
+  CHECK(!res.coinRespin, "exact trigger on base → no Coin Respin");
+  CHECK(res.collectWin == 0.0, "no collect pay on Cash-Fall path");
   CHECK(res.bonusWin == 0.0, "Cash-Fall still stubbed (0 credit)");
   CHECK(st.cashFallTrig == 1, "cashFallTrig counted");
+  CHECK(countSym(res.board, SymId::CL) == 1, "collector kept if present");
+  CHECK(countSym(res.board, SymId::CN) == 6, "six coins remain for carry");
+  CHECK(res.heldAtEnd == 6, "heldAtEnd reports 6 coins");
+}
+
+static void test_play_base_round_six_coins_without_collector_cashfall() {
+  Rng rng(29);
+  Config cfg = Config::defaults();
+  cfg.pCollectorLand = 0.0;
+  cfg.coinCountW = {{0, 0, 0, 0, 0, 0, 1.0}}; // always 6 coins, no CL
+  Stats st{};
+  RoundResult res = playBaseRound(rng, cfg, st);
+  CHECK(res.cashFall, "exactly 6 coins without collector still → Cash-Fall");
+  CHECK(!res.coinRespin, "exact trigger on base → no Coin Respin");
+  CHECK(countSym(res.board, SymId::CN) == 6, "coins remain for Cash-Fall carry");
+  CHECK(countSym(res.board, SymId::CL) == 0, "no collector on board");
+  CHECK(res.heldAtEnd == 6, "heldAtEnd 6");
+  CHECK(st.cashFallTrig == 1, "cashFallTrig counted");
+  CHECK(res.bonusWin == 0.0, "Cash-Fall still stubbed (0 credit)");
+}
+
+static void test_base_board_coin_cap_and_exact_trigger() {
+  // Hard cap helper: ≤6 ok; >6 throws.
+  requireBaseBoardCoinCap(0);
+  requireBaseBoardCoinCap(6);
+  bool threw = false;
+  try {
+    requireBaseBoardCoinCap(7);
+  } catch (const std::logic_error&) {
+    threw = true;
+  }
+  CHECK(threw, ">6 coins on base → logic_error");
+
+  // boardTriggersCashFall is exact equality (not ≥).
+  Board g6 = forcedCollectorBoard(6, 1.0);
+  lockTriggerCoinsAndCollectors(g6);
+  CHECK(boardTriggersCashFall(g6, HELD_BONUS_TRIGGER), "exactly 6 → Cash-Fall");
+  Board g5 = forcedCollectorBoard(5, 1.0);
+  lockTriggerCoinsAndCollectors(g5);
+  CHECK(!boardTriggersCashFall(g5, HELD_BONUS_TRIGGER), "5 coins → not Cash-Fall");
+  Board g7 = forcedCollectorBoard(7, 1.0);
+  lockTriggerCoinsAndCollectors(g7);
+  CHECK(countHeldCoins(g7) == 7, "crafted 7 held coins");
+  CHECK(!boardTriggersCashFall(g7, HELD_BONUS_TRIGGER),
+        "7 coins ≠ exact trigger (would be fatal on base path)");
+
+  // genBaseBoard never places >6 even across many rolls.
+  Rng rng(41);
+  Config cfg = Config::defaults();
+  cfg.pCollectorLand = 1.0;
+  cfg.coinCountW = {{0, 0, 0, 0, 0, 0, 1.0}}; // always request 6
+  for (int i = 0; i < 200; ++i) {
+    BoardGenResult gen = genBaseBoard(rng, cfg);
+    CHECK(gen.coinCountRolled <= 6, "rolled coin count capped at 6");
+    CHECK(gen.coinsPlaced <= 6, "placed coins capped at 6");
+    CHECK(countSym(gen.board, SymId::CN) <= 6, "board CN count ≤6");
+  }
 }
 
 static void test_play_base_round_no_collector_clears_coins() {
@@ -887,9 +962,12 @@ int main() {
   test_coin_respin_strips_normals_on_entry();
   test_play_coin_respin_entry_blanks_before_steps();
   test_coin_respin_new_coins_only_on_open_cells();
+  test_coin_respin_six_coins_does_not_cashfall();
   test_play_base_round_collector_triggers_respin();
   test_play_base_round_collector_alone_no_respin();
-  test_play_base_round_six_plus_discards_collector();
+  test_play_base_round_six_coins_plus_collector_cashfall();
+  test_play_base_round_six_coins_without_collector_cashfall();
+  test_base_board_coin_cap_and_exact_trigger();
   test_play_base_round_no_collector_clears_coins();
   test_gen_base_board_order_and_counts();
   test_gen_base_board_coin_values();

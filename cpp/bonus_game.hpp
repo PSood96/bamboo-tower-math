@@ -4,18 +4,22 @@
  * Bamboo Tower Cash-Fall Bonus (+ Coin Respin).
  *
  * Coin Respin (base feature, live):
- *   - Trigger: Collector + ≥1 coin with <6 held (wired from playBaseRound)
+ *   - Trigger: Collector + ≥1 coin with <6 held coins (wired from playBaseRound)
  *   - Board view: ≥1 held CL; held cells are CL/CN only; open cells BL or CN
  *     (trigger-spin pays/wild stripped on entry — no normals visible)
  *   - Open cells: procedural new-coin landings (not Respin1 reel weights)
  *   - New coins / step: count 0..3 via Config::respinCoinCountW; cash from
  *     RESPIN_COIN_VALUE_W(); only on open (non-held) cells
  *   - 3 respins, reset when a new coin lands (MULT mid-respin not wired yet)
+ *   - Never upgrades to Cash-Fall (any coin count mid/after respin)
  *   - Armed collectors sweep held total when respins end
  *   - Full locked board (no open cells) → double collect × max(1, collectors)
  *
  * Cash-Fall Bonus:
- *   - Trigger: 6+ held coins at spin end (collector discarded if same spin)
+ *   - Trigger: exactly 6 held coins on a base spin only (collector optional)
+ *   - Base board hard cap: >6 coins is a fatal error (gen clamps to 0..6)
+ *   - Never triggers during or after Coin Respin
+ *   - Coins counted apart from collector; collector kept if present
  *   - Per-reel towers height TOWER_H = {3,4,5,6,7}; board grows to 7 rows
  *   - Held coins carry into same-reel tower slots (bottom-up)
  *   - Each live reel starts with 3 spins; reset on new coin / specials
@@ -50,6 +54,7 @@ struct CoinRespinResult {
   int heldAtEnd = 0;     // held coins after feature (0 when collected)
   int armedCollectors = 0;
   bool fullBoard = false;
+  bool cashFall = false; // unused: Cash-Fall never triggers from Coin Respin
   Board board{};
 };
 
@@ -185,12 +190,22 @@ inline double collectBaseFullBoardX(const Board& g, int armedCount) {
 }
 
 /**
+ * True when held coin count (apart from collector) equals the Cash-Fall
+ * threshold on a base spin (exactly 6 by default). Collector presence is
+ * irrelevant. Does not enforce the >6 base hard cap (caller / playBaseRound).
+ */
+inline bool boardTriggersCashFall(const Board& g, int coinThreshold) {
+  return countHeldCoins(g) == coinThreshold;
+}
+
+/**
  * Coin Respin loop (proto runBaseRespins, procedural open-cell coin landings).
  *
  * Precondition: trigger board already has held coins + armed collector cells
- * marked `held=true`. On entry, strips open-cell pays/wild to BL so the respin
- * view is CL+CN held and BL/CN open only. Does not draw MULT / mid-respin
- * collectors yet — user knobs cover new-coin count + cash only.
+ * marked `held=true` and held coins < heldBonusTrigger. On entry, strips
+ * open-cell pays/wild to BL so the respin view is CL+CN held and BL/CN open
+ * only. Never upgrades to Cash-Fall regardless of coin count. Does not draw
+ * MULT / mid-respin collectors yet — user knobs cover new-coin count + cash.
  */
 inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
                                        int armedCollectors) {
@@ -228,6 +243,7 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
     }
 
     // Full locked board (no open cells left) → double collect, end immediately.
+    // Reaching 6+ coins mid-respin does NOT trigger Cash-Fall.
     if (openRespinCells(out.board).empty()) {
       out.fullBoard = true;
       out.collectX = collectBaseFullBoardX(out.board, out.armedCollectors);
