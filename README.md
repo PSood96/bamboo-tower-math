@@ -4,7 +4,7 @@ Proto version: v0.0.1. The visual proto keeps one live session for manual spins,
 
 Coin Collector · Cash-Fall Towers math pack: modular C++ simulator (wild-descent layout), HTML proto reference, and design notes.
 
-Base `Main1`/`Main2` reelsets authored (wild-descent paste for H1–H3 / L1–L5 / WW; WD H4 omitted); Main pack picks them equally @ 100. Scaffold pay+wild pool remains only for empty columns. Base knobs are live: Main and Respin `pack.pCollector=0.1`, `coinCountW={600,260,110,69,50,10,4.6}`, discrete base coin cash table with 0.2 odds 600. Coin Respin is live (collector + ≥1 coin + &lt;6 held → `playCoinRespin`; `respinCoinCountW={50,10,4,1}`, `RESPIN_COIN_VALUE_W()` with 5000/500/10s/1/1). Cash-Fall still stubbed (trigger: **exactly 6** held coins on **base only**, collector optional; base hard cap ≤6 with fatal error if exceeded; **never** from Coin Respin; bonus credit 0).
+Base `Main1`/`Main2` reelsets authored (wild-descent paste for H1–H3 / L1–L5 / WW; WD H4 omitted); Main pack picks Main1/Main2 @ 100 and Bad1/Bad2 @ 22. Scaffold pay+wild pool remains only for empty columns. Base knobs are live: Main and Respin `pack.pCollector=0.1`, `coinCountW={600,260,110,69,50,10,4.6}`, discrete base coin cash table with 0.2 odds 600. Coin Respin is live (collector + ≥1 coin + &lt;6 held → `playCoinRespin`; `respinCoinCountW={50,10,4,1}`, `RESPIN_COIN_VALUE_W()` with 5000/500/10s/1/1). Cash-Fall still stubbed (trigger: **exactly 6** held coins on **base only**, collector optional; base hard cap ≤6 with fatal error if exceeded; **never** from Coin Respin; bonus credit 0).
 
 ## Layout
 

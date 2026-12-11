@@ -86,10 +86,10 @@ Pays are credited as `lineWin = round2(totalX * cfg.bet)` in `playBaseRound`.
 | H2 (BELL) | 8.0 | 4.0 | 2.0 |
 | H3 (CHR) | 6.0 | 3.0 | 1.5 |
 | L1 (A) | 3.0 | 2.0 | 1.0 |
-| L2 (K) | 3.0 | 2.0 | 1.0 |
+| L2 (K) | 2.0 | 1.0 | 0.5 |
 | L3 (Q) | 2.0 | 1.0 | 0.5 |
-| L4 (J) | 2.0 | 1.0 | 0.5 |
-| L5 (10) | 2.0 | 1.0 | 0.5 |
+| L4 (J) | 1.5 | 0.6 | 0.3 |
+| L5 (10) | 1.5 | 0.6 | 0.3 |
 
 Wild / features have no line pay.
 
@@ -186,7 +186,7 @@ On `Config` (`cpp/config.hpp`):
 
 | Mode | Pack contents |
 |------|----------------|
-| Main | `reelsetW` Main1/Main2/Bad1/Bad2, `pCollector` 0.1, plus base, coin-respin, and fs1 tables |
+| Main | `reelsetW` Main1/Main2 at 100 and Bad1/Bad2 at 22, `pCollector` 0.1, plus base, coin-respin, and fs1 tables |
 | Respin | empty `reelsetW`, `pCollector` 0.1, plus the same base, coin-respin, and fs1 tables (this mode still plays a base round) |
 | CashFall / BB1 | empty `reelsetW`, `pCollector` left at 0, plus `fs1RollW`, `fs1CoinLandW`, `fs1CoinValues`, `fs1MultValues` |
 
@@ -200,6 +200,8 @@ Base tables on the pack: `coinCountW` `{600,260,110,69,50,10,4.6}`, `baseCoinVal
 |---------|-----------:|
 | Main1 | 100 |
 | Main2 | 100 |
+| Bad1 | 22 |
+| Bad2 | 22 |
 
 Paste-equivalent column weights from wild-descent Main1/Main2 for bamboo symbols only (**H1–H3**, **L1–L5**, **WW**). Bamboo has no H4 (`SymId` / `ReelDraw` / paytable); **WD H4 rows are omitted**, not folded.
 
@@ -207,29 +209,29 @@ Paste-equivalent column weights from wild-descent Main1/Main2 for bamboo symbols
 
 | Draw | Cols 0…4 |
 |------|----------|
-| WW | `{0,14,10,10,14}` |
-| H1 | `{50,7,50,7,50}` |
-| H2 | `{7,50,7,50,7}` |
-| H3 | `{50,20,50,20,50}` |
-| L1 | `{50,20,50,20,50}` |
+| WW | `{0,8,10,10,10}` |
+| H1 | `{5,50,5,50,5}` |
+| H2 | `{50,5,50,5,50}` |
+| H3 | `{20,50,20,50,20}` |
+| L1 | `{50,5,50,5,50}` |
 | L2 | `{20,50,20,50,20}` |
 | L3 | `{100,80,100,80,100}` |
 | L4 | `{80,100,80,100,80}` |
-| L5 | `{50,10,50,10,50}` |
+| L5 | `{100,80,100,80,100}` |
 
 **Main2:**
 
 | Draw | Cols 0…4 |
 |------|----------|
-| WW | `{0,10,14,10,14}` |
-| H1 | `{7,50,7,50,7}` |
-| H2 | `{50,7,50,7,50}` |
-| H3 | `{20,50,20,50,20}` |
-| L1 | `{20,50,20,50,20}` |
+| WW | `{0,8,10,10,10}` |
+| H1 | `{50,5,50,5,50}` |
+| H2 | `{5,50,5,50,5}` |
+| H3 | `{50,20,50,20,50}` |
+| L1 | `{5,50,5,50,5}` |
 | L2 | `{50,20,50,20,50}` |
 | L3 | `{80,100,80,100,80}` |
 | L4 | `{100,80,100,80,100}` |
-| L5 | `{10,50,10,50,10}` |
+| L5 | `{80,100,80,100,80}` |
 
 `Respin1` / `Bonus1` column weights remain **all-zero** until authored.
 

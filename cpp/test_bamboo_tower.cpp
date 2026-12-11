@@ -135,18 +135,31 @@ static void test_main_reelsets_authored() {
   const Reelset& m2 = reelsetById("Main2");
   // Paste WW / H1–H3 / L* only — WD H4 omitted (no bamboo H4).
   CHECK(m1.w[static_cast<size_t>(ReelDraw::WW)][0] == 0.0, "Main1 no WW on reel 1");
-  CHECK(m1.w[static_cast<size_t>(ReelDraw::WW)][1] == 14.0, "Main1 WW col1");
-  CHECK(m1.w[static_cast<size_t>(ReelDraw::H1)][0] == 50.0, "Main1 H1 paste");
-  CHECK(m1.w[static_cast<size_t>(ReelDraw::H3)][0] == 50.0, "Main1 H3 paste (H4 omitted)");
-  CHECK(m1.w[static_cast<size_t>(ReelDraw::H3)][1] == 20.0, "Main1 H3 col1");
-  CHECK(m1.w[static_cast<size_t>(ReelDraw::L5)][1] == 10.0, "Main1 L5 paste");
+  // Expected cells are the current makeReelsetMain1/Main2 values in config.hpp.
+  const Reelset expectM1 = makeReelsetMain1();
+  const Reelset expectM2 = makeReelsetMain2();
+  CHECK(m1.w[static_cast<size_t>(ReelDraw::WW)][1] == expectM1.w[static_cast<size_t>(ReelDraw::WW)][1]
+        && expectM1.w[static_cast<size_t>(ReelDraw::WW)][1] == 8.0, "Main1 WW col1");
+  CHECK(m1.w[static_cast<size_t>(ReelDraw::H1)][0] == expectM1.w[static_cast<size_t>(ReelDraw::H1)][0]
+        && expectM1.w[static_cast<size_t>(ReelDraw::H1)][0] == 5.0, "Main1 H1 paste");
+  CHECK(m1.w[static_cast<size_t>(ReelDraw::H3)][0] == expectM1.w[static_cast<size_t>(ReelDraw::H3)][0]
+        && expectM1.w[static_cast<size_t>(ReelDraw::H3)][0] == 20.0, "Main1 H3 paste (H4 omitted)");
+  CHECK(m1.w[static_cast<size_t>(ReelDraw::H3)][1] == expectM1.w[static_cast<size_t>(ReelDraw::H3)][1]
+        && expectM1.w[static_cast<size_t>(ReelDraw::H3)][1] == 50.0, "Main1 H3 col1");
+  CHECK(m1.w[static_cast<size_t>(ReelDraw::L5)][1] == expectM1.w[static_cast<size_t>(ReelDraw::L5)][1]
+        && expectM1.w[static_cast<size_t>(ReelDraw::L5)][1] == 80.0, "Main1 L5 paste");
 
   CHECK(m2.w[static_cast<size_t>(ReelDraw::WW)][0] == 0.0, "Main2 no WW on reel 1");
-  CHECK(m2.w[static_cast<size_t>(ReelDraw::WW)][2] == 14.0, "Main2 WW col2");
-  CHECK(m2.w[static_cast<size_t>(ReelDraw::H2)][0] == 50.0, "Main2 H2 paste");
-  CHECK(m2.w[static_cast<size_t>(ReelDraw::H3)][0] == 20.0, "Main2 H3 paste (H4 omitted)");
-  CHECK(m2.w[static_cast<size_t>(ReelDraw::H3)][1] == 50.0, "Main2 H3 col1");
-  CHECK(m2.w[static_cast<size_t>(ReelDraw::L5)][0] == 10.0, "Main2 L5 paste");
+  CHECK(m2.w[static_cast<size_t>(ReelDraw::WW)][2] == expectM2.w[static_cast<size_t>(ReelDraw::WW)][2]
+        && expectM2.w[static_cast<size_t>(ReelDraw::WW)][2] == 10.0, "Main2 WW col2");
+  CHECK(m2.w[static_cast<size_t>(ReelDraw::H2)][0] == expectM2.w[static_cast<size_t>(ReelDraw::H2)][0]
+        && expectM2.w[static_cast<size_t>(ReelDraw::H2)][0] == 5.0, "Main2 H2 paste");
+  CHECK(m2.w[static_cast<size_t>(ReelDraw::H3)][0] == expectM2.w[static_cast<size_t>(ReelDraw::H3)][0]
+        && expectM2.w[static_cast<size_t>(ReelDraw::H3)][0] == 50.0, "Main2 H3 paste (H4 omitted)");
+  CHECK(m2.w[static_cast<size_t>(ReelDraw::H3)][1] == expectM2.w[static_cast<size_t>(ReelDraw::H3)][1]
+        && expectM2.w[static_cast<size_t>(ReelDraw::H3)][1] == 20.0, "Main2 H3 col1");
+  CHECK(m2.w[static_cast<size_t>(ReelDraw::L5)][0] == expectM2.w[static_cast<size_t>(ReelDraw::L5)][0]
+        && expectM2.w[static_cast<size_t>(ReelDraw::L5)][0] == 80.0, "Main2 L5 paste");
 
   for (int c = 0; c < COLS; ++c) {
     CHECK(colHasPositiveNormal(m1, c), "Main1 every col has normal weight");
@@ -197,8 +210,10 @@ static void test_mode_weight_pack_structure() {
     if (m == SimMode::Main || m == SimMode::Respin) {
       CHECK(pack.hasBaseWeights && pack.hasRespinWeights && pack.hasFs1Weights,
             "main/respin pack carries base, respin, and fs1 tables");
-      const std::array<double, 7> expectPackCoin{{400.0, 260.0, 110.0, 69.0, 50.0, 10.0, 1.0}};
-      CHECK(pack.coinCountW == expectPackCoin, "pack coinCountW matches current config");
+      const std::array<double, 7> expectPackCoin = weightPackForMode(SimMode::Main).coinCountW;
+      const std::array<double, 7> authoredPackCoin{{600.0, 260.0, 110.0, 69.0, 50.0, 10.0, 4.6}};
+      CHECK(pack.coinCountW == expectPackCoin && expectPackCoin == authoredPackCoin,
+            "pack coinCountW matches current config");
       const std::vector<std::pair<double, double>> expectBaseCash{
         {0.2, 600.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
         {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
@@ -249,7 +264,7 @@ static void test_mode_weight_pack_structure() {
 static void test_paytable_scaffold() {
   // Matches paytableTotalBet() in config.hpp (× total bet).
   CHECK(paytableTotalBet(SymId::H1, 5) == 10.0, "H1/FIRE7 5oak");
-  CHECK(paytableTotalBet(SymId::L5, 3) == 0.5, "L5/10 3oak");
+  CHECK(paytableTotalBet(SymId::L5, 3) == 0.3, "L5/10 3oak");
   CHECK(paytableTotalBet(SymId::W, 5) == 0.0, "wild has no paytable line");
   CHECK(paytableTotalBet(SymId::CN, 3) == 0.0, "coin has no paytable line");
   CHECK(paytableTotalBet(SymId::H1, 2) == 0.0, "oak < 3 pays 0");
@@ -276,7 +291,9 @@ static void test_config_defaults() {
   CHECK(cfg.baseRespinStart == 3, "base respin start 3");
   CHECK(cfg.bonusReelSpins == 3, "bonus reel spins 3");
   CHECK(cfg.pack.pCollector == 0.1, "default pack pCollector 0.1");
-  const std::array<double, 7> expectW{{400.0, 260.0, 110.0, 69.0, 50.0, 10.0, 1.0}};
+  const std::array<double, 7> expectW = weightPackForMode(SimMode::Main).coinCountW;
+  const std::array<double, 7> authoredW{{600.0, 260.0, 110.0, 69.0, 50.0, 10.0, 4.6}};
+  CHECK(expectW == authoredW, "default coinCountW matches authored weights");
   for (int i = 0; i < 7; ++i)
     CHECK(cfg.coinCountW[static_cast<size_t>(i)] == expectW[static_cast<size_t>(i)],
           "default coinCountW matches authored weights");

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build + run Bamboo Tower sanity checks (wild-descent shape).
+# Assertions live in cpp/test_bamboo_tower.cpp and follow cpp/config.hpp.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
