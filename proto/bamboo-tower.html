@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bamboo Tower — Cash-Fall (5×3 / 30 Lines)</title>
+<meta name="version" content="v0.0.1">
+<title>Bamboo Tower v0.0.1 — Cash-Fall (5×3 / 30 Lines)</title>
 <style>
 
 /* ===== Bamboo Tower WD-shell elevations ===== */
@@ -495,7 +496,7 @@ table.stab td.avg{color:var(--amber)}
 </style>
 </head>
 <body>
-<h1>Bamboo Tower <span class="ver">v0.1.0-visual</span></h1>
+<h1>Bamboo Tower <span class="ver" id="protoVer">v0.0.1</span></h1>
 <div class="sub">Coin Collector · Cash-Fall Towers · 5×3 · 30 lines · visual proto synced to cpp/config.hpp</div>
 
 <div class="tabs" role="tablist">
@@ -683,6 +684,7 @@ const $=s=>document.querySelector(s);
 const R2=n=>(Math.round(n*100)/100).toFixed(2);
 const R2N=n=>Math.round(n*100)/100; // same rounding, returned as a number (not a display string)
 const rnd=(a)=>a[Math.floor(Math.random()*a.length)];
+const PROTO_VERSION='v0.0.1';
 const REELS=5, ROWS=3;
 const TOWER_H=[3,4,5,6,7];
 
@@ -2525,6 +2527,7 @@ function renderLines(){
    ============================================================ */
 function renderCard(){
   const body=document.getElementById('cardBody'); if(!body) return;
+  const versionLine=`<div class="card"><h3>Bamboo Tower <span class="ver">${PROTO_VERSION}</span></h3></div>`;
   const towerMg = (()=>{
     let h='<div class="mg" style="grid-template-rows:repeat(7,14px);grid-auto-flow:column">';
     for(let c=0;c<5;c++){
@@ -2536,9 +2539,10 @@ function renderCard(){
     }
     return h+'</div>';
   })();
-  body.innerHTML=`
+  body.innerHTML=versionLine+`
   <div class="card"><h3>Core specification</h3>
     <table class="spec">
+      <tr><td>Version</td><td><b>${PROTO_VERSION}</b></td></tr>
       <tr><td>Product</td><td><b>Bamboo Tower</b> · Coin Collector · Cash-Fall Towers</td></tr>
       <tr><td>Base grid</td><td>5 × 3 · 30 fixed paylines (L→R)</td></tr>
       <tr><td>Reel motion</td><td>Dropping — top→bottom feel, left→right settle (&lt;1s at 1×)</td></tr>
@@ -3003,7 +3007,7 @@ function sessionStatsHtml(){
 
 function renderStatsTab(){
   const body=document.getElementById('statsBody'); if(!body) return;
-  body.innerHTML=certifiedStatsHtml()+`
+  body.innerHTML=`<div class="card"><h3>Bamboo Tower <span class="ver">${PROTO_VERSION}</span></h3></div>`+certifiedStatsHtml()+`
   <div class="card">
     <h3>Load results CSV</h3>
     <p class="cert-note">Load a cpp/results file (section,label,hits,odds_pct,avg_x,rtp_pct). When the page is served over HTTP, the tab also tries ../cpp/results/bamboo_tower_main_stats.txt and bamboo_tower_bb1_stats.txt.</p>
@@ -3188,6 +3192,9 @@ document.addEventListener('keydown',e=>{
   }
 });
 
+document.title='Bamboo Tower '+PROTO_VERSION+' — Cash-Fall (5×3 / 30 Lines)';
+const protoVerEl=document.getElementById('protoVer');
+if(protoVerEl) protoVerEl.textContent=PROTO_VERSION;
 renderSpeedRow();
 renderCheats();
 renderPaytable();
