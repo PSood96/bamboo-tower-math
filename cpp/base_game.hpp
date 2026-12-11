@@ -8,7 +8,7 @@
  *   2. Roll collector land (cfg.pack.pCollector — not a reel weight table)
  *   3. If yes, place one collector on a random empty cell
  *   4. Roll coin count 0..6 (Config::coinCountW)
- *   5. Place that many coins on empty cells only; cash from BOARD_COIN_VALUE_W()
+ *   5. Place that many coins on empty cells only; cash from baseCoinValueW
  *   6. Fill remaining EM cells with normal symbols (pays + wild) from reelsets
  *
  * Coins never overwrite an already-present symbol (empty cells only after
@@ -154,26 +154,6 @@ inline void fillRemainingNormals(Board& g, Rng& rng, const Config& cfg) {
 }
 
 /**
- * Legacy open-cell fill (all reel draws). Prefer genBaseBoard for base spins.
- * Held cells skipped. Empty full-draw columns stay EM (scaffold is normals-only).
- */
-inline void fillOpenCells(Board& g, Rng& rng, const Config& cfg) {
-  const Reelset& rs = pickReelset(rng, cfg.pack);
-  for (int c = 0; c < COLS; ++c) {
-    for (int r = 0; r < ROWS; ++r) {
-      Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
-      if (cell.held) continue;
-      cell.sym = pickFromReel(rng, rs, c);
-      cell.coinValue = 0.0;
-      cell.multHits = 0;
-      cell.rolledMult = 0;
-      if (isCoin(cell.sym)) cell.coinValue = pickBaseCoinCashValue(rng, cfg);
-      if (isMult(cell.sym)) cell.rolledMult = pickBaseMultValue(rng, cfg);
-    }
-  }
-}
-
-/**
  * Base board generation — ordered flow.
  * Driven by Config knobs + reelsets; does not edit weight tables.
  */
@@ -234,20 +214,6 @@ inline BoardGenResult genBaseBoard(Rng& rng, const Config& cfg) {
   return out;
 }
 
-/**
- * Boost one random eligible coin (hits < maxMultHits). Returns false if none.
- * Stub helper for Coin Respin / Cash-Fall multiplier resolution.
- */
-inline bool boostRandomCoin(Rng& rng, std::vector<Coin*>& coins, int maxHits) {
-  std::vector<Coin*> eligible;
-  for (Coin* c : coins)
-    if (c && c->hits < maxHits) eligible.push_back(c);
-  if (eligible.empty()) return false;
-  Coin* pick = rng.pick(eligible);
-  (void)pick;
-  return true;
-}
-
 inline bool boostRandomCoin(Rng& rng, std::vector<Coin*>& coins, int maxHits, int mult) {
   std::vector<Coin*> eligible;
   for (Coin* c : coins)
@@ -305,7 +271,6 @@ inline RoundResult playBaseRound(Rng& rng, const Config& cfg, Stats& st) {
     // Exactly 6 held coins → fs1 (collector presence irrelevant; kept on entry).
     res.cashFall = true;
     st.cashFallTrig++;
-    st.featureTrig++;
     const std::vector<CarryCoin> carry = extractCarryCoins(res.board);
     const double lineX = cfg.bet > 0.0 ? res.lineWin / cfg.bet : 0.0;
     const double capLeft = cfg.maxWinX - lineX;

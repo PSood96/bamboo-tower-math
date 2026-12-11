@@ -2,14 +2,14 @@
 
 Coin Collector · Cash-Fall Towers math pack: modular C++ simulator (wild-descent layout), HTML proto reference, and design notes.
 
-Base `Main1`/`Main2` reelsets authored (wild-descent paste for H1–H3 / L1–L5 / WW; WD H4 omitted); Main pack picks them equally @ 100. Scaffold pay+wild pool remains only for empty columns. Base knobs are live: Main and Respin `pack.pCollector=0.2`, `coinCountW={600,260,110,69,50,10,1}`, discrete `BOARD_COIN_VALUE_W()` cash table. Coin Respin is live (collector + ≥1 coin + &lt;6 held → `playCoinRespin`; `respinCoinCountW={50,25,20,15}`, `RESPIN_COIN_VALUE_W()` with 5000/500/10s/1/1). Cash-Fall still stubbed (trigger: **exactly 6** held coins on **base only**, collector optional; base hard cap ≤6 with fatal error if exceeded; **never** from Coin Respin; bonus credit 0).
+Base `Main1`/`Main2` reelsets authored (wild-descent paste for H1–H3 / L1–L5 / WW; WD H4 omitted); Main pack picks them equally @ 100. Scaffold pay+wild pool remains only for empty columns. Base knobs are live: Main and Respin `pack.pCollector=0.1`, `coinCountW={600,260,110,69,50,10,4.6}`, discrete base coin cash table with 0.2 odds 600. Coin Respin is live (collector + ≥1 coin + &lt;6 held → `playCoinRespin`; `respinCoinCountW={50,10,4,1}`, `RESPIN_COIN_VALUE_W()` with 5000/500/10s/1/1). Cash-Fall still stubbed (trigger: **exactly 6** held coins on **base only**, collector optional; base hard cap ≤6 with fatal error if exceeded; **never** from Coin Respin; bonus credit 0).
 
 ## Layout
 
 ```
 .cursor/rules/   Agent rules (symbol list, no weight edits, no auto-commits, sanity)
 cpp/             Modular C++ sim — main.cpp + headers + sanity harness
-scripts/         run_sanity_checks.sh
+scripts/         run_sanity_checks.sh, sync_proto_stats.py
 docs/            Design notes
 proto/           HTML prototype reference
 ```
@@ -54,6 +54,7 @@ CSV `summary` rows + stderr progress report three paid-spin hit frequencies:
 | `overall_hit_freq` | Any win this paid spin: `lineWin > 0` and/or `collectWin > 0` |
 | `line_hit_freq` | Line win: `lineWin > 0` |
 | `base_coin_hit_freq` | Base Coin Respin collect: `collectWin > 0` |
+| `base_to_bonus_hf` | Natural fs1 entries from the base game / base spins |
 
 ## Variance (sim summary)
 
@@ -78,7 +79,7 @@ Same shape as wild-descent (`CHECK` asserts, no GoogleTest):
 - Base board-gen knobs (collector / coin count / empty-cell-only coins)
 - Coin Respin trigger / collect / open-cell-only new coins
 - Cash-Fall stub returns zero; trigger = 6 coins on base only (CL optional; never mid-respin)
-- Hit-frequency counters (overall / line / base-coin) + CSV labels
+- Hit-frequency counters (overall / line / base-coin / base_to_bonus_hf) + CSV labels
 - Variance aggregators (total / base / line / base-coin) + CSV labels
 
 ## Agent rules (must follow)

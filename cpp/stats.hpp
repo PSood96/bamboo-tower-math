@@ -160,7 +160,6 @@ struct Stats {
   Fs1BonusStats fs1Bonus{};
   long long spins = 0;
   double staked = 0.0;
-  double stakeX = 1.0;
   double baseWon = 0.0;     // line wins
   double collectWon = 0.0;  // collector / full-board collects
   double featureWon = 0.0;  // fs1 / Cash-Fall (natural + force)
@@ -180,10 +179,8 @@ struct Stats {
   long long collectTrig = 0;
   long long coinRespinTrig = 0;
   long long cashFallTrig = 0; // natural/force fs1 entries
-  long long featureTrig = 0;  // alias for cashFallTrig in reports
   long long bb1Trig = 0;      // BB1 buy entries
   double bestX = 0.0;
-  double biggestFeatX = 0.0;
   HitWin maxWinCap{};
 
   HitWin winRange[kWinRangeCount]{};
@@ -248,8 +245,6 @@ struct Stats {
     paidCount++;
 
     if (totalX > bestX) bestX = totalX;
-    const double featBest = featX > bb1X ? featX : bb1X;
-    if (featBest > biggestFeatX) biggestFeatX = featBest;
     const int wi = winRangeIndex(totalX);
     if (wi >= 0 && wi < kWinRangeCount) {
       winRange[wi].hits++;
@@ -279,10 +274,8 @@ struct Stats {
     collectTrig += o.collectTrig;
     coinRespinTrig += o.coinRespinTrig;
     cashFallTrig += o.cashFallTrig;
-    featureTrig += o.featureTrig;
     bb1Trig += o.bb1Trig;
     if (o.bestX > bestX) bestX = o.bestX;
-    if (o.biggestFeatX > biggestFeatX) biggestFeatX = o.biggestFeatX;
     maxWinCap.hits += o.maxWinCap.hits;
     maxWinCap.won = round2(maxWinCap.won + o.maxWinCap.won);
     sumX += o.sumX;

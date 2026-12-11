@@ -16,15 +16,8 @@ class Rng {
 public:
   explicit Rng(std::uint64_t seed = 1) : eng_(seed) {}
 
-  void reseed(std::uint64_t seed) {
-    eng_.seed(seed);
-    clearRecorded();
-  }
-
   double nextDouble() { // [0,1)
-    double x = uni_(eng_);
-    if (recording_) recorded_.push_back(x);
-    return x;
+    return uni_(eng_);
   }
 
   bool chance(double p) {
@@ -51,13 +44,6 @@ public:
     }
     return static_cast<int>(weights.size()) - 1;
   }
-
-  void setRecording(bool on) {
-    recording_ = on;
-    if (on && recorded_.capacity() < 512) recorded_.reserve(512);
-  }
-  void clearRecorded() { recorded_.clear(); }
-  const std::vector<double>& recorded() const { return recorded_; }
 
   template <typename T>
   T pick(const std::vector<T>& items) {
@@ -105,8 +91,6 @@ public:
 private:
   std::mt19937_64 eng_;
   std::uniform_real_distribution<double> uni_{0.0, 1.0};
-  bool recording_ = false;
-  std::vector<double> recorded_;
 };
 
 } // namespace bambootower

@@ -2,9 +2,7 @@
 
 #include <array>
 #include <cmath>
-#include <cstdio>
 #include <string>
-#include <vector>
 
 namespace bambootower {
 
@@ -34,9 +32,7 @@ constexpr int MAX_MULT_HITS = 3;      // per-coin multiplier boost cap
 /**
  * BB1 buy cost × total bet (1 unit = 1× total bet).
  * Default authored value: 75 units → 75× bet.
- * BB1_COST_X_UNSET (0) remains the sentinel for "not set".
  */
-constexpr double BB1_COST_X_UNSET = 0.0;
 constexpr double BB1_COST_X = 75.0;
 
 /**
@@ -158,24 +154,8 @@ inline double round2(double n) {
   return std::round(n * 100.0) / 100.0;
 }
 
-constexpr int kPaySymCount = 8; // H1..L5
-constexpr int kOakCount = 3;    // 3,4,5
 constexpr int kWinRangeCount = 20;
 constexpr int kBaseWinRangeCount = 7;
-
-inline const char* paySymName(int i) {
-  static const char* names[kPaySymCount] = {
-    "H1", "H2", "H3", "L1", "L2", "L3", "L4", "L5"
-  };
-  if (i < 0 || i >= kPaySymCount) return "?";
-  return names[i];
-}
-
-inline int paySymIndex(SymId id) {
-  int i = static_cast<int>(id);
-  if (i < 0 || i >= kPaySymCount) return -1;
-  return i;
-}
 
 inline const char* symName(SymId id) {
   static const char* names[] = {
@@ -274,15 +254,6 @@ inline int baseWinRangeIndex(double x) {
   if (x < 100.0) return 4;
   if (x < 1000.0) return 5;
   return 6;
-}
-
-inline std::string formatStakeX(double x) {
-  char buf[48];
-  if (std::abs(x - std::round(x)) < 1e-9)
-    std::snprintf(buf, sizeof(buf), "%.0fx", x);
-  else
-    std::snprintf(buf, sizeof(buf), "%.2fx", x);
-  return std::string(buf);
 }
 
 } // namespace bambootower

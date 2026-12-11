@@ -204,6 +204,30 @@ table{border-collapse:collapse;width:100%}
 .prog i{display:block;height:100%;width:0;background:var(--ice)}
 .cert-banner{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#04263a;background:var(--mute);border-radius:6px;padding:3px 8px;margin-right:8px}
 .cert-note{font-size:12px;color:var(--mute);margin:0 0 12px}
+.cert-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.cert-head h3{margin:0}
+.cert-modes{display:flex;gap:6px;flex-wrap:wrap}
+.smode{font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:6px 10px}
+.smode.on{background:linear-gradient(180deg,#ffd27a,var(--amber));color:#2a1a04;border-color:#e0a030}
+.smode:disabled{opacity:.35}
+.scrollx{overflow:auto;border:1px solid var(--line);border-radius:10px;margin-bottom:4px}
+table.stab{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+table.stab th,table.stab td{padding:6px 8px;border-bottom:1px solid #253052;text-align:right;white-space:nowrap}
+table.stab th:first-child,table.stab td:first-child{text-align:left}
+table.stab th{color:var(--mute);font-weight:700;letter-spacing:.04em;font-size:10px;text-transform:uppercase}
+table.stab td.lab{color:var(--txt)}
+table.stab td.rtp{color:var(--win);font-weight:700}
+table.stab td.avg{color:var(--amber)}
+.sechead{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin:14px 0 6px;display:flex;align-items:center;gap:8px}
+.sechead::after{content:"";flex:1;height:1px;background:var(--line)}
+.wdchart svg{display:block;width:100%;height:auto}
+.wdchart .leg{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:11px;color:var(--dim)}
+.wdchart .leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;background:var(--ice)}
+.wdchart .leg i.curve{background:var(--amber);height:3px;border-radius:2px}
+.rtpbar{display:flex;height:18px;border-radius:6px;overflow:hidden;background:#0a0f20}
+.rtpbar i{display:block;height:100%}
+.statsload{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.statsload input{font-size:12px;color:var(--dim)}
 .placeholder-tag{font-size:10px;color:var(--amber);letter-spacing:.06em;text-transform:uppercase}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}}
 
@@ -578,6 +602,7 @@ table{border-collapse:collapse;width:100%}
         <tr><td>Line HF</td><td><b id="ssLineHf">—</b></td><td>lineWin &gt; 0</td></tr>
         <tr><td>Base coin HF</td><td><b id="ssCoinHf">—</b></td><td>collectWin &gt; 0</td></tr>
         <tr><td>fs1 hit rate</td><td><b id="ssBonusHit">—</b></td><td>Cash-Fall natural</td></tr>
+        <tr><td>base_to_bonus_hf</td><td><b id="ssBaseToBonusHf">—</b></td><td>natural fs1 entries / base spins</td></tr>
         <tr><td>fs1 landed</td><td><b id="ssBonuses">0</b></td><td>—</td></tr>
         <tr><td>BB1 buys</td><td><b id="ssBb1Buys">0</b></td><td>75× bet</td></tr>
         <tr><td>BB1 HF</td><td><b id="ssBb1Hf">—</b></td><td>bonusWin &gt; 0</td></tr>
@@ -748,26 +773,37 @@ let inBaseRespin=false; // true while the base-game coin respin feature is runni
 let basePendingCollectorCount=0; // how many Collectors have armed during this base respin session — each sweeps the full held total independently when respins end
 let lockedCollectorCells={}; // "col-row" -> true — cells showing an armed Collector, fixed in place (like a coin) until the respin session ends
 
-let sess={
-  spins:0,wagered:0,won:0,collects:0,bonuses:0,bonusWin:0,maxWin:0,cheats:0,
-  baseHits:0, lineHits:0, collectHits:0, overallHits:0,
-  lineWon:0, respinWon:0, lastWin:0, lastBonus:0, hiBase:0, hiBonus:0,
-  autoLeft:0, spinLineWin:0,
-  bb1Buys:0, bb1Hits:0, bb1Won:0,
-  fs1Detail:null
-};
+function emptyWinRanges(){
+  return Array.from({length:20},()=>({hits:0,won:0,avgSum:0}));
+}
+function emptyBaseWinRanges(){
+  return Array.from({length:7},()=>({hits:0,won:0,avgSum:0}));
+}
+function freshSession(){
+  return {
+    spins:0,wagered:0,won:0,bonuses:0,bonusWin:0,maxWin:0,
+    baseSpins:0, naturalBonuses:0, lineHits:0, collectHits:0, overallHits:0,
+    lineWon:0, respinWon:0, lastWin:0, lastBonus:0, hiBase:0, hiBonus:0,
+    autoLeft:0, spinLineWin:0, spinCollectWin:0, spinBet:1, spinStake:1,
+    bb1Buys:0, bb1Hits:0, bb1Won:0,
+    fs1Hits:0, collectTrig:0, coinRespinTrig:0, cashFallTrig:0,
+    sumX:0, sumX2:0, sumBaseX:0, sumBaseX2:0, sumLineX:0, sumLineX2:0,
+    sumCollectX:0, sumCollectX2:0, sumFeatX:0, sumFeatX2:0, sumBb1X:0, sumBb1X2:0,
+    paidCount:0, winRange:emptyWinRanges(), baseWinRange:emptyBaseWinRanges(),
+    featureWon:0, modes:{}, startedAt:0, fs1Detail:null
+  };
+}
+let sess=freshSession();
 /* BB1 cost × total bet — Config::bb1CostX (1 unit = 1× total bet). */
 const BB1_COST_X=75;
 function bb1CostIsSet(){ return BB1_COST_X>0; }
 function stakeBb1(){ return bet*(bb1CostIsSet()?BB1_COST_X:1); }
-const JACKPOTS={mini:100,minor:500,major:1000,grand:5000}; // display scaffold only
 let autoOn=false;
 
 
 /* ============================================================
    SYMBOLS + LIVE C++ MATH (cpp/config.hpp / base_game.hpp)
    ============================================================ */
-const LOWS=['10','J','Q','K','A'];
 const HIGHS=['BELL','CHR','FIRE7'];
 const SYM_LABEL={'10':'10','J':'J','Q':'Q','K':'K','A':'A','BELL':'BEL','CHR':'CHR','FIRE7':'FIR',
   WILD:'WLD',COIN:'',COLL:'C',REPL:'R',MULT:'',BLANK:''};
@@ -793,16 +829,16 @@ function weightPackForMode(mode){
     p.reelsetW=[['Main1',100],['Main2',100],['Bad1',60],['Bad2',60]];
   }
   if(mode==='main' || mode==='respin'){
-    p.pCollector=0.2;
+    p.pCollector=0.1;
     p.hasBaseWeights=true;
-    p.coinCountW=[600,260,110,69,50,10,1];
+    p.coinCountW=[600,260,110,69,50,10,4.6];
     p.baseCoinValueW=[
-      [0.2,1000],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
+      [0.2,600],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
       [10,10],[20,10],[30,10],[40,10],[50,10],[75,1],[100,1]
     ];
     p.baseMultValues=MULT_VALUES.slice();
     p.hasRespinWeights=true;
-    p.respinCoinCountW=[85,10,4,1];
+    p.respinCoinCountW=[50,10,4,1];
     p.respinCoinValueW=[
       [0.2,5000],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
       [10,10],[20,10],[30,10],[40,10],[50,10],[75,1],[100,1]
@@ -828,7 +864,6 @@ const RESPIN_MULT_VALUES=MODE_PACK.respinMultValues;
 const FS1_COIN_VALUES=MODE_PACK.fs1CoinValues;
 const FS1_MULT_VALUES=MODE_PACK.fs1MultValues;
 const BASE_COIN_VALUE_W=MODE_PACK.baseCoinValueW;
-const BOARD_COIN_VALUE_W=BASE_COIN_VALUE_W;
 const RESPIN_COIN_VALUE_W=MODE_PACK.respinCoinValueW;
 const REELSET_W=MODE_PACK.reelsetW;
 function pickFs1Roll(towerEmpty, towerFull){
@@ -843,7 +878,7 @@ function pickFs1Roll(towerEmpty, towerFull){
   return roll;
 }
 
-/* BOARD_COIN_VALUE_W / RESPIN_COIN_VALUE_W live on the mode pack above. */
+/* RESPIN_COIN_VALUE_W lives on the mode pack above. */
 
 /* Column weights w[sym][col] from makeReelsetMain1/2 + Bad1/2 (pays+wild only) */
 const REELSETS={
@@ -1546,7 +1581,6 @@ function collectBaseMulti(count){
   const multNote = count>1 ? ` — each independently swept the full ${heldVals.length} coin(s) (${R2(sum)}×), × ${count}` : ` swept ${heldVals.length} coin(s), sum ${R2(sum)}×`;
   log(`<b>${label}</b>${multNote} → total paid ${R2(pay)}.`);
   held={};
-  sess.collects+=count;
   return pay;
 }
 function collectBaseFullBoard(collectorCount){
@@ -1565,7 +1599,6 @@ function collectBaseFullBoard(collectorCount){
     : ' (double)';
   log(`<b>Board filled with coins!</b> Full-board bonus${collNote} — swept ${heldVals.length} coins, sum ${R2(sum)}× × ${mult} → ${R2(pay)}.`);
   held={};
-  sess.collects+=Math.max(1,collectorCount);
   return pay;
 }
 
@@ -1576,7 +1609,10 @@ async function doSpin(){
   busy=true; const spinBtn=document.getElementById('spin'); if(spinBtn) spinBtn.disabled=true;
   // Previous feature state must not hide a Collector or carry held coins forward.
   held={}; lockedCollectorCells={}; basePendingCollectorCount=0;
-  balance-=bet; sess.spins++; sess.wagered+=bet;
+  balance-=bet; sess.spins++; sess.baseSpins++; sess.wagered+=bet;
+  if(!sess.startedAt) sess.startedAt=Date.now();
+  sess.modes.main=true;
+  sess.spinBet=bet; sess.spinStake=bet; sess.spinCollectWin=0;
   setMeters(0);
   document.getElementById('msg').textContent='Dropping\u2026';
   vfxSpinStart();
@@ -1640,7 +1676,7 @@ async function doSpin(){
   }
   await vfxShowWins(lineResult.wins);
   sess.spinLineWin=lineWin;
-  if(lineWin>0){ sess.baseHits++; sess.lineHits++; sess.lineWon+=lineWin; }
+  if(lineWin>0){ sess.lineHits++; sess.lineWon+=lineWin; }
 
   const collectorCount=lockCollectorsOnBoard();
   const collectorLanded=collectorCount>0 && collectorsOnBoard()>=1;
@@ -1661,6 +1697,7 @@ async function doSpin(){
     setMeters(win);
     busy=false; document.getElementById('spin').disabled=false;
     await startBonus();
+    recordPaidSpin(lineWin, 0, sess.lastBonus||0, 0, false);
     return;
   } else if(collectorsOnBoard()>=1 && heldCount>=1 && heldCount<HELD_BONUS_TRIGGER){
     // Coin Respin starts only from this base board: ≥1 Collector and ≥1 coin, and <6 coins.
@@ -1680,6 +1717,7 @@ async function doSpin(){
   balance+=win; sess.won+=win; if(win>sess.maxWin) sess.maxWin=win;
   sess.lastWin=win; if(win>sess.hiBase) sess.hiBase=win;
   if(lineWin>0) sess.overallHits++;
+  recordPaidSpin(lineWin, 0, 0, 0, false);
   setMeters(win);
   document.getElementById('msg').textContent = win>0 ? 'Nice win!' : 'No win this spin.';
   document.getElementById('msg').classList.toggle('hot', win>=bet*10);
@@ -1703,6 +1741,7 @@ function noteCollectHit(pay){
   // C++ HF: overall = line and/or collect; collectHits when collectWin > 0
   if(pay>0) sess.collectHits++;
   if(sess.spinLineWin>0 || pay>0) sess.overallHits++;
+  sess.spinCollectWin=(sess.spinCollectWin||0)+pay;
 }
 
 async function runBaseRespins(){
@@ -1710,6 +1749,8 @@ async function runBaseRespins(){
   lockCollectorsOnBoard();
   assertCoinRespinStart();
   inBaseRespin=true;
+  sess.coinRespinTrig=(sess.coinRespinTrig||0)+1;
+  sess.collectTrig=(sess.collectTrig||0)+1;
   let respinsLeft=BASE_RESPIN_START;
   // C++ playCoinRespin entry: strip pays/wild from open cells — board view is
   // held CL+CN only, open cells BL (then procedural CN). ≥1 collector armed.
@@ -1762,6 +1803,7 @@ async function runBaseRespins(){
       renderBoard();
       document.getElementById('msg').textContent='Board full — double pay, respins ended!';
       inBaseRespin=false;
+      recordPaidSpin(sess.spinLineWin||0, sess.spinCollectWin||0, 0, 0, false);
       renderStats();
       busy=false; document.getElementById('spin').disabled=false;
       maybeAutoContinue();
@@ -1803,6 +1845,7 @@ async function runBaseRespins(){
   }
 
   inBaseRespin=false;
+  recordPaidSpin(sess.spinLineWin||0, sess.spinCollectWin||0, 0, 0, false);
   renderStats();
   busy=false; document.getElementById('spin').disabled=false;
   maybeAutoContinue();
@@ -2028,6 +2071,7 @@ function fs1DetailHtml(d){
 }
 
 async function startBonus(){
+  if(!fs1BonusFromBb1){ sess.naturalBonuses++; sess.cashFallTrig=(sess.cashFallTrig||0)+1; }
   const carryCount=Object.keys(held).length;
   if(!sess.fs1Detail) sess.fs1Detail=emptyFs1Detail();
   fs1Trace=emptyFs1Trace();
@@ -2071,7 +2115,10 @@ async function startBonus(){
     absorbFs1Trace(sess.fs1Detail, fs1Trace, fs1BonusFromBb1);
     fs1Trace=null;
   }
+  const fromBb1=fs1BonusFromBb1;
   fs1BonusFromBb1=false;
+  if(!fromBb1 && bonusTotal>0) sess.fs1Hits=(sess.fs1Hits||0)+1;
+  if(!fromBb1) sess.featureWon=(sess.featureWon||0)+bonusTotal;
   balance+=bonusTotal; sess.won+=bonusTotal; sess.bonusWin+=bonusTotal; sess.bonuses++;
   if(bonusTotal>sess.maxWin) sess.maxWin=bonusTotal;
   sess.lastBonus=bonusTotal; if(bonusTotal>sess.hiBonus) sess.hiBonus=bonusTotal;
@@ -2313,7 +2360,7 @@ function renderCheats(){
       if(c.ph){ log('<b>PLACEHOLDER</b> cheat — awaiting math: '+c.lab); return; }
       document.querySelectorAll('#forceBox button').forEach(x=>x.classList.remove('on'));
       force=(force===c.k)?null:c.k;
-      if(force){ b.classList.add('on'); log('Cheat armed: <b>'+c.lab+'</b>'); sess.cheats++; }
+      if(force){ b.classList.add('on'); log('Cheat armed: <b>'+c.lab+'</b>'); }
     };
     g.appendChild(b);
   });
@@ -2325,7 +2372,6 @@ function renderCheats(){
 
 async function forceMaxWin(){
   if(busy||inBonus) return;
-  sess.cheats++;
   log('<b>Cheat:</b> forcing a placeholder max-win outcome.');
   const cap=bet*5000; // arbitrary placeholder cap, not derived from any real math
   balance+=cap; sess.won+=cap; if(cap>sess.maxWin) sess.maxWin=cap;
@@ -2369,6 +2415,7 @@ function updateSessionUI(){
   set('ssLineHf', sess.spins? ((sess.lineHits/sess.spins)*100).toFixed(1)+'%' : '—');
   set('ssCoinHf', sess.spins? ((sess.collectHits/sess.spins)*100).toFixed(1)+'%' : '—');
   set('ssBonusHit', sess.spins? ((sess.bonuses/sess.spins)*100).toFixed(2)+'%' : '—');
+  set('ssBaseToBonusHf', sess.baseSpins? ((sess.naturalBonuses/sess.baseSpins)*100).toFixed(3)+'%' : '—');
   set('ssBonuses', String(sess.bonuses));
   set('ssBb1Buys', String(sess.bb1Buys||0));
   set('ssBb1Hf', sess.bb1Buys? ((sess.bb1Hits/sess.bb1Buys)*100).toFixed(1)+'%' : '—');
@@ -2386,11 +2433,11 @@ function updateSessionUI(){
 }
 function renderStats(){ updateSessionUI(); renderStatsTab(); }
 function resetSession(){
-  sess={spins:0,wagered:0,won:0,collects:0,bonuses:0,bonusWin:0,maxWin:0,cheats:0,
-    baseHits:0,lineHits:0,collectHits:0,overallHits:0,
-    lineWon:0,respinWon:0,lastWin:0,lastBonus:0,hiBase:0,hiBonus:0,autoLeft:0,spinLineWin:0,
-    bb1Buys:0,bb1Hits:0,bb1Won:0,fs1Detail:emptyFs1Detail()};
-  updateSessionUI(); log('Session stats reset.');
+  const keepAuto=sess.autoLeft||0;
+  sess=freshSession();
+  sess.autoLeft=keepAuto;
+  sess.fs1Detail=emptyFs1Detail();
+  updateSessionUI(); renderStatsTab(); log('Session stats reset.');
 }
 
 
@@ -2503,7 +2550,7 @@ function renderCard(){
     <div class="card blueprint"><h3>Base → features</h3>
       <div class="bp"><h4>1. Base spin</h4>
         <div class="flow"><span class="chip">CL p=${MODE_PACK.pCollector}</span><span class="arrow">→</span><span class="chip">coins 0–6</span><span class="arrow">→</span><span class="chip">Main/Bad fill</span></div>
-        <p>genBaseBoard order. Pays+wild from Main1/Main2/Bad1/Bad2. Collector land = mode pack pCollector (Main and Respin 0.2). Coin count = COIN_COUNT_W. Coin cash = BASE_COIN_VALUE_W. Base multiplier values = BASE_MULT_VALUES. Lone collector or &lt;6 coins without collector clear; exactly 6 coins → Cash-Fall (hard cap ≤6; &gt;6 error).</p>
+        <p>genBaseBoard order. Pays+wild from Main1/Main2/Bad1/Bad2. Collector land = mode pack pCollector (Main and Respin 0.1). Coin count = COIN_COUNT_W. Coin cash = BASE_COIN_VALUE_W. Base multiplier values = BASE_MULT_VALUES. Lone collector or &lt;6 coins without collector clear; exactly 6 coins → Cash-Fall (hard cap ≤6; &gt;6 error).</p>
       </div>
       <div class="bp"><h4>2. Coin Respin</h4>
         <div class="flow"><span class="chip">CL + ≥1 coin + &lt;6</span><span class="arrow">→</span><span class="chip">${BASE_RESPIN_START} respins</span><span class="arrow">→</span><span class="chip">Collect</span></div>
@@ -2576,18 +2623,395 @@ function renderCard(){
   </div>`;
 }
 
+function winRangeIndex(x){
+  if(x<=0) return 0;
+  if(x<=1) return 1;
+  if(x<=2) return 2;
+  if(x<=3) return 3;
+  if(x<=5) return 4;
+  if(x<=10) return 5;
+  if(x<=20) return 6;
+  if(x<=30) return 7;
+  if(x<=40) return 8;
+  if(x<=50) return 9;
+  if(x<=75) return 10;
+  if(x<=100) return 11;
+  if(x<=150) return 12;
+  if(x<=300) return 13;
+  if(x<=1000) return 14;
+  if(x<=2000) return 15;
+  if(x<=5000) return 16;
+  if(x<=10000) return 17;
+  if(x<=15000) return 18;
+  return 19;
+}
+function baseWinRangeIndex(x){
+  if(x<=0) return 0;
+  if(x<1) return 1;
+  if(x<5) return 2;
+  if(x<20) return 3;
+  if(x<100) return 4;
+  if(x<1000) return 5;
+  return 6;
+}
+const WIN_RANGE_NAMES=['Win = (0)bet','Win = (0-1]bet','Win = (1-2]bet','Win = (2-3]bet','Win = (3-5]bet','Win = (5-10]bet','Win = (10-20]bet','Win = (20-30]bet','Win = (30-40]bet','Win = (40-50]bet','Win = (50-75]bet','Win = (75-100]bet','Win = (100-150]bet','Win = (150-300]bet','Win = (300-1000]bet','Win = (1000-2000]bet','Win = (2000-5000]bet','Win = (5000-10000]bet','Win = (10000-15000]bet','Win = (15000-)bet'];
+const BASE_WIN_RANGE_NAMES=['No win','Under 1x','1x to 5x','5x to 20x','20x to 100x','100x to 1,000x','1,000x+'];
+const FS1_SYM_CSV={COIN:'coin',COLL:'collector',REPL:'replicator',HEART:'heart',MULT:'multiplier',BLANK:'blank'};
+
+function recordPaidSpin(lineCredits, collectCredits, featCredits, bb1Credits, isBb1){
+  if(!sess.winRange) sess.winRange=emptyWinRanges();
+  if(!sess.baseWinRange) sess.baseWinRange=emptyBaseWinRanges();
+  const b=sess.spinBet||bet||1;
+  const lineX=lineCredits/b;
+  const collectX=collectCredits/b;
+  const featX=isBb1?0:featCredits/b;
+  const bb1X=isBb1?bb1Credits/b:0;
+  let totalX=isBb1?bb1X:(lineX+collectX+featX);
+  if(totalX>10000) totalX=10000;
+  const baseGameX=lineX+collectX;
+  sess.sumX+=totalX; sess.sumX2+=totalX*totalX;
+  sess.sumBaseX+=baseGameX; sess.sumBaseX2+=baseGameX*baseGameX;
+  sess.sumLineX+=lineX; sess.sumLineX2+=lineX*lineX;
+  sess.sumCollectX+=collectX; sess.sumCollectX2+=collectX*collectX;
+  sess.sumFeatX+=featX; sess.sumFeatX2+=featX*featX;
+  sess.sumBb1X+=bb1X; sess.sumBb1X2+=bb1X*bb1X;
+  sess.paidCount=(sess.paidCount||0)+1;
+  const stakeUnits=isBb1?BB1_COST_X:1;
+  const wi=winRangeIndex(totalX);
+  const wr=sess.winRange[wi];
+  wr.hits++;
+  wr.won+=isBb1?bb1Credits:(lineCredits+collectCredits+featCredits);
+  wr.avgSum+=stakeUnits?totalX/stakeUnits:0;
+  const bi=baseWinRangeIndex(lineX);
+  const br=sess.baseWinRange[bi];
+  br.hits++;
+  br.won+=lineCredits;
+  br.avgSum+=stakeUnits?lineX/stakeUnits:0;
+}
+
+function popVar(sum, sum2, n){
+  if(!n) return 0;
+  const mean=sum/n;
+  const v=sum2/n-mean*mean;
+  return v>0?v:0;
+}
+function statRow(label, hits, odds, avg, rtp){
+  return {label, hits:hits||0, odds_pct:odds||0, avg_x:avg||0, rtp_pct:rtp||0};
+}
+function sessionStatsPack(){
+  const spins=sess.spins||0;
+  const wagered=sess.wagered||0;
+  const won=sess.won||0;
+  const odds=h=>spins?100*h/spins:0;
+  const rtp=credits=>wagered?100*credits/wagered:0;
+  const avg=(hits, credits, stakeUnits)=>{
+    if(!hits) return 0;
+    return (credits/hits);
+  };
+  const meanX=spins? (sess.sumX||0)/spins : 0;
+  const featureWon=sess.featureWon||0;
+  const bb1Won=sess.bb1Won||0;
+  const summary=[
+    statRow('spins', spins, 100, meanX, rtp(won)),
+    statRow('total', spins, 100, meanX, rtp(won)),
+    statRow('overall_hit_freq', sess.overallHits||0, odds(sess.overallHits||0), 0, 0),
+    statRow('line_hit_freq', sess.lineHits||0, odds(sess.lineHits||0), 0, 0),
+    statRow('base_coin_hit_freq', sess.collectHits||0, odds(sess.collectHits||0), 0, 0),
+    statRow('fs1_hit_freq', sess.fs1Hits||0, odds(sess.fs1Hits||0), 0, 0),
+    statRow('bb1_hit_freq', sess.bb1Hits||0, odds(sess.bb1Hits||0), 0, 0),
+    statRow('base_to_bonus_hf', sess.naturalBonuses||0, odds(sess.naturalBonuses||0), 0, 0),
+    statRow('total_variance', 0, 0, popVar(sess.sumX||0, sess.sumX2||0, sess.paidCount||0), 0),
+    statRow('base_variance', 0, 0, popVar(sess.sumBaseX||0, sess.sumBaseX2||0, sess.paidCount||0), 0),
+    statRow('line_variance', 0, 0, popVar(sess.sumLineX||0, sess.sumLineX2||0, sess.paidCount||0), 0),
+    statRow('base_coin_variance', 0, 0, popVar(sess.sumCollectX||0, sess.sumCollectX2||0, sess.paidCount||0), 0),
+    statRow('fs1_variance', 0, 0, popVar(sess.sumFeatX||0, sess.sumFeatX2||0, sess.paidCount||0), 0),
+    statRow('bb1_variance', 0, 0, popVar(sess.sumBb1X||0, sess.sumBb1X2||0, sess.paidCount||0), 0),
+    statRow('base_lines', sess.lineHits||0, odds(sess.lineHits||0), sess.lineHits? (sess.lineWon||0)/sess.lineHits/(avgBet()):0, rtp(sess.lineWon||0)),
+    statRow('collect', sess.collectTrig||0, odds(sess.collectTrig||0), sess.collectTrig? (sess.respinWon||0)/sess.collectTrig/avgBet():0, rtp(sess.respinWon||0)),
+    statRow('fs1', sess.cashFallTrig||0, odds(sess.cashFallTrig||0), sess.cashFallTrig? featureWon/sess.cashFallTrig/avgBet():0, rtp(featureWon)),
+    statRow('cashfall', sess.cashFallTrig||0, odds(sess.cashFallTrig||0), sess.cashFallTrig? featureWon/sess.cashFallTrig/avgBet():0, rtp(featureWon)),
+    statRow('bb1', sess.bb1Buys||0, odds(sess.bb1Buys||0), sess.bb1Buys? bb1Won/sess.bb1Buys/avgStakeBb1():0, rtp(bb1Won)),
+    statRow('coin_respin', sess.coinRespinTrig||0, odds(sess.coinRespinTrig||0), sess.coinRespinTrig? (sess.respinWon||0)/sess.coinRespinTrig/avgBet():0, rtp(sess.respinWon||0)),
+  ];
+  const winRange=WIN_RANGE_NAMES.map((name,i)=>{
+    const r=(sess.winRange&&sess.winRange[i])||{hits:0,won:0,avgSum:0};
+    return statRow(name, r.hits, odds(r.hits), r.hits? r.avgSum/r.hits:0, rtp(r.won));
+  });
+  const baseWinRange=BASE_WIN_RANGE_NAMES.map((name,i)=>{
+    const r=(sess.baseWinRange&&sess.baseWinRange[i])||{hits:0,won:0,avgSum:0};
+    return statRow(name, r.hits, odds(r.hits), r.hits? r.avgSum/r.hits:0, rtp(r.won));
+  });
+  const d=sess.fs1Detail||emptyFs1Detail();
+  const n=d.bonuses||0;
+  const fs1=[
+    statRow('entries', n, 0, 0, 0),
+    statRow('entries_natural', d.entriesNatural||0, 0, 0, 0),
+    statRow('entries_bb1', d.entriesBb1||0, 0, 0, 0),
+    statRow('entries_force', 0, 0, 0, 0),
+  ];
+  let allWin=0, allRolls=0;
+  const fs1Win=[];
+  for(let c=0;c<REELS;c++){
+    allWin+=d.winX[c]||0;
+    fs1Win.push(statRow('reel_'+(c+1), n, 0, n?(d.winX[c]||0)/n:0, 0));
+  }
+  fs1Win.push(statRow('overall', n, 0, n?allWin/n:0, 0));
+  const fs1Odds=[];
+  for(let c=0;c<REELS;c++){
+    allRolls+=d.rolls[c]||0;
+    for(const s of FS1_SYM_KEYS){
+      const count=(d.sym[c]&&d.sym[c][s])||0;
+      const rolls=d.rolls[c]||0;
+      const seen=(d.seenBonus[c]&&d.seenBonus[c][s])||0;
+      fs1Odds.push(statRow('reel_'+(c+1)+'_'+FS1_SYM_CSV[s], count, rolls?100*count/rolls:0, n?count/n:0, n?100*seen/n:0));
+    }
+  }
+  for(const s of FS1_SYM_KEYS){
+    let count=0;
+    for(let c=0;c<REELS;c++) count+=(d.sym[c]&&d.sym[c][s])||0;
+    const seen=(d.seenAny&&d.seenAny[s])||0;
+    fs1Odds.push(statRow('overall_'+FS1_SYM_CSV[s], count, allRolls?100*count/allRolls:0, n?count/n:0, n?100*seen/n:0));
+  }
+  let maxRollsAll=0, sumRolls=0;
+  const fs1Spins=[];
+  for(let c=0;c<REELS;c++){
+    sumRolls+=d.rolls[c]||0;
+    if((d.maxSpins[c]||0)>maxRollsAll) maxRollsAll=d.maxSpins[c]||0;
+    fs1Spins.push(statRow('reel_'+(c+1), d.maxSpins[c]||0, 0, n?(d.rolls[c]||0)/n:0, 0));
+  }
+  fs1Spins.push(statRow('overall', d.maxSteps||0, 0, n?sumRolls/n:0, 0));
+  fs1Spins.push(statRow('steps', d.maxSteps||0, 0, n?(d.sumSteps||0)/n:0, 0));
+  const modes=Object.keys(sess.modes||{});
+  const seconds=sess.startedAt? ((Date.now()-sess.startedAt)/1000) : 0;
+  return {
+    source:'session',
+    mode: modes.length? modes.join('+') : 'session',
+    spins,
+    sections:{
+      summary, win_range:winRange, base_win_range:baseWinRange,
+      fs1, fs1_win:fs1Win, fs1_odds:fs1Odds, fs1_spins:fs1Spins,
+      meta:[
+        {label:'mode', value: modes.length? modes.join('+') : 'session'},
+        {label:'seconds', value: seconds.toFixed(3)},
+        {label:'note', value: bb1CostIsSet()? 'fs1_live_bb1_cost_set' : 'fs1_live_bb1_cost_TBD_provisional_1x'},
+      ]
+    }
+  };
+}
+function avgBet(){
+  // Session bets can change. avg_x for RTP rows is credits per hit divided by the bet that produced them.
+  // When every paid round used the current bet this matches the CSV. Mixed bets use the mean recorded bet via wager share.
+  return bet||1;
+}
+function avgStakeBb1(){
+  return (bet||1)*(bb1CostIsSet()?BB1_COST_X:1);
+}
+
+/* BEGIN_SIM_STATS */
+const SIM_STATS={"main":{"source":"cpp/results/bamboo_tower_main_stats.txt","mode":"main","spins":1000000000,"sections":{"summary":[{"label":"spins","hits":1000000000,"odds_pct":100,"avg_x":0.961072,"rtp_pct":96.107215},{"label":"total","hits":1000000000,"odds_pct":100,"avg_x":0.961072,"rtp_pct":96.107215},{"label":"overall_hit_freq","hits":224195916,"odds_pct":22.419592,"avg_x":0,"rtp_pct":0},{"label":"line_hit_freq","hits":184757289,"odds_pct":18.475729,"avg_x":0,"rtp_pct":0},{"label":"base_coin_hit_freq","hits":45224909,"odds_pct":4.522491,"avg_x":0,"rtp_pct":0},{"label":"fs1_hit_freq","hits":4164870,"odds_pct":0.416487,"avg_x":0,"rtp_pct":0},{"label":"bb1_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_hf","hits":4168347,"odds_pct":0.416835,"avg_x":0,"rtp_pct":0},{"label":"total_variance","hits":0,"odds_pct":0,"avg_x":68.76211,"rtp_pct":0},{"label":"base_variance","hits":0,"odds_pct":0,"avg_x":8.962295,"rtp_pct":0},{"label":"line_variance","hits":0,"odds_pct":0,"avg_x":1.902085,"rtp_pct":0},{"label":"base_coin_variance","hits":0,"odds_pct":0,"avg_x":7.137409,"rtp_pct":0},{"label":"fs1_variance","hits":0,"odds_pct":0,"avg_x":60.17746,"rtp_pct":0},{"label":"bb1_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_lines","hits":184757289,"odds_pct":18.475729,"avg_x":2.169381,"rtp_pct":40.080899},{"label":"collect","hits":45224909,"odds_pct":4.522491,"avg_x":4.41685,"rtp_pct":19.975165},{"label":"fs1","hits":4168347,"odds_pct":0.416835,"avg_x":86.487883,"rtp_pct":36.051151},{"label":"cashfall","hits":4168347,"odds_pct":0.416835,"avg_x":86.487883,"rtp_pct":36.051151},{"label":"bb1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_respin","hits":45224909,"odds_pct":4.522491,"avg_x":4.41685,"rtp_pct":19.975165}],"win_range":[{"label":"Win = (0)bet","hits":771858499,"odds_pct":77.18585,"avg_x":0,"rtp_pct":0},{"label":"Win = (0-1]bet","hits":118935145,"odds_pct":11.893515,"avg_x":0.686588,"rtp_pct":8.165938},{"label":"Win = (1-2]bet","hits":38248464,"odds_pct":3.824846,"avg_x":1.694589,"rtp_pct":6.481543},{"label":"Win = (2-3]bet","hits":20587288,"odds_pct":2.058729,"avg_x":2.674008,"rtp_pct":5.505058},{"label":"Win = (3-5]bet","hits":22912417,"odds_pct":2.291242,"avg_x":4.127221,"rtp_pct":9.456462},{"label":"Win = (5-10]bet","hits":16069435,"odds_pct":1.606944,"avg_x":6.901139,"rtp_pct":11.08974},{"label":"Win = (10-20]bet","hits":3894507,"odds_pct":0.389451,"avg_x":13.032221,"rtp_pct":5.075408},{"label":"Win = (20-30]bet","hits":1408884,"odds_pct":0.140888,"avg_x":23.160523,"rtp_pct":3.263049},{"label":"Win = (30-40]bet","hits":1187529,"odds_pct":0.118753,"avg_x":33.275592,"rtp_pct":3.951573},{"label":"Win = (40-50]bet","hits":1174579,"odds_pct":0.117458,"avg_x":43.223351,"rtp_pct":5.076924},{"label":"Win = (50-75]bet","hits":1627293,"odds_pct":0.162729,"avg_x":57.64059,"rtp_pct":9.379813},{"label":"Win = (75-100]bet","hits":743829,"odds_pct":0.074383,"avg_x":85.909629,"rtp_pct":6.390207},{"label":"Win = (100-150]bet","hits":794445,"odds_pct":0.079445,"avg_x":119.481069,"rtp_pct":9.492114},{"label":"Win = (150-300]bet","hits":484546,"odds_pct":0.048455,"avg_x":196.825462,"rtp_pct":9.537099},{"label":"Win = (300-1000]bet","hits":71143,"odds_pct":0.007114,"avg_x":407.878692,"rtp_pct":2.901771},{"label":"Win = (1000-2000]bet","hits":1595,"odds_pct":0.00016,"avg_x":1316.248777,"rtp_pct":0.209942},{"label":"Win = (2000-5000]bet","hits":361,"odds_pct":3.6e-05,"avg_x":2764.287119,"rtp_pct":0.099791},{"label":"Win = (5000-10000]bet","hits":41,"odds_pct":4e-06,"avg_x":7508.256098,"rtp_pct":0.030784},{"label":"Win = (10000-15000]bet","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"Win = (15000-)bet","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_win_range":[{"label":"No win","hits":815242711,"odds_pct":81.524271,"avg_x":0,"rtp_pct":0},{"label":"Under 1x","hits":58605022,"odds_pct":5.860502,"avg_x":0.5,"rtp_pct":2.930251},{"label":"1x to 5x","hits":104639886,"odds_pct":10.463989,"avg_x":1.978776,"rtp_pct":20.705893},{"label":"5x to 20x","hits":21163351,"odds_pct":2.116335,"avg_x":7.370453,"rtp_pct":15.598348},{"label":"20x to 100x","hits":349026,"odds_pct":0.034903,"avg_x":24.249378,"rtp_pct":0.846366},{"label":"100x to 1,000x","hits":4,"odds_pct":0,"avg_x":102.5,"rtp_pct":4.1e-05},{"label":"1,000x+","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1":[{"label":"entries","hits":4168347,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_natural","hits":4168347,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1_win":[{"label":"reel_1","hits":4168347,"odds_pct":0,"avg_x":17.762111,"rtp_pct":0},{"label":"reel_2","hits":4168347,"odds_pct":0,"avg_x":17.765706,"rtp_pct":0},{"label":"reel_3","hits":4168347,"odds_pct":0,"avg_x":17.472032,"rtp_pct":0},{"label":"reel_4","hits":4168347,"odds_pct":0,"avg_x":17.016255,"rtp_pct":0},{"label":"reel_5","hits":4168347,"odds_pct":0,"avg_x":16.473777,"rtp_pct":0},{"label":"overall","hits":4168347,"odds_pct":0,"avg_x":86.489881,"rtp_pct":0}],"fs1_odds":[{"label":"reel_1_coin","hits":43062245,"odds_pct":43.945746,"avg_x":10.330773,"rtp_pct":93.447139},{"label":"reel_1_collector","hits":4091639,"odds_pct":4.175586,"avg_x":0.981598,"rtp_pct":52.257046},{"label":"reel_1_replicator","hits":1838890,"odds_pct":1.876618,"avg_x":0.441156,"rtp_pct":31.824582},{"label":"reel_1_heart","hits":1835784,"odds_pct":1.873448,"avg_x":0.440411,"rtp_pct":31.052069},{"label":"reel_1_multiplier","hits":3013536,"odds_pct":3.075364,"avg_x":0.722957,"rtp_pct":43.606638},{"label":"reel_1_blank","hits":44147471,"odds_pct":45.053237,"avg_x":10.591122,"rtp_pct":100},{"label":"reel_2_coin","hits":43485894,"odds_pct":43.63626,"avg_x":10.432407,"rtp_pct":93.659525},{"label":"reel_2_collector","hits":4207484,"odds_pct":4.222033,"avg_x":1.009389,"rtp_pct":53.008903},{"label":"reel_2_replicator","hits":2128694,"odds_pct":2.136055,"avg_x":0.510681,"rtp_pct":35.439588},{"label":"reel_2_heart","hits":2130547,"odds_pct":2.137914,"avg_x":0.511125,"rtp_pct":34.531026},{"label":"reel_2_multiplier","hits":3046118,"odds_pct":3.056651,"avg_x":0.730774,"rtp_pct":43.924534},{"label":"reel_2_blank","hits":44656674,"odds_pct":44.811088,"avg_x":10.713281,"rtp_pct":100},{"label":"reel_3_coin","hits":43604668,"odds_pct":43.371817,"avg_x":10.460902,"rtp_pct":93.601732},{"label":"reel_3_collector","hits":4345790,"odds_pct":4.322583,"avg_x":1.042569,"rtp_pct":54.148083},{"label":"reel_3_replicator","hits":2313419,"odds_pct":2.301065,"avg_x":0.554997,"rtp_pct":37.577198},{"label":"reel_3_heart","hits":2315304,"odds_pct":2.30294,"avg_x":0.555449,"rtp_pct":36.575266},{"label":"reel_3_multiplier","hits":3062026,"odds_pct":3.045675,"avg_x":0.73459,"rtp_pct":44.072099},{"label":"reel_3_blank","hits":44895664,"odds_pct":44.655919,"avg_x":10.770616,"rtp_pct":100},{"label":"reel_4_coin","hits":43659123,"odds_pct":43.189922,"avg_x":10.473966,"rtp_pct":93.507858},{"label":"reel_4_collector","hits":4444325,"odds_pct":4.396562,"avg_x":1.066208,"rtp_pct":54.920884},{"label":"reel_4_replicator","hits":2441287,"odds_pct":2.415051,"avg_x":0.585673,"rtp_pct":39.009756},{"label":"reel_4_heart","hits":2436295,"odds_pct":2.410112,"avg_x":0.584475,"rtp_pct":37.807121},{"label":"reel_4_multiplier","hits":3070570,"odds_pct":3.037571,"avg_x":0.73664,"rtp_pct":44.121687},{"label":"reel_4_blank","hits":45034766,"odds_pct":44.550781,"avg_x":10.803987,"rtp_pct":100},{"label":"reel_5_coin","hits":43576448,"odds_pct":43.051635,"avg_x":10.454132,"rtp_pct":93.41871},{"label":"reel_5_collector","hits":4509822,"odds_pct":4.455508,"avg_x":1.081921,"rtp_pct":55.436148},{"label":"reel_5_replicator","hits":2518850,"odds_pct":2.488514,"avg_x":0.60428,"rtp_pct":39.820245},{"label":"reel_5_heart","hits":2515010,"odds_pct":2.48472,"avg_x":0.603359,"rtp_pct":38.580377},{"label":"reel_5_multiplier","hits":3070635,"odds_pct":3.033654,"avg_x":0.736655,"rtp_pct":44.111107},{"label":"reel_5_blank","hits":45028266,"odds_pct":44.485968,"avg_x":10.802427,"rtp_pct":100},{"label":"overall_coin","hits":217388378,"odds_pct":43.435348,"avg_x":52.152179,"rtp_pct":99.998009},{"label":"overall_collector","hits":21599060,"odds_pct":4.315606,"avg_x":5.181685,"rtp_pct":95.866803},{"label":"overall_replicator","hits":11241140,"odds_pct":2.246039,"avg_x":2.696786,"rtp_pct":86.976444},{"label":"overall_heart","hits":11232940,"odds_pct":2.244401,"avg_x":2.694819,"rtp_pct":81.490361},{"label":"overall_multiplier","hits":15262885,"odds_pct":3.049605,"avg_x":3.661616,"rtp_pct":91.55411},{"label":"overall_blank","hits":223762841,"odds_pct":44.709,"avg_x":53.681433,"rtp_pct":100}],"fs1_spins":[{"label":"reel_1","hits":265,"odds_pct":0,"avg_x":23.508015,"rtp_pct":0},{"label":"reel_2","hits":269,"odds_pct":0,"avg_x":23.907657,"rtp_pct":0},{"label":"reel_3","hits":269,"odds_pct":0,"avg_x":24.119122,"rtp_pct":0},{"label":"reel_4","hits":282,"odds_pct":0,"avg_x":24.250948,"rtp_pct":0},{"label":"reel_5","hits":269,"odds_pct":0,"avg_x":24.282775,"rtp_pct":0},{"label":"overall","hits":386,"odds_pct":0,"avg_x":120.068517,"rtp_pct":0},{"label":"steps","hits":386,"odds_pct":0,"avg_x":46.548758,"rtp_pct":0}],"meta":[{"label":"mode","value":"main"},{"label":"seconds","value":"160.589"},{"label":"note","value":"fs1_live_bb1_cost_set"}]}},"bb1":{"source":"cpp/results/bamboo_tower_bb1_stats.txt","mode":"bb1","spins":1000000,"sections":{"summary":[{"label":"spins","hits":1000000,"odds_pct":100,"avg_x":71.02776,"rtp_pct":94.703679},{"label":"total","hits":1000000,"odds_pct":100,"avg_x":71.02776,"rtp_pct":94.703679},{"label":"overall_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_hit_freq","hits":995728,"odds_pct":99.5728,"avg_x":0,"rtp_pct":0},{"label":"total_variance","hits":0,"odds_pct":0,"avg_x":3517.79797,"rtp_pct":0},{"label":"base_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_variance","hits":0,"odds_pct":0,"avg_x":3517.79797,"rtp_pct":0},{"label":"base_lines","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"collect","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"cashfall","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1","hits":1000000,"odds_pct":100,"avg_x":0.947037,"rtp_pct":94.703679},{"label":"coin_respin","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"win_range":[{"label":"Win = (0)bet","hits":4272,"odds_pct":0.4272,"avg_x":0,"rtp_pct":0},{"label":"Win = (0-1]bet","hits":2641,"odds_pct":0.2641,"avg_x":0.008718,"rtp_pct":0.002302},{"label":"Win = (1-2]bet","hits":2516,"odds_pct":0.2516,"avg_x":0.022651,"rtp_pct":0.005699},{"label":"Win = (2-3]bet","hits":3181,"odds_pct":0.3181,"avg_x":0.035227,"rtp_pct":0.011206},{"label":"Win = (3-5]bet","hits":8090,"odds_pct":0.809,"avg_x":0.055599,"rtp_pct":0.044979},{"label":"Win = (5-10]bet","hits":28439,"odds_pct":2.8439,"avg_x":0.103844,"rtp_pct":0.295321},{"label":"Win = (10-20]bet","hits":84352,"odds_pct":8.4352,"avg_x":0.205485,"rtp_pct":1.733308},{"label":"Win = (20-30]bet","hits":103180,"odds_pct":10.318,"avg_x":0.335917,"rtp_pct":3.465994},{"label":"Win = (30-40]bet","hits":106220,"odds_pct":10.622,"avg_x":0.467942,"rtp_pct":4.970476},{"label":"Win = (40-50]bet","hits":99666,"odds_pct":9.9666,"avg_x":0.600586,"rtp_pct":5.985804},{"label":"Win = (50-75]bet","hits":200949,"odds_pct":20.0949,"avg_x":0.824828,"rtp_pct":16.574846},{"label":"Win = (75-100]bet","hits":133319,"odds_pct":13.3319,"avg_x":1.156075,"rtp_pct":15.412672},{"label":"Win = (100-150]bet","hits":135831,"odds_pct":13.5831,"avg_x":1.615528,"rtp_pct":21.943884},{"label":"Win = (150-300]bet","hits":80861,"odds_pct":8.0861,"avg_x":2.589571,"rtp_pct":20.939527},{"label":"Win = (300-1000]bet","hits":6436,"odds_pct":0.6436,"avg_x":4.991489,"rtp_pct":3.212522},{"label":"Win = (1000-2000]bet","hits":41,"odds_pct":0.0041,"avg_x":17.994715,"rtp_pct":0.073778},{"label":"Win = (2000-5000]bet","hits":5,"odds_pct":0.0005,"avg_x":36.051333,"rtp_pct":0.018026},{"label":"Win = (5000-10000]bet","hits":1,"odds_pct":0.0001,"avg_x":133.333333,"rtp_pct":0.013333},{"label":"Win = (10000-15000]bet","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"Win = (15000-)bet","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_win_range":[{"label":"No win","hits":1000000,"odds_pct":100,"avg_x":0,"rtp_pct":0},{"label":"Under 1x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"1x to 5x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"5x to 20x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"20x to 100x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"100x to 1,000x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"1,000x+","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1":[{"label":"entries","hits":1000000,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_natural","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb1","hits":1000000,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1_win":[{"label":"reel_1","hits":1000000,"odds_pct":0,"avg_x":14.660594,"rtp_pct":0},{"label":"reel_2","hits":1000000,"odds_pct":0,"avg_x":14.624362,"rtp_pct":0},{"label":"reel_3","hits":1000000,"odds_pct":0,"avg_x":14.299017,"rtp_pct":0},{"label":"reel_4","hits":1000000,"odds_pct":0,"avg_x":13.945094,"rtp_pct":0},{"label":"reel_5","hits":1000000,"odds_pct":0,"avg_x":13.499,"rtp_pct":0},{"label":"overall","hits":1000000,"odds_pct":0,"avg_x":71.028065,"rtp_pct":0}],"fs1_odds":[{"label":"reel_1_coin","hits":10222880,"odds_pct":44.139171,"avg_x":10.22288,"rtp_pct":91.7313},{"label":"reel_1_collector","hits":951955,"odds_pct":4.110241,"avg_x":0.951955,"rtp_pct":50.78},{"label":"reel_1_replicator","hits":409367,"odds_pct":1.767518,"avg_x":0.409367,"rtp_pct":29.6294},{"label":"reel_1_heart","hits":408606,"odds_pct":1.764232,"avg_x":0.408606,"rtp_pct":28.8347},{"label":"reel_1_multiplier","hits":711864,"odds_pct":3.073604,"avg_x":0.711864,"rtp_pct":42.9887},{"label":"reel_1_blank","hits":10455890,"odds_pct":45.145234,"avg_x":10.45589,"rtp_pct":100},{"label":"reel_2_coin","hits":10295997,"odds_pct":43.799343,"avg_x":10.295997,"rtp_pct":91.6957},{"label":"reel_2_collector","hits":990088,"odds_pct":4.211851,"avg_x":0.990088,"rtp_pct":52.0754},{"label":"reel_2_replicator","hits":471513,"odds_pct":2.005824,"avg_x":0.471513,"rtp_pct":32.8165},{"label":"reel_2_heart","hits":472028,"odds_pct":2.008015,"avg_x":0.472028,"rtp_pct":31.9553},{"label":"reel_2_multiplier","hits":720928,"odds_pct":3.06684,"avg_x":0.720928,"rtp_pct":43.2606},{"label":"reel_2_blank","hits":10556641,"odds_pct":44.908127,"avg_x":10.556641,"rtp_pct":100},{"label":"reel_3_coin","hits":10290024,"odds_pct":43.540243,"avg_x":10.290024,"rtp_pct":91.5763},{"label":"reel_3_collector","hits":1012896,"odds_pct":4.285873,"avg_x":1.012896,"rtp_pct":52.7371},{"label":"reel_3_replicator","hits":509579,"odds_pct":2.156185,"avg_x":0.509579,"rtp_pct":34.6075},{"label":"reel_3_heart","hits":511130,"odds_pct":2.162748,"avg_x":0.51113,"rtp_pct":33.719},{"label":"reel_3_multiplier","hits":720392,"odds_pct":3.048199,"avg_x":0.720392,"rtp_pct":43.2872},{"label":"reel_3_blank","hits":10589343,"odds_pct":44.806753,"avg_x":10.589343,"rtp_pct":100},{"label":"reel_4_coin","hits":10303199,"odds_pct":43.394999,"avg_x":10.303199,"rtp_pct":91.5871},{"label":"reel_4_collector","hits":1032731,"odds_pct":4.349655,"avg_x":1.032731,"rtp_pct":53.3612},{"label":"reel_4_replicator","hits":535810,"odds_pct":2.256724,"avg_x":0.53581,"rtp_pct":35.8308},{"label":"reel_4_heart","hits":533914,"odds_pct":2.248738,"avg_x":0.533914,"rtp_pct":34.6364},{"label":"reel_4_multiplier","hits":724627,"odds_pct":3.051983,"avg_x":0.724627,"rtp_pct":43.4584},{"label":"reel_4_blank","hits":10612545,"odds_pct":44.697902,"avg_x":10.612545,"rtp_pct":100},{"label":"reel_5_coin","hits":10298007,"odds_pct":43.287394,"avg_x":10.298007,"rtp_pct":91.4728},{"label":"reel_5_collector","hits":1044891,"odds_pct":4.392171,"avg_x":1.044891,"rtp_pct":53.6592},{"label":"reel_5_replicator","hits":552912,"odds_pct":2.324151,"avg_x":0.552912,"rtp_pct":36.5928},{"label":"reel_5_heart","hits":553042,"odds_pct":2.324697,"avg_x":0.553042,"rtp_pct":35.4207},{"label":"reel_5_multiplier","hits":722673,"odds_pct":3.037736,"avg_x":0.722673,"rtp_pct":43.3171},{"label":"reel_5_blank","hits":10618327,"odds_pct":44.633851,"avg_x":10.618327,"rtp_pct":100},{"label":"overall_coin","hits":51410107,"odds_pct":43.629338,"avg_x":51.410107,"rtp_pct":99.9989},{"label":"overall_collector","hits":5032561,"odds_pct":4.270898,"avg_x":5.032561,"rtp_pct":95.4032},{"label":"overall_replicator","hits":2479181,"odds_pct":2.103964,"avg_x":2.479181,"rtp_pct":83.2839},{"label":"overall_heart","hits":2478720,"odds_pct":2.103573,"avg_x":2.47872,"rtp_pct":77.937},{"label":"overall_multiplier","hits":3600484,"odds_pct":3.055561,"avg_x":3.600484,"rtp_pct":91.1876},{"label":"overall_blank","hits":52832746,"odds_pct":44.836665,"avg_x":52.832746,"rtp_pct":100}],"fs1_spins":[{"label":"reel_1","hits":249,"odds_pct":0,"avg_x":23.160562,"rtp_pct":0},{"label":"reel_2","hits":255,"odds_pct":0,"avg_x":23.507195,"rtp_pct":0},{"label":"reel_3","hits":255,"odds_pct":0,"avg_x":23.633364,"rtp_pct":0},{"label":"reel_4","hits":244,"odds_pct":0,"avg_x":23.742826,"rtp_pct":0},{"label":"reel_5","hits":287,"odds_pct":0,"avg_x":23.789852,"rtp_pct":0},{"label":"overall","hits":344,"odds_pct":0,"avg_x":117.833799,"rtp_pct":0},{"label":"steps","hits":344,"odds_pct":0,"avg_x":46.114812,"rtp_pct":0}],"meta":[{"label":"mode","value":"bb1"},{"label":"seconds","value":"0.908"},{"label":"note","value":"fs1_live_bb1_cost_set"}]}}};
+/* END_SIM_STATS */
+
+let certStatsMode='main';
+let liveSimStats=null;
+const STATS_MODE_LABELS={main:'Main', bb1:'Bonus Buy 1', respin:'Respin', cashfall:'Cash-Fall', fs1:'fs1'};
+
+function statsEsc(s){
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+}
+function statsNum(v){ return Number(v||0).toLocaleString('en-US'); }
+function statsFix(v, d){ return Number(v||0).toFixed(d); }
+function activeSimPacks(){
+  return liveSimStats || (typeof SIM_STATS!=='undefined' ? SIM_STATS : {});
+}
+function parseStatsCsv(text, source){
+  const lines=String(text||'').split(/\r?\n/).filter(l=>l.trim());
+  if(lines.length<2) return null;
+  const sections={};
+  let mode='', spins=0;
+  const split=line=>{
+    const out=[]; let cur=''; let q=false;
+    for(let i=0;i<line.length;i++){
+      const ch=line[i];
+      if(ch==='"'){ q=!q; continue; }
+      if(ch===',' && !q){ out.push(cur); cur=''; continue; }
+      cur+=ch;
+    }
+    out.push(cur);
+    return out;
+  };
+  for(let i=1;i<lines.length;i++){
+    const row=split(lines[i]);
+    if(row.length<2) continue;
+    const sec=(row[0]||'').trim();
+    const lab=(row[1]||'').trim();
+    if(sec==='meta'){
+      sections.meta=sections.meta||[];
+      sections.meta.push({label:lab, value:(row[2]||'').trim()});
+      if(lab==='mode') mode=(row[2]||'').trim();
+      continue;
+    }
+    const item={label:lab, hits:+row[2]||0, odds_pct:+row[3]||0, avg_x:+row[4]||0, rtp_pct:+row[5]||0};
+    sections[sec]=sections[sec]||[];
+    sections[sec].push(item);
+    if(sec==='summary' && lab==='spins') spins=item.hits;
+  }
+  return {source:source||'loaded', mode:mode||'main', spins, sections};
+}
+function summaryOf(pack, label){
+  const rows=(pack&&pack.sections&&pack.sections.summary)||[];
+  return rows.find(r=>r.label===label)||{label, hits:0, odds_pct:0, avg_x:0, rtp_pct:0};
+}
+function statsTable(title, rows, meta){
+  if(!rows || !rows.length) return '';
+  if(meta){
+    return `<div class="sechead">${statsEsc(title)}</div><div class="scrollx"><table class="stab"><thead><tr><th>section</th><th>label</th><th>value</th></tr></thead><tbody>${
+      rows.map(r=>`<tr><td class="lab">meta</td><td class="lab">${statsEsc(r.label)}</td><td>${statsEsc(r.value)}</td></tr>`).join('')
+    }</tbody></table></div>`;
+  }
+  return `<div class="sechead">${statsEsc(title)}</div><div class="scrollx"><table class="stab"><thead><tr><th>label</th><th>hits</th><th>odds_pct</th><th>avg_x</th><th>rtp_pct</th></tr></thead><tbody>${
+    rows.map(r=>`<tr><td class="lab">${statsEsc(r.label)}</td><td>${statsNum(r.hits)}</td><td>${statsFix(r.odds_pct,6)}</td><td class="avg">${statsFix(r.avg_x,6)}</td><td class="rtp">${statsFix(r.rtp_pct,6)}</td></tr>`).join('')
+  }</tbody></table></div>`;
+}
+function bandShort(lab){
+  return String(lab).replace(/^Win = /,'').replace(/bet$/,'').replace(/[()]/g,'').replace(/^No win$/,'0').replace(/Under 1x/,'<1×').replace(/ to /,'–').replace(/,/g,'').trim();
+}
+function winDistChart(rows){
+  const data=(rows||[]).map(r=>({lab:bandShort(r.label), full:String(r.label), odds:Number(r.odds_pct)||0, avg:Number(r.avg_x)||0, rtp:Number(r.rtp_pct)||0}));
+  if(!data.length) return `<p class="cert-note">No win_range rows.</p>`;
+  const W=720, H=280;
+  const pad={l:48, r:52, t:14, b:78};
+  const iw=W-pad.l-pad.r, ih=H-pad.t-pad.b;
+  const maxOdds=Math.max(...data.map(d=>d.odds), 1e-9);
+  const maxRtp=Math.max(...data.map(d=>d.rtp), 1e-9);
+  const n=data.length, gap=3;
+  const bw=Math.max(3, (iw-gap*(n-1))/n);
+  let bars='', dots='', labels='', grid='';
+  const pts=[];
+  data.forEach((d,i)=>{
+    const x=pad.l+i*(bw+gap);
+    const h=ih*(d.odds/maxOdds);
+    const y=pad.t+ih-h;
+    const cx=x+bw/2;
+    const cy=pad.t+ih-ih*(d.rtp/maxRtp);
+    pts.push([cx,cy]);
+    bars+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(h,0).toFixed(1)}" rx="2" fill="var(--ice)" opacity=".88"><title>${statsEsc(d.full)} · odds ${statsFix(d.odds,4)}% · rtp ${statsFix(d.rtp,4)}%</title></rect>`;
+    dots+=`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3.2" fill="var(--amber)" stroke="#2a1a04" stroke-width="1"/>`;
+  });
+  const poly=pts.map(([x,y],i)=>`${i?'L':'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const step=n>14?Math.ceil(n/10):1;
+  const labelY=pad.t+ih+14;
+  data.forEach((d,i)=>{
+    if(i%step) return;
+    const x=pad.l+i*(bw+gap)+bw/2;
+    labels+=`<text x="${x.toFixed(1)}" y="${labelY.toFixed(1)}" fill="var(--mute)" font-size="9" text-anchor="end" transform="rotate(-40 ${x.toFixed(1)} ${labelY.toFixed(1)})">${statsEsc(d.lab)}</text>`;
+  });
+  for(let t=0;t<=4;t++){
+    const frac=t/4;
+    const y=pad.t+ih*(1-frac);
+    grid+=`<line x1="${pad.l}" y1="${y.toFixed(1)}" x2="${W-pad.r}" y2="${y.toFixed(1)}" stroke="#253052" stroke-width="1"/>`;
+    grid+=`<text x="${pad.l-6}" y="${(y+3).toFixed(1)}" fill="var(--mute)" font-size="9" text-anchor="end">${statsFix(maxOdds*frac,2)}%</text>`;
+    grid+=`<text x="${W-pad.r+6}" y="${(y+3).toFixed(1)}" fill="var(--amber)" font-size="9" text-anchor="start">${statsFix(maxRtp*frac,2)}%</text>`;
+  }
+  return `<div class="wdchart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Win distribution odds and RTP contribution">${grid}${bars}<path d="${poly}" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}${labels}</svg><div class="leg"><span><i></i>odds_pct</span><span><i class="curve"></i>rtp_pct</span></div></div>`;
+}
+function rtpSplitHtml(pack){
+  const parts=[
+    {lab:'base_lines', v:summaryOf(pack,'base_lines').rtp_pct, c:'var(--ice)'},
+    {lab:'collect', v:summaryOf(pack,'collect').rtp_pct, c:'var(--amber)'},
+    {lab:'fs1', v:summaryOf(pack,'fs1').rtp_pct, c:'var(--repl)'},
+    {lab:'bb1', v:summaryOf(pack,'bb1').rtp_pct, c:'var(--mag)'},
+  ];
+  const total=parts.reduce((s,p)=>s+(Number(p.v)||0),0)||1;
+  return `<div class="rtpbar">${parts.map(p=>`<i style="width:${Math.max(0,(Number(p.v)||0)/total*100)}%;background:${p.c}" title="${statsEsc(p.lab)} ${statsFix(p.v,3)}"></i>`).join('')}</div><div class="wdchart"><div class="leg">${parts.map(p=>`<span><i style="background:${p.c}"></i>${statsEsc(p.lab)} ${statsFix(p.v,3)}</span>`).join('')}</div></div>`;
+}
+const STATS_SECTION_ORDER=['summary','win_range','base_win_range','fs1','fs1_win','fs1_odds','fs1_spins','meta'];
+function statsGroupsHtml(pack){
+  const sections=(pack&&pack.sections)||{};
+  const keys=STATS_SECTION_ORDER.filter(k=>sections[k]);
+  Object.keys(sections).forEach(k=>{ if(!keys.includes(k)) keys.push(k); });
+  return keys.map(k=>statsTable(k, sections[k], k==='meta')).join('');
+}
+function certifiedStatsHtml(){
+  const packs=activeSimPacks();
+  const keys=Object.keys(packs);
+  if(!keys.length){
+    return `<div class="card"><div class="cert-head"><h3><span class="cert-banner">Sim results</span> Certified estimates (C++)</h3></div><p class="cert-note">No sim results embedded yet. Run <code>python3 scripts/sync_proto_stats.py</code> after writing cpp/results, or load a results CSV below.</p></div>`;
+  }
+  if(!packs[certStatsMode]) certStatsMode=keys[0];
+  const C=packs[certStatsMode];
+  const btns=keys.map(m=>`<button type="button" class="smode${m===certStatsMode?' on':''}" data-mode="${statsEsc(m)}">${statsEsc(STATS_MODE_LABELS[m]||m)}</button>`).join('');
+  const total=summaryOf(C,'total');
+  const hf=summaryOf(C,'overall_hit_freq');
+  const btb=summaryOf(C,'base_to_bonus_hf');
+  const fs1=summaryOf(C,'fs1');
+  return `<div class="card">
+    <div class="cert-head">
+      <h3><span class="cert-banner">${statsNum(C.spins)}-spin C++ sim</span> Certified estimates (C++)</h3>
+      <div class="cert-modes" id="certModes">${btns}</div>
+    </div>
+    <p class="cert-note">Static export from a ${statsNum(C.spins)}-spin <b>${statsEsc(STATS_MODE_LABELS[C.mode]||C.mode||certStatsMode)}</b> C++ run. Shown without running the browser sim. Source: ${statsEsc(C.source||'cpp/results')}.</p>
+    <div class="kpi" style="margin-bottom:12px">
+      <div class="kbox"><div class="l">total</div><div class="n g">${statsFix(total.rtp_pct,3)}%</div><div class="s">avg_x ${statsFix(total.avg_x,4)} · ${statsNum(C.spins)} spins</div></div>
+      <div class="kbox"><div class="l">base_lines / collect</div><div class="n">${statsFix(summaryOf(C,'base_lines').rtp_pct,3)}% / ${statsFix(summaryOf(C,'collect').rtp_pct,3)}%</div><div class="s">rtp_pct</div></div>
+      <div class="kbox"><div class="l">overall_hit_freq</div><div class="n i">${statsFix(hf.odds_pct,3)}%</div><div class="s">line_hit_freq ${statsFix(summaryOf(C,'line_hit_freq').odds_pct,3)}%</div></div>
+      <div class="kbox"><div class="l">base_to_bonus_hf</div><div class="n a">${C.sections&&C.sections.summary&&C.sections.summary.some(r=>r.label==='base_to_bonus_hf')? statsFix(btb.odds_pct,3)+'%|1 in '+statsFix(100/statsFix(btb.odds_pct,3),3):'—'}</div><div class="s">${C.sections&&C.sections.summary&&C.sections.summary.some(r=>r.label==='base_to_bonus_hf')? 'natural fs1 entries / spins':'not in this results file'}</div></div>
+      <div class="kbox"><div class="l">fs1</div><div class="n a">${statsFix(fs1.rtp_pct,3)}%</div><div class="s">avg_x ${statsFix(fs1.avg_x,3)} · fs1_hit_freq ${statsFix(summaryOf(C,'fs1_hit_freq').odds_pct,3)}%</div></div>
+      <div class="kbox"><div class="l">total_variance</div><div class="n">${statsFix(summaryOf(C,'total_variance').avg_x,2)}</div><div class="s">base ${statsFix(summaryOf(C,'base_variance').avg_x,2)} · fs1 ${statsFix(summaryOf(C,'fs1_variance').avg_x,2)} · bb1 ${statsFix(summaryOf(C,'bb1_variance').avg_x,2)}</div></div>
+    </div>
+    <div class="sechead">RTP split</div>
+    ${rtpSplitHtml(C)}
+  </div>
+  <div class="card">
+    <h3>win_range <span style="color:var(--mute);font-weight:500">(${statsEsc(STATS_MODE_LABELS[certStatsMode]||certStatsMode)})</span></h3>
+    <p class="cert-note">Bars = odds_pct of paid spins. Curve = rtp_pct contribution of that band.</p>
+    ${winDistChart((C.sections&&C.sections.win_range)||[])}
+  </div>
+  <div class="card">
+    <h3>base_win_range <span style="color:var(--mute);font-weight:500">(${statsEsc(STATS_MODE_LABELS[certStatsMode]||certStatsMode)})</span></h3>
+    <p class="cert-note">Base line win bands. Bars = odds_pct. Curve = rtp_pct.</p>
+    ${winDistChart((C.sections&&C.sections.base_win_range)||[])}
+  </div>
+  <div class="card">
+    <h3>Results rows</h3>
+    <p class="cert-note">Every section and label from the results file, with CSV column names.</p>
+    ${statsGroupsHtml(C)}
+  </div>`;
+}
+function sessionStatsHtml(){
+  const C=sessionStatsPack();
+  const total=summaryOf(C,'total');
+  return `<div class="card">
+    <div class="cert-head"><h3><span class="cert-banner">This session</span> Session sampler</h3></div>
+    <p class="cert-note">Same metrics as the results CSV, computed from this proto session’s paid spins. A mixed session pools main spins and BB1 buys. avg_x for RTP rows divides credits per hit by the current bet (BB1 divides by the current BB1 stake), so a session that changed bet is approximate.</p>
+    <div class="kpi" style="margin-bottom:12px">
+      <div class="kbox"><div class="l">total</div><div class="n g">${sess.wagered?statsFix(total.rtp_pct,3)+'%':'—'}</div><div class="s">${statsNum(C.spins)} spins</div></div>
+      <div class="kbox"><div class="l">overall_hit_freq</div><div class="n i">${statsFix(summaryOf(C,'overall_hit_freq').odds_pct,3)}%</div></div>
+      <div class="kbox"><div class="l">base_to_bonus_hf</div><div class="n a">${statsFix(summaryOf(C,'base_to_bonus_hf').odds_pct,3)}%</div><div class="s">natural fs1 entries / spins</div></div>
+      <div class="kbox"><div class="l">total_variance</div><div class="n">${statsFix(summaryOf(C,'total_variance').avg_x,2)}</div></div>
+      <div class="kbox"><div class="l">Biggest win</div><div class="n a">${sess.maxWin?R2(sess.maxWin):'—'}</div></div>
+    </div>
+    <div class="sechead">RTP split</div>
+    ${rtpSplitHtml(C)}
+    <h3 style="margin-top:12px">win_range</h3>
+    ${winDistChart(C.sections.win_range)}
+    <h3 style="margin-top:12px">base_win_range</h3>
+    ${winDistChart(C.sections.base_win_range)}
+    ${statsGroupsHtml(C)}
+    <p class="cert-note" style="margin-top:10px">entries_force stays 0 here: the proto has no cashfall/fs1 force mode, so that counter cannot be produced in the browser. It is shown when a loaded results file contains the row. meta,seconds on this card is session elapsed time, not the C++ sim wall time. meta,mode is the set of modes played this session.</p>
+  </div>`;
+}
+
 function renderStatsTab(){
   const body=document.getElementById('statsBody'); if(!body) return;
-  body.innerHTML=`
+  body.innerHTML=certifiedStatsHtml()+`
   <div class="card">
-    <div class="cert-head"><h3><span class="cert-banner">Awaiting math</span> Certified / C++ feeds</h3></div>
-    <p class="cert-note">No invented certified RTP blobs. Wire C++ sim CSV / pack estimates here when math is fed.</p>
-    <div class="kpi">
-      <div class="kbox"><div class="l">Certified RTP</div><div class="n">—</div><div class="s">awaiting math</div></div>
-      <div class="kbox"><div class="l">Hit rate</div><div class="n">—</div><div class="s">awaiting math</div></div>
-      <div class="kbox"><div class="l">Bonus rate</div><div class="n">—</div><div class="s">awaiting math</div></div>
-      <div class="kbox"><div class="l">Max win ×</div><div class="n a">10,000</div><div class="s">config scaffold</div></div>
+    <h3>Load results CSV</h3>
+    <p class="cert-note">Load a cpp/results file (section,label,hits,odds_pct,avg_x,rtp_pct). When the page is served over HTTP, the tab also tries ../cpp/results/bamboo_tower_main_stats.txt and bamboo_tower_bb1_stats.txt.</p>
+    <div class="statsload">
+      <input type="file" id="statsFile" accept=".txt,.csv,text/plain">
+      <button type="button" id="statsReload">Reload embedded results</button>
     </div>
+    <div id="statsLoadNote" class="cert-note" style="margin-top:8px"></div>
   </div>
   <div class="card">
     <h3>Quick browser simulation <span class="placeholder-tag">visual · live C++ knobs</span></h3>
@@ -2598,20 +3022,51 @@ function renderStatsTab(){
     </div>
     <div class="prog"><i id="simProg"></i></div>
     <div id="simOut" style="margin-top:10px;font-size:13px;color:var(--dim)"></div>
-  </div>
-  <div class="card">
-    <h3>This session</h3>
-    <div class="kpi">
-      <div class="kbox"><div class="l">Spins</div><div class="n i">${sess.spins}</div></div>
-      <div class="kbox"><div class="l">Session RTP</div><div class="n g">${sess.wagered?(sess.won/sess.wagered*100).toFixed(1)+'%':'—'}</div></div>
-      <div class="kbox"><div class="l">Bonuses</div><div class="n">${sess.bonuses}</div></div>
-      <div class="kbox"><div class="l">Biggest win</div><div class="n a">${sess.maxWin?R2(sess.maxWin):'—'}</div></div>
-    </div>
   </div>`
-  + fs1DetailHtml(sess.fs1Detail);
+  + sessionStatsHtml();
   const go=document.getElementById('simGo');
   if(go) go.onclick=()=>runVisualSim(+document.getElementById('simN').value);
+  const modes=document.getElementById('certModes');
+  if(modes) modes.querySelectorAll('.smode').forEach(btn=>{
+    btn.onclick=()=>{ certStatsMode=btn.dataset.mode; renderStatsTab(); };
+  });
+  const file=document.getElementById('statsFile');
+  if(file) file.onchange=()=>{
+    const f=file.files&&file.files[0];
+    if(!f) return;
+    const reader=new FileReader();
+    reader.onload=()=>{
+      const pack=parseStatsCsv(String(reader.result||''), f.name);
+      const note=document.getElementById('statsLoadNote');
+      if(!pack){ if(note) note.textContent='Could not read that file as a results CSV.'; return; }
+      const packs=Object.assign({}, activeSimPacks());
+      const key=pack.mode||'main';
+      packs[key]=pack;
+      liveSimStats=packs;
+      certStatsMode=key;
+      renderStatsTab();
+      const again=document.getElementById('statsLoadNote');
+      if(again) again.textContent='Loaded '+f.name+' as '+key+'.';
+    };
+    reader.readAsText(f);
+  };
+  const reload=document.getElementById('statsReload');
+  if(reload) reload.onclick=()=>{ liveSimStats=null; renderStatsTab(); };
 }
+
+function tryFetchResults(){
+  if(typeof fetch!=='function') return;
+  if(location.protocol==='file:') return;
+  const names=[['main','../cpp/results/bamboo_tower_main_stats.txt'],['bb1','../cpp/results/bamboo_tower_bb1_stats.txt']];
+  Promise.all(names.map(([mode,url])=>fetch(url).then(r=>r.ok?r.text():null).then(t=>t?parseStatsCsv(t,url):null).catch(()=>null)))
+    .then(packs=>{
+      const next=Object.assign({}, SIM_STATS);
+      let any=false;
+      packs.forEach(p=>{ if(p){ next[p.mode||'main']=p; any=true; } });
+      if(any){ liveSimStats=next; if(document.getElementById('paneStats').classList.contains('on')) renderStatsTab(); }
+    });
+}
+tryFetchResults();
 
 function runVisualSim(n){
   const note=document.getElementById('simNote');
@@ -2691,6 +3146,9 @@ async function buyBb1(){
   busy=true; document.getElementById('spin').disabled=true;
   balance-=cost;
   sess.spins++; sess.wagered+=cost; sess.bb1Buys=(sess.bb1Buys||0)+1;
+  if(!sess.startedAt) sess.startedAt=Date.now();
+  sess.modes.bb1=true;
+  sess.spinBet=bet; sess.spinStake=cost; sess.spinCollectWin=0;
   fs1BonusFromBb1=true;
   held={}; lockedCollectorCells={}; basePendingCollectorCount=0;
   log(`<b>BB1 buy</b> — ${BB1_COST_X}× stake → fs1 (empty carry).`);
@@ -2700,6 +3158,7 @@ async function buyBb1(){
   const gained=sess.bonusWin-before;
   sess.bb1Won=(sess.bb1Won||0)+gained;
   if(gained>0) sess.bb1Hits=(sess.bb1Hits||0)+1;
+  recordPaidSpin(0, 0, 0, gained, true);
   updateSessionUI();
   busy=false; document.getElementById('spin').disabled=false;
 }

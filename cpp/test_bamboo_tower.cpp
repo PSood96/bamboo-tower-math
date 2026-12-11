@@ -191,16 +191,22 @@ static void test_mode_weight_pack_structure() {
     if (m == SimMode::Respin || m == SimMode::CashFall || m == SimMode::BB1)
       CHECK(pack.reelsetW.empty(), "respin/fs1/bb1 reelsetW empty until authored");
     if (m == SimMode::Main || m == SimMode::Respin)
-      CHECK(pack.pCollector == 0.2, "main/respin pack pCollector is 0.2");
+      CHECK(pack.pCollector == 0.1, "main/respin pack pCollector is 0.1");
     else
       CHECK(pack.pCollector == 0.0, "cashfall/bb1 pack has no collector chance");
     if (m == SimMode::Main || m == SimMode::Respin) {
       CHECK(pack.hasBaseWeights && pack.hasRespinWeights && pack.hasFs1Weights,
             "main/respin pack carries base, respin, and fs1 tables");
-      CHECK(pack.coinCountW == defaultCoinCountW(), "pack coinCountW unchanged");
-      CHECK(pack.baseCoinValueW == BOARD_COIN_VALUE_W(), "pack baseCoinValueW unchanged");
+      const std::array<double, 7> expectPackCoin{{400.0, 260.0, 110.0, 69.0, 50.0, 10.0, 1.0}};
+      CHECK(pack.coinCountW == expectPackCoin, "pack coinCountW matches current config");
+      const std::vector<std::pair<double, double>> expectBaseCash{
+        {0.2, 600.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
+        {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
+        {40.0, 10.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0}};
+      CHECK(pack.baseCoinValueW == expectBaseCash, "pack baseCoinValueW matches current config");
       CHECK(pack.baseMultValues == MULT_VALUES(), "pack baseMultValues unchanged");
-      CHECK(pack.respinCoinCountW == defaultRespinCoinCountW(), "pack respinCoinCountW unchanged");
+      const std::array<double, 4> expectPackRespin{{50.0, 10.0, 4.0, 1.0}};
+      CHECK(pack.respinCoinCountW == expectPackRespin, "pack respinCoinCountW matches current config");
       CHECK(pack.respinCoinValueW == RESPIN_COIN_VALUE_W(), "pack respinCoinValueW unchanged");
       CHECK(pack.respinMultValues == MULT_VALUES(), "pack respinMultValues unchanged");
     } else {
@@ -269,20 +275,20 @@ static void test_config_defaults() {
   CHECK(cfg.heldBonusTrigger == 6, "held trigger 6");
   CHECK(cfg.baseRespinStart == 3, "base respin start 3");
   CHECK(cfg.bonusReelSpins == 3, "bonus reel spins 3");
-  CHECK(cfg.pack.pCollector == 0.2, "default pack pCollector 0.2");
-  const auto expectW = defaultCoinCountW();
+  CHECK(cfg.pack.pCollector == 0.1, "default pack pCollector 0.1");
+  const std::array<double, 7> expectW{{400.0, 260.0, 110.0, 69.0, 50.0, 10.0, 1.0}};
   for (int i = 0; i < 7; ++i)
     CHECK(cfg.coinCountW[static_cast<size_t>(i)] == expectW[static_cast<size_t>(i)],
           "default coinCountW matches authored weights");
   CHECK(cfg.coinCountW[0] == expectW[0] && cfg.coinCountW[6] == expectW[6],
-        "coinCountW endpoints match defaultCoinCountW()");
-  CHECK(BOARD_COIN_VALUE_W().size() == 14, "board coin value table size 14");
-  const auto expectRW = defaultRespinCoinCountW();
+        "coinCountW endpoints match current pack weights");
+  CHECK(Config{}.baseCoinValueW.size() == 14, "board coin value table size 14");
+  const std::array<double, 4> expectRW{{50.0, 10.0, 4.0, 1.0}};
   for (int i = 0; i < 4; ++i)
     CHECK(cfg.respinCoinCountW[static_cast<size_t>(i)] == expectRW[static_cast<size_t>(i)],
           "default respinCoinCountW matches authored weights");
   CHECK(cfg.respinCoinCountW[0] == expectRW[0] && cfg.respinCoinCountW[3] == expectRW[3],
-        "respinCoinCountW endpoints match defaultRespinCoinCountW()");
+        "respinCoinCountW endpoints match current pack weights");
   CHECK(RESPIN_COIN_VALUE_W().size() == 14, "respin coin value table size 14");
   CHECK(RESPIN_COIN_VALUE_W()[0].first == 0.2 && RESPIN_COIN_VALUE_W()[0].second == 5000.0,
         "respin coin 0.2 odds 5000");
@@ -297,8 +303,12 @@ static void test_config_defaults() {
           "default fs1RollW matches card placeholder weights");
   CHECK(cfg.fs1CoinLandW == cfg.fs1RollW[static_cast<size_t>(Fs1Roll::Coin)],
         "fs1CoinLandW starts as the fs1 Coin roll weight");
-  CHECK(cfg.baseCoinValueW == BOARD_COIN_VALUE_W(),
-        "baseCoinValueW starts as BOARD_COIN_VALUE_W");
+  const std::vector<std::pair<double, double>> expectBaseCash{
+    {0.2, 600.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
+    {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
+    {40.0, 10.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0}};
+  CHECK(cfg.baseCoinValueW == expectBaseCash,
+        "baseCoinValueW matches current pack table");
   CHECK(cfg.respinCoinValueW == RESPIN_COIN_VALUE_W(),
         "respinCoinValueW starts as RESPIN_COIN_VALUE_W");
   CHECK(cfg.fs1CoinValues == COIN_VALUES(),
@@ -327,7 +337,9 @@ static void test_rng_unit_range() {
 }
 
 static bool isBoardCoinCashValue(double v) {
-  for (const auto& it : BOARD_COIN_VALUE_W())
+  for (const auto& it : Config{}.baseCoinValueW)
+    if (it.first == v) return true;
+  for (const auto& it : Config::defaults().baseCoinValueW)
     if (it.first == v) return true;
   return false;
 }
@@ -341,21 +353,22 @@ static bool isRespinCoinCashValue(double v) {
 static void test_coin_mult_tables() {
   CHECK(COIN_VALUES().size() == 12, "proto coin value table size");
   CHECK(MULT_VALUES().size() == 10, "mult value table size");
-  CHECK(BOARD_COIN_VALUE_W().size() == 14, "board coin value table size");
+  CHECK(Config{}.baseCoinValueW.size() == 14, "board coin value table size");
   CHECK(RESPIN_COIN_VALUE_W().size() == 14, "respin coin value table size");
   Rng rng(7);
-  const double cv = pickCoinValue(rng);
+  const Config live = Config::defaults();
+  const double cv = pickFs1CoinValue(rng, live);
   bool found = false;
   for (double v : COIN_VALUES())
     if (v == cv) found = true;
-  CHECK(found, "pickCoinValue returns a table entry");
-  const int mv = pickMultValue(rng);
+  CHECK(found, "pickFs1CoinValue returns a table entry");
+  const int mv = pickFs1MultValue(rng, live);
   found = false;
   for (int v : MULT_VALUES())
     if (v == mv) found = true;
-  CHECK(found, "pickMultValue returns a table entry");
+  CHECK(found, "pickFs1MultValue returns a table entry");
   for (int i = 0; i < 200; ++i) {
-    const double cash = pickBoardCoinCashValue(rng);
+    const double cash = pickBaseCoinCashValue(rng, live);
     CHECK(isBoardCoinCashValue(cash), "board coin cash is a table value");
   }
   for (int i = 0; i < 200; ++i) {
@@ -365,7 +378,7 @@ static void test_coin_mult_tables() {
   // Relative mass: count 0 weight 50 / sum 110 — not forced to 0.
   int counts[7] = {};
   for (int i = 0; i < 11000; ++i) {
-    const int c = pickCoinCount(rng, defaultCoinCountW());
+    const int c = pickCoinCount(rng, Config{}.coinCountW);
     CHECK(c >= 0 && c <= 6, "coin count in 0..6");
     counts[c]++;
   }
@@ -373,7 +386,7 @@ static void test_coin_mult_tables() {
         "coinCountW skews toward lower counts");
   int rcounts[4] = {};
   for (int i = 0; i < 11000; ++i) {
-    const int c = pickRespinCoinCount(rng, defaultRespinCoinCountW());
+    const int c = pickRespinCoinCount(rng, Config{}.respinCoinCountW);
     CHECK(c >= 0 && c <= 3, "respin coin count in 0..3");
     rcounts[c]++;
   }
@@ -948,7 +961,7 @@ static void test_gen_base_board_coin_values() {
       const Cell& cell = gen.board[static_cast<size_t>(c)][static_cast<size_t>(r)];
       if (!isCoin(cell.sym)) continue;
       CHECK(isBoardCoinCashValue(cell.coinValue),
-            "coin cash value from BOARD_COIN_VALUE_W");
+            "coin cash value from baseCoinValueW");
     }
   }
 }
@@ -1095,6 +1108,10 @@ static void test_hit_frequency_counters() {
   CHECK(csv.find("overall_hit_freq") != std::string::npos, "CSV has overall_hit_freq");
   CHECK(csv.find("line_hit_freq") != std::string::npos, "CSV has line_hit_freq");
   CHECK(csv.find("base_coin_hit_freq") != std::string::npos, "CSV has base_coin_hit_freq");
+  CHECK(csv.find("base_to_bonus_hf") != std::string::npos, "CSV has base_to_bonus_hf");
+  CHECK(std::abs(r.baseToBonusHf - static_cast<double>(st.fs1Bonus.entriesNatural) / st.spins) <
+            1e-12,
+        "base_to_bonus_hf matches natural fs1 entries / base spins");
 }
 
 static void test_variance_aggregators() {

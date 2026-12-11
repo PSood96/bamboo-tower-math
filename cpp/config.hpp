@@ -42,16 +42,8 @@ struct Reelset {
 
 struct ModeWeightPack {
   std::vector<std::pair<std::string, double>> reelsetW;
-  /**
-   * Optional Cash-Fall procedural chances (scaffold zeros).
-   * Proto used hand-tuned roll thresholds — leave unused until authored.
-   */
-  double pCoinLand = 0.0;
-  /** Base collector-land chance. Main and Respin packs set this to 0.2. */
+  /** Base collector-land chance. Main and Respin packs set this to 0.1. */
   double pCollector = 0.0;
-  double pReplicator = 0.0;
-  double pHeart = 0.0;
-  double pMult = 0.0;
 
   /** Set by weightPackForMode. Values match the tables that were on Config. */
   bool hasBaseWeights = false;
@@ -281,31 +273,8 @@ inline const std::vector<int>& MULT_VALUES() {
   return v;
 }
 
-inline double pickCoinValue(Rng& rng) {
-  return rng.pick(COIN_VALUES());
-}
-
-/**
- * Base board-gen coin cash (×bet) — discrete weighted table (not a reel weight table).
- * Separate from proto COIN_VALUES() used by older helper / feature paths.
- */
-inline const std::vector<std::pair<double, double>>& BOARD_COIN_VALUE_W() {
-  // values ×bet, integer odds (relative weights)
-  static const std::vector<std::pair<double, double>> v = {
-    {0.2, 1000.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
-    {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
-    {40.0, 10.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0},
-  };
-  return v;
-}
-
-inline double pickBoardCoinCashValue(Rng& rng) {
-  return rng.pickWeighted(BOARD_COIN_VALUE_W());
-}
-
 /**
  * Coin Respin new-coin cash (×bet) — discrete weighted table (not a reel weight table).
- * Separate from BOARD_COIN_VALUE_W() (base gen) and proto COIN_VALUES().
  * Odds: 5000 / 500 / 10 for middles / 1 for 75 and 100.
  */
 inline const std::vector<std::pair<double, double>>& RESPIN_COIN_VALUE_W() {
@@ -319,28 +288,6 @@ inline const std::vector<std::pair<double, double>>& RESPIN_COIN_VALUE_W() {
 
 inline double pickRespinCoinCashValue(Rng& rng) {
   return rng.pickWeighted(RESPIN_COIN_VALUE_W());
-}
-
-inline int pickMultValue(Rng& rng) {
-  return rng.pick(MULT_VALUES());
-}
-
-/**
- * Default coin-count weights for counts 0..6.
- * Target relative probs {0.5,0.25,0.15,0.10,0.05,0.04,0.01} encoded ×100
- * as integer weights (sum 110 → normalized by weightedIndex).
- */
-inline std::array<double, 7> defaultCoinCountW() {
-  return {{600.0, 260.0, 110.0, 69.0, 50.0, 10.0, 1.0}};
-}
-
-/**
- * Coin Respin: new coins per step, counts 0..3.
- * Stated probs {0.5,0.25,0.20,0.15} sum to 1.10 — stored as integer weights
- * {50,25,20,15} (sum 110); weightedIndex / pickWeighted normalize to sum 1.
- */
-inline std::array<double, 4> defaultRespinCoinCountW() {
-  return {{85.0, 10.0, 4.0, 1.0}};
 }
 
 /**
@@ -362,7 +309,7 @@ inline void fillModeCoinWeights(ModeWeightPack& p, SimMode mode) {
   if (baseRound) {
     p.pCollector = 0.1;
     p.hasBaseWeights = true;
-    p.coinCountW = {{400.0, 260.0, 110.0, 69.0, 50.0, 10.0, 1.0}};
+    p.coinCountW = {{600.0, 260.0, 110.0, 69.0, 50.0, 10.0, 4.6}};
     p.baseCoinValueW = {{0.2, 600.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
     {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
     {40.0, 10.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0}};
@@ -502,12 +449,15 @@ struct Config {
 
   /**
    * Base board-gen knobs (procedural — NOT reel weight tables).
-   * Coin cash uses BOARD_COIN_VALUE_W() (discrete weighted ×bet table).
+   * Coin cash uses baseCoinValueW (discrete weighted ×bet table).
    * Override in tests or when tuning. Do not edit REELSETS() for these.
    */
-  std::array<double, 7> coinCountW = defaultCoinCountW(); // weights for 0..6
-  /** Base-gen coin cash odds. Starts as BOARD_COIN_VALUE_W(). */
-  std::vector<std::pair<double, double>> baseCoinValueW = BOARD_COIN_VALUE_W();
+  std::array<double, 7> coinCountW{{600.0, 260.0, 110.0, 69.0, 50.0, 10.0, 1.0}}; // weights for 0..6
+  /** Base-gen coin cash odds. Overwritten from the mode pack by forMode. */
+  std::vector<std::pair<double, double>> baseCoinValueW{
+    {0.2, 1000.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
+    {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
+    {40.0, 10.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0}};
   /** Base multiplier values. Starts as the previously shared MULT_VALUES(). */
   std::vector<int> baseMultValues = MULT_VALUES();
 
@@ -516,7 +466,7 @@ struct Config {
    * New coins per respin step use respinCoinCountW + respinCoinValueW.
    * Do not edit REELSETS() for these.
    */
-  std::array<double, 4> respinCoinCountW = defaultRespinCoinCountW(); // 0..3
+  std::array<double, 4> respinCoinCountW{{85.0, 10.0, 4.0, 1.0}}; // 0..3
   /** Respin new-coin cash odds. Starts as RESPIN_COIN_VALUE_W(). */
   std::vector<std::pair<double, double>> respinCoinValueW = RESPIN_COIN_VALUE_W();
   /** Respin multiplier values. Starts as the previously shared MULT_VALUES(). */
@@ -592,16 +542,6 @@ inline double pickFs1CoinValue(Rng& rng, const Config& cfg) {
 
 inline int pickFs1MultValue(Rng& rng, const Config& cfg) {
   return rng.pick(cfg.fs1MultValues);
-}
-
-inline int pickBaseMultValue(Rng& rng, const Config& cfg) {
-  return rng.pick(cfg.baseMultValues);
-}
-
-inline Config withWeightPack(Config cfg, SimMode mode) {
-  cfg.pack = weightPackForMode(mode);
-  Config::applyModeWeightPack(cfg);
-  return cfg;
 }
 
 } // namespace bambootower

@@ -47,11 +47,8 @@ struct SimReport {
   double baseCoinHitRate = 0.0;
   double fs1HitRate = 0.0;
   double bb1HitRate = 0.0;
-  double coinRespinRate = 0.0;
-  double cashFallRate = 0.0;
-  double bb1Rate = 0.0;
+  double baseToBonusHf = 0.0;
   double bestX = 0.0;
-  double biggestFeatX = 0.0;
   double seconds = 0.0;
   bool bb1CostUnset = false;
   Stats detail{};
@@ -141,7 +138,6 @@ inline RoundResult playSpin(SimMode mode, Rng& rng, const Config& cfg, Stats& st
     res.cashFall = true;
     st.featureWon = round2(st.featureWon + res.bonusWin);
     st.cashFallTrig++;
-    st.featureTrig++;
     if (res.bonusWin > 0.0) st.fs1Hits++;
     res.totalX = feat.boardX;
     res.total = res.bonusWin;
@@ -167,13 +163,12 @@ inline std::uint64_t workerSeed(std::uint64_t seed, unsigned tid) {
   return x ? x : 1ULL;
 }
 
-inline void runWorkerSpins(SimMode mode, const Config& cfg, double stake, double stakeX,
+inline void runWorkerSpins(SimMode mode, const Config& cfg, double stake,
                            long long spins, std::uint64_t seed, Stats& st,
                            std::atomic<long long>* progress,
                            const std::function<void(long long done, const Stats&)>* onTick) {
   Rng rng(seed);
   st.reset();
-  st.stakeX = stakeX;
   constexpr long long kProgressChunk = 2048;
 
   for (long long n = 0; n < spins; ++n) {
@@ -212,8 +207,6 @@ inline void printFs1BonusSummary(const Fs1BonusStats& b);
 inline SimReport runSim(const SimOptions& opts) {
   const Config& cfg = opts.cfg;
   double stake = stakeForMode(opts.mode, cfg);
-  double stakeX = (cfg.bet > 0.0) ? (stake / cfg.bet) : 1.0;
-  if (stakeX <= 0.0) stakeX = 1.0;
 
   unsigned hc = std::thread::hardware_concurrency();
   if (hc == 0) hc = 1;
@@ -238,7 +231,6 @@ inline SimReport runSim(const SimOptions& opts) {
             << std::flush;
 
   Stats st{};
-  st.stakeX = stakeX;
   std::atomic<long long> progress{0};
 
   if (threads == 1) {
@@ -251,7 +243,7 @@ inline SimReport runSim(const SimOptions& opts) {
             nextPct += 10;
           }
         };
-    runWorkerSpins(opts.mode, cfg, stake, stakeX, total, opts.seed, st, nullptr, &tick);
+    runWorkerSpins(opts.mode, cfg, stake, total, opts.seed, st, nullptr, &tick);
     if (nextPct <= 100) printProgress(100, st.spins, total, st, stake, t0, 1);
   } else {
     std::vector<Stats> locals(static_cast<size_t>(threads));
@@ -263,7 +255,7 @@ inline SimReport runSim(const SimOptions& opts) {
       long long n = base + (t < rem ? 1 : 0);
       if (n <= 0) continue;
       pool.emplace_back([&, t, n]() {
-        runWorkerSpins(opts.mode, cfg, stake, stakeX, n,
+        runWorkerSpins(opts.mode, cfg, stake, n,
                        workerSeed(opts.seed, static_cast<unsigned>(t)),
                        locals[static_cast<size_t>(t)], &progress, nullptr);
       });
@@ -319,14 +311,9 @@ inline SimReport runSim(const SimOptions& opts) {
       st.spins > 0 ? static_cast<double>(st.fs1Hits) / st.spins : 0.0;
   r.bb1HitRate =
       st.spins > 0 ? static_cast<double>(st.bb1Hits) / st.spins : 0.0;
-  r.coinRespinRate =
-      st.spins > 0 ? static_cast<double>(st.coinRespinTrig) / st.spins : 0.0;
-  r.cashFallRate =
-      st.spins > 0 ? static_cast<double>(st.cashFallTrig) / st.spins : 0.0;
-  r.bb1Rate =
-      st.spins > 0 ? static_cast<double>(st.bb1Trig) / st.spins : 0.0;
+  r.baseToBonusHf =
+      st.spins > 0 ? static_cast<double>(st.fs1Bonus.entriesNatural) / st.spins : 0.0;
   r.bestX = st.bestX;
-  r.biggestFeatX = st.biggestFeatX;
   r.seconds = seconds;
   r.bb1CostUnset = (opts.mode == SimMode::BB1 && !cfg.bb1CostIsSet());
   r.detail = st;
@@ -337,6 +324,7 @@ inline SimReport runSim(const SimOptions& opts) {
             << "  base_coin=" << (100.0 * r.baseCoinHitRate) << "%"
             << "  fs1=" << (100.0 * r.fs1HitRate) << "%"
             << "  bb1=" << (100.0 * r.bb1HitRate) << "%"
+            << "  base_to_bonus_hf=" << (100.0 * r.baseToBonusHf) << "%"
             << "  (hits=" << st.hits
             << "  lineHits=" << st.baseHits
             << "  coinHits=" << st.collectHits
@@ -503,6 +491,8 @@ inline std::string formatReport(const SimReport& r) {
          0.0, 0.0);
   csvRow(o, "summary", "fs1_hit_freq", st.fs1Hits, odds(st.fs1Hits), 0.0, 0.0);
   csvRow(o, "summary", "bb1_hit_freq", st.bb1Hits, odds(st.bb1Hits), 0.0, 0.0);
+  csvRow(o, "summary", "base_to_bonus_hf", st.fs1Bonus.entriesNatural,
+         odds(st.fs1Bonus.entriesNatural), 0.0, 0.0);
   csvRow(o, "summary", "total_variance", 0, 0.0, st.varianceTotal(), 0.0);
   csvRow(o, "summary", "base_variance", 0, 0.0, st.varianceBase(), 0.0);
   csvRow(o, "summary", "line_variance", 0, 0.0, st.varianceLine(), 0.0);
