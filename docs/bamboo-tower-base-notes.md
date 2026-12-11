@@ -32,18 +32,19 @@ Design reference: `proto/coin-collector-cashfall-proto7-visual.html`
 |------|------|------|
 | `main` | Main1 + Main2 @ 100 each | Ordinary base spin |
 | `respin` | (empty → Main1 fallback) | Coin-range pool (blank/coin/mult/collector) |
-| `cashfall` | (empty → Main1 fallback) | Cash-Fall buy/force path |
+| `cashfall` / `fs1` | (empty → Main1 fallback) | Force/isolate fs1 (empty carry) |
+| `bb1` | (empty → Main1 fallback) | Buy → fs1 (stake **75×** total bet) |
 
 Main1/Main2 column weights are authored (wild-descent paste for H1–H3 / L1–L5 / WW; WD H4 omitted). Respin1/Bonus1 stay empty until asked.
 
 ## Feature flow (proto)
 
 1. **Base spin** — fill open cells; evaluate 30 lines (wild sub; feature breaks run).
-2. **Exactly 6 held coins** → **Cash-Fall Bonus** (collector optional; kept if present; coins counted apart from CL). Base board hard cap ≤6; **>6 is a fatal error**.
-3. Else if **&lt;6** coins: no collector → end (clear); collector + **≥1** coin → **Coin Respin** (collector alone does not trigger).
+2. **Exactly 6 held coins** → **fs1 Cash-Fall** (collector optional; kept on entry). Those **same 6 coins** cascade **same-reel** into **lowest tower slots** (values unchanged). Never 6+. Base hard cap ≤6; **>6 is fatal**.
+3. Else if **&lt;6** coins: no Collector symbol → end (clear); ≥1 Collector on the base board + **≥1** coin → **Coin Respin** (collector alone does not trigger). The respin board does not start another respin from its own result.
 4. Else coins / lone collector clear (do not carry).
-5. **Coin Respin** (live) — on entry strip open-cell pays/wild to `BL` (board view: ≥1 `CL`, held `CL`/`CN` only, open `BL` or new `CN`); open cells get procedural new coins (count 0..3 via `respinCoinCountW`, cash `RESPIN_COIN_VALUE_W()`); 3 respins reset on new coin; **never** upgrades to Cash-Fall; armed collectors sweep held total at end; full locked board → double collect. Mid-respin MULT/extra CL not wired yet.
-6. **Cash-Fall** — carry held into same-reel towers; per-reel 3 spins; COLL/REPL/HEART/MULT; leftover tower coins forfeited when all reels dead. (Trigger: **exactly 6** coins on **base only**; never during/after Coin Respin; bonus loop still stubbed.)
+5. **Coin Respin** (live) — never upgrades to fs1. Mid-respin MULT/extra CL not wired yet.
+6. **fs1** (live) — carry cascade → per-reel 3 spins; card roll table `fs1RollW`; COLL/REPL/HEART/MULT/Coin/Blank; full-tower pay; leftovers forfeited. **BB1** buys into fs1 at **75×** total bet.
 
 ## Base board-gen order
 
@@ -68,7 +69,8 @@ Defaults: `pCollectorLand=0.2`, `coinCountW={50,25,15,10,5,4,1}` (×100 of targe
 | Scaffold normal fill (`pickScaffoldNormal`) | **Implemented** — empty-column fallback only |
 | Respin1 / Bonus1 weights | Stub (zeros — do not edit unless asked) |
 | Coin Respin loop | **Live** (`playCoinRespin`; procedural coin knobs) |
-| Cash-Fall step loop | Stub (`playCashFall` → 0; trigger = **exactly 6** coins on base only, CL optional; >6 fatal) |
+| fs1 / Cash-Fall loop | **Live** (`playFs1`; exact-6 carry cascade; card roll knobs) |
+| BB1 buy | **Live** (`playBb1Buy`; `bb1CostX = 75`) |
 
 ## Sanity
 

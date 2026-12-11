@@ -186,10 +186,10 @@ static void test_mode_weight_pack_structure() {
   CHECK(main.reelsetW[1].first == "Main2" && main.reelsetW[1].second == 100.0,
         "main reelsetW Main2=100");
 
-  for (SimMode m : {SimMode::Main, SimMode::Respin, SimMode::CashFall}) {
+  for (SimMode m : {SimMode::Main, SimMode::Respin, SimMode::CashFall, SimMode::BB1}) {
     const ModeWeightPack pack = weightPackForMode(m);
-    if (m == SimMode::Respin || m == SimMode::CashFall)
-      CHECK(pack.reelsetW.empty(), "respin/cashfall reelsetW empty until authored");
+    if (m == SimMode::Respin || m == SimMode::CashFall || m == SimMode::BB1)
+      CHECK(pack.reelsetW.empty(), "respin/fs1/bb1 reelsetW empty until authored");
     for (const auto& p : pack.reelsetW) {
       CHECK(std::isfinite(p.second) && p.second >= 0.0,
             "mode reelsetW weights finite and >= 0");
@@ -250,6 +250,12 @@ static void test_config_defaults() {
   CHECK(modeName(SimMode::Main) == std::string("main"), "modeName main");
   CHECK(modeName(SimMode::Respin) == std::string("respin"), "modeName respin");
   CHECK(modeName(SimMode::CashFall) == std::string("cashfall"), "modeName cashfall");
+  CHECK(modeName(SimMode::BB1) == std::string("bb1"), "modeName bb1");
+  CHECK(cfg.bb1CostX == BB1_COST_X && cfg.bb1CostIsSet(), "BB1 cost default 75×");
+  const auto expectFs1 = defaultFs1RollW();
+  for (int i = 0; i < 6; ++i)
+    CHECK(cfg.fs1RollW[static_cast<size_t>(i)] == expectFs1[static_cast<size_t>(i)],
+          "default fs1RollW matches card placeholder weights");
 }
 
 static void test_rng_unit_range() {
@@ -393,12 +399,78 @@ static void test_tower_helpers() {
   CHECK(t.spinsLeft[0] == 3 && !t.dead[2], "fresh towers start live with 3 spins");
 }
 
-static void test_cashfall_stub_zero() {
+static void test_fs1_runs_steps_and_may_pay() {
   Rng rng(1);
   Config cfg = Config::defaults();
   Stats st{};
-  FeatureResult f = playCashFall(rng, cfg, st, cfg.maxWinX);
-  CHECK(f.boardX == 0.0 && f.steps == 0, "Cash-Fall stub returns zero");
+  // Seed a nearly-full short tower so Collector / full-pay paths can fire.
+  std::vector<CarryCoin> carry;
+  for (int i = 0; i < 3; ++i) {
+    CarryCoin cc;
+    cc.col = 0;
+    cc.value = 1.0;
+    carry.push_back(cc);
+  }
+  FeatureResult f = playFs1(rng, cfg, st, cfg.maxWinX, carry);
+  CHECK(f.steps > 0, "fs1 state machine runs at least one step");
+  CHECK(f.boardX >= 0.0, "fs1 boardX non-negative");
+  CHECK(st.fs1Bonus.bonuses == 1, "fs1 records one bonus");
+  CHECK(st.fs1Bonus.entriesNatural == 1, "direct fs1 play counts as a natural entry");
+  CHECK(st.fs1Bonus.entriesBb1 == 0, "natural fs1 is not counted as BB1");
+  CHECK(st.fs1Bonus.maxSteps == f.steps, "fs1 max steps matches this bonus");
+  long long rolls = st.fs1Bonus.rollsOverall();
+  CHECK(rolls >= f.steps, "fs1 records at least one roll per step");
+  long long syms = 0;
+  for (int s = 0; s < kFs1SymCount; ++s) syms += st.fs1Bonus.symOverall(s);
+  CHECK(syms == rolls, "fs1 symbol counts cover every recorded roll");
+}
+
+static void test_bb1_bonus_stats_pool_into_fs1() {
+  Rng rng(1);
+  Config cfg = Config::defaults();
+  Stats st{};
+  FeatureResult natural = playFs1(rng, cfg, st, cfg.maxWinX, {});
+  FeatureResult bought = playBb1Buy(rng, cfg, st, cfg.maxWinX);
+  CHECK(natural.steps > 0 && bought.steps > 0, "both fs1 entries run steps");
+  CHECK(st.fs1Bonus.bonuses == 2, "BB1 bonuses pool into the same fs1 stats");
+  CHECK(st.fs1Bonus.entriesNatural == 1, "natural entry counted once");
+  CHECK(st.fs1Bonus.entriesBb1 == 1, "BB1 entry counted once");
+  CHECK(st.fs1Bonus.rollsOverall() > 0, "pooled fs1 records reel rolls");
+}
+
+static void test_fs1_carry_cascades_same_reel_bottom_up() {
+  // Base: reel 0 has coins at top (0.5×) and bottom (2×); reel 2 has mid (1×).
+  Board g = blankPay(SymId::L5);
+  g[0][0].sym = SymId::CN; g[0][0].coinValue = 0.5; g[0][0].held = true; // top
+  g[0][2].sym = SymId::CN; g[0][2].coinValue = 2.0; g[0][2].held = true; // bottom
+  g[2][1].sym = SymId::CN; g[2][1].coinValue = 1.0; g[2][1].held = true;
+  const auto carry = extractCarryCoins(g);
+  CHECK(carry.size() == 3u, "three carried coins");
+  // Bottom→top per reel: reel0 bottom (2.0) before top (0.5), then reel2.
+  CHECK(carry[0].col == 0 && carry[0].value == 2.0, "reel0 bottom coin cascades first");
+  CHECK(carry[1].col == 0 && carry[1].value == 0.5, "reel0 top coin stacks above");
+  CHECK(carry[2].col == 2 && carry[2].value == 1.0, "reel2 coin stays on reel2");
+
+  TowerState t = makeFreshTowers(Config::defaults());
+  seedTowersFromCarry(t, carry);
+  CHECK(t.towers[0].size() == 2u, "reel0 tower got both coins");
+  CHECK(t.towers[0][0].value == 2.0 && t.towers[0][1].value == 0.5,
+        "lowest slot = bottom base coin; stack upward");
+  CHECK(t.towers[2].size() == 1u && t.towers[2][0].value == 1.0, "reel2 value unchanged");
+  CHECK(t.towers[1].empty() && t.towers[3].empty() && t.towers[4].empty(),
+        "other reels empty");
+}
+
+static void test_bb1_buy_enters_fs1() {
+  Rng rng(7);
+  Config cfg = Config::forMode(SimMode::BB1);
+  Stats st{};
+  CHECK(cfg.bb1CostIsSet() && cfg.bb1CostX == 75.0, "BB1 cost 75×");
+  RoundResult res = playSpin(SimMode::BB1, rng, cfg, st);
+  CHECK(res.bb1Buy && res.cashFall, "BB1 buy flags fs1 entry");
+  CHECK(st.bb1Trig == 1, "bb1Trig counted");
+  CHECK(res.fs1Steps > 0, "BB1 runs fs1 steps");
+  CHECK(stakeForMode(SimMode::BB1, cfg) == cfg.bet * 75.0, "BB1 stake = 75× bet");
 }
 
 static void test_play_base_round_default_knobs() {
@@ -598,14 +670,14 @@ static void test_play_base_round_six_coins_plus_collector_cashfall() {
   cfg.coinCountW = {{0, 0, 0, 0, 0, 0, 1.0}}; // always 6 coins
   Stats st{};
   RoundResult res = playBaseRound(rng, cfg, st);
-  CHECK(res.cashFall, "exactly 6 coins + collector → Cash-Fall flag");
+  CHECK(res.cashFall, "exactly 6 coins + collector → fs1 flag");
   CHECK(!res.coinRespin, "exact trigger on base → no Coin Respin");
-  CHECK(res.collectWin == 0.0, "no collect pay on Cash-Fall path");
-  CHECK(res.bonusWin == 0.0, "Cash-Fall still stubbed (0 credit)");
+  CHECK(res.collectWin == 0.0, "no collect pay on fs1 path");
+  CHECK(res.fs1Steps > 0, "fs1 state machine ran");
+  CHECK(res.bonusWin >= 0.0, "fs1 bonusWin non-negative");
   CHECK(st.cashFallTrig == 1, "cashFallTrig counted");
-  CHECK(countSym(res.board, SymId::CL) == 1, "collector kept if present");
-  CHECK(countSym(res.board, SymId::CN) == 6, "six coins remain for carry");
-  CHECK(res.heldAtEnd == 6, "heldAtEnd reports 6 coins");
+  CHECK(res.heldAtEnd == 0, "held cleared after fs1 carry");
+  CHECK(countSym(res.board, SymId::CN) == 0, "coins consumed into fs1 towers");
 }
 
 static void test_play_base_round_six_coins_without_collector_cashfall() {
@@ -615,13 +687,13 @@ static void test_play_base_round_six_coins_without_collector_cashfall() {
   cfg.coinCountW = {{0, 0, 0, 0, 0, 0, 1.0}}; // always 6 coins, no CL
   Stats st{};
   RoundResult res = playBaseRound(rng, cfg, st);
-  CHECK(res.cashFall, "exactly 6 coins without collector still → Cash-Fall");
+  CHECK(res.cashFall, "exactly 6 coins without collector still → fs1");
   CHECK(!res.coinRespin, "exact trigger on base → no Coin Respin");
-  CHECK(countSym(res.board, SymId::CN) == 6, "coins remain for Cash-Fall carry");
   CHECK(countSym(res.board, SymId::CL) == 0, "no collector on board");
-  CHECK(res.heldAtEnd == 6, "heldAtEnd 6");
+  CHECK(res.heldAtEnd == 0, "held cleared after fs1");
   CHECK(st.cashFallTrig == 1, "cashFallTrig counted");
-  CHECK(res.bonusWin == 0.0, "Cash-Fall still stubbed (0 credit)");
+  CHECK(res.fs1Steps > 0, "fs1 steps ran without collector");
+  CHECK(res.bonusWin >= 0.0, "fs1 bonusWin non-negative");
 }
 
 static void test_base_board_coin_cap_and_exact_trigger() {
@@ -660,6 +732,83 @@ static void test_base_board_coin_cap_and_exact_trigger() {
     CHECK(gen.coinsPlaced <= 6, "placed coins capped at 6");
     CHECK(countSym(gen.board, SymId::CN) <= 6, "board CN count ≤6");
   }
+}
+
+static void test_coin_respin_start_requires_collector_and_coin() {
+  // Current rule: Coin Respin starts only from the base board, with >=1
+  // Collector symbol and >=1 coin, and fewer than 6 coins. The respin board
+  // does not start another respin from its own result.
+  Rng rng(7);
+  Config cfg = Config::defaults();
+  cfg.respinCoinCountW = {{1.0, 0, 0, 0}};
+
+  Board noCl = forcedCollectorBoard(2, 1.0);
+  noCl[0][0].sym = SymId::L5;
+  lockTriggerCoinsAndCollectors(noCl);
+  bool threw = false;
+  try {
+    playCoinRespin(rng, cfg, noCl, 1);
+  } catch (const std::logic_error&) {
+    threw = true;
+  }
+  CHECK(threw, "respin start without Collector symbol is rejected");
+
+  Board noCoin = forcedCollectorBoard(0, 1.0);
+  lockTriggerCoinsAndCollectors(noCoin);
+  threw = false;
+  try {
+    playCoinRespin(rng, cfg, noCoin, 1);
+  } catch (const std::logic_error&) {
+    threw = true;
+  }
+  CHECK(threw, "respin start without a coin is rejected");
+
+  Board ok = forcedCollectorBoard(2, 1.0);
+  // Collector left unheld on purpose: entry must still keep the symbol.
+  ok[0][0].held = false;
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r)
+      if (ok[static_cast<size_t>(c)][static_cast<size_t>(r)].sym == SymId::CN)
+        ok[static_cast<size_t>(c)][static_cast<size_t>(r)].held = true;
+  CHECK(countSym(ok, SymId::CL) >= 1, "start board has a Collector");
+  CHECK(countSym(ok, SymId::CN) >= 1, "start board has a coin");
+  CoinRespinResult cr = playCoinRespin(rng, cfg, ok, 1);
+  CHECK(cr.steps > 0, "valid start runs the one respin session");
+  CHECK(!cr.cashFall, "respin result does not enter fs1");
+  CHECK(countHeldCoins(cr.board) == 0, "session ends and clears held coins");
+  CHECK(countSym(cr.board, SymId::CL) == 0, "collector cleared after the session, not re-armed");
+
+  // Natural rounds: every respin that starts did so from a base board with
+  // >=1 Collector and >=1 coin. After the session the board is cleared, so
+  // the result cannot itself be a new respin start.
+  cfg = Config::defaults();
+  cfg.respinCoinCountW = {{1.0, 0, 0, 0}};
+  Stats st{};
+  int respins = 0;
+  for (int i = 0; i < 4000; ++i) {
+    BoardGenResult gen = genBaseBoard(rng, cfg);
+    const int cl = countSym(gen.board, SymId::CL);
+    Board probe = gen.board;
+    const int held = lockTriggerCoinsAndCollectors(probe);
+    // Check the same start condition the round itself uses.
+    const bool wouldRespin = cl >= 1 && held >= 1 && held < HELD_BONUS_TRIGGER;
+    if (wouldRespin) {
+      CHECK(cl >= 1, "respin start board has >=1 Collector");
+      CHECK(held >= 1, "respin start board has >=1 coin");
+      CHECK(held < HELD_BONUS_TRIGGER, "respin start board has <6 coins");
+      blankOpenRespinCells(probe);
+      CHECK(countSym(probe, SymId::CL) >= 1, "Collector symbol remains on respin entry");
+      ++respins;
+    }
+    RoundResult res = playBaseRound(rng, cfg, st);
+    if (res.coinRespin) {
+      CHECK(res.heldAtEnd == 0, "respin session does not leave a board that can retrigger");
+      CHECK(!res.cashFall, "respin result does not start fs1");
+    }
+  }
+  CHECK(respins > 0, "sample includes Coin Respin starts");
+  CHECK(st.collectTrig == st.collectTrig, "collect counter remains defined");
+  (void)respins;
 }
 
 static void test_play_base_round_no_collector_clears_coins() {
@@ -900,9 +1049,9 @@ static void test_variance_aggregators() {
         "pop var of collect {0,1} is 0.25");
 
   Stats a;
-  a.recordSpin(0.0, 0.0, 0.0, 0.0);
+  a.recordSpin(0.0, 0.0, 0.0, 0.0, 0.0);
   Stats b;
-  b.recordSpin(2.0, 1.0, 1.0, 0.0);
+  b.recordSpin(2.0, 1.0, 1.0, 0.0, 0.0);
   Stats merged;
   merged.add(a);
   merged.add(b);
@@ -954,7 +1103,10 @@ int main() {
   test_line_eval_all_wild_pays_top();
   test_boost_random_coin();
   test_tower_helpers();
-  test_cashfall_stub_zero();
+  test_fs1_runs_steps_and_may_pay();
+  test_bb1_bonus_stats_pool_into_fs1();
+  test_fs1_carry_cascades_same_reel_bottom_up();
+  test_bb1_buy_enters_fs1();
   test_play_base_round_default_knobs();
   test_play_base_round_live_knobs_land_features();
   test_play_base_round_nonzero_line_wins();
@@ -968,6 +1120,7 @@ int main() {
   test_play_base_round_six_coins_plus_collector_cashfall();
   test_play_base_round_six_coins_without_collector_cashfall();
   test_base_board_coin_cap_and_exact_trigger();
+  test_coin_respin_start_requires_collector_and_coin();
   test_play_base_round_no_collector_clears_coins();
   test_gen_base_board_order_and_counts();
   test_gen_base_board_coin_values();

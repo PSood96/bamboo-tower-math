@@ -328,14 +328,15 @@ table{border-collapse:collapse;width:100%}
   background:radial-gradient(circle at 36% 28%,#fff3cd,#ffd469 34%,var(--coin) 58%,#a5760f 84%,#6d4c05 100%);
   display:flex;align-items:center;justify-content:center;font-weight:900;color:#4a3105;
   box-shadow:inset 0 0 0 2px rgba(74,49,5,.85),0 6px 18px rgba(0,0,0,.5);
-  animation:coinRise .55s cubic-bezier(.2,.7,.3,1) forwards}
-@keyframes coinRise{
+  animation:coinFall .55s cubic-bezier(.2,.7,.3,1) forwards}
+/* Carry-over: same-reel coins cascade/fall down into tower bottoms (dropping). */
+@keyframes coinFall{
   0%{transform:translateY(0) scale(1) rotate(0);opacity:1}
-  18%{transform:translateY(14px) scale(1.08) rotate(-6deg);opacity:1}
-  70%{opacity:1}
-  100%{transform:translateY(-190px) scale(.6) rotate(18deg);opacity:0}
+  18%{transform:translateY(-10px) scale(1.06) rotate(4deg);opacity:1}
+  100%{transform:translateY(220px) scale(.72) rotate(-8deg);opacity:0}
 }
-#board.rising{transition:opacity .3s ease;opacity:.35}
+#board.cascading{transition:opacity .3s ease;opacity:.35}
+.cell.carry-drop .symwrap{animation:reelLand .4s var(--drop) both;animation-delay:var(--rd,0ms)}
 
 /* per-reel bonus counter strip */
 .reelcounters{display:none;grid-template-columns:repeat(5,var(--c));gap:6px;margin-bottom:7px}
@@ -524,9 +525,9 @@ table{border-collapse:collapse;width:100%}
       </div>
       <div class="ctrl-act" id="baseControls">
         <button id="spin" type="button">Spin</button>
-        <button class="buybtn" id="buyBtn" type="button" title="Bonus Buy — awaiting math">
-          <span class="bt">Bonus Buy</span>
-          <span class="bd">awaiting math</span>
+        <button class="buybtn" id="buyBtn" type="button" title="BB1 — buy into fs1 (Cash-Fall); cost 75×">
+          <span class="bt">BB1 Buy</span>
+          <span class="bd">fs1 · 75×</span>
         </button>
         <button class="xpressbtn" id="xpressBtn" type="button" title="Xpress — awaiting math">
           <span class="bt">Xpress</span>
@@ -576,13 +577,16 @@ table{border-collapse:collapse;width:100%}
         <tr><td>Overall HF</td><td><b id="ssOverallHf">—</b></td><td>line and/or collect</td></tr>
         <tr><td>Line HF</td><td><b id="ssLineHf">—</b></td><td>lineWin &gt; 0</td></tr>
         <tr><td>Base coin HF</td><td><b id="ssCoinHf">—</b></td><td>collectWin &gt; 0</td></tr>
-        <tr><td>Bonus hit rate</td><td><b id="ssBonusHit">—</b></td><td>Cash-Fall</td></tr>
-        <tr><td>Bonuses landed</td><td><b id="ssBonuses">0</b></td><td>—</td></tr>
+        <tr><td>fs1 hit rate</td><td><b id="ssBonusHit">—</b></td><td>Cash-Fall natural</td></tr>
+        <tr><td>fs1 landed</td><td><b id="ssBonuses">0</b></td><td>—</td></tr>
+        <tr><td>BB1 buys</td><td><b id="ssBb1Buys">0</b></td><td>75× bet</td></tr>
+        <tr><td>BB1 HF</td><td><b id="ssBb1Hf">—</b></td><td>bonusWin &gt; 0</td></tr>
         <tr><td>Bet total</td><td><b id="ssBet">0.00</b></td><td>—</td></tr>
         <tr><td>Win total</td><td><b id="ssWon">0.00</b></td><td>—</td></tr>
         <tr><td>RTP · base lines</td><td><b id="ssRtpBase">—</b></td><td>split</td></tr>
         <tr><td>RTP · respin collect</td><td><b id="ssRtpRespin">—</b></td><td>split</td></tr>
-        <tr><td>RTP · Cash-Fall</td><td><b id="ssRtpBonus">—</b></td><td>split</td></tr>
+        <tr><td>RTP · fs1</td><td><b id="ssRtpBonus">—</b></td><td>natural Cash-Fall</td></tr>
+        <tr><td>RTP · BB1</td><td><b id="ssRtpBb1">—</b></td><td>buy path</td></tr>
         <tr><td>Max win</td><td><b id="ssMax">—</b></td><td>—</td></tr>
         <tr><td>Highest base win</td><td><b id="ssHiBase">—</b></td><td>—</td></tr>
         <tr><td>Highest bonus win</td><td><b id="ssHiBonus">—</b></td><td>—</td></tr>
@@ -618,16 +622,12 @@ table{border-collapse:collapse;width:100%}
 <div class="pane" id="paneStats"><div id="statsBody" class="gc"></div></div>
 
 <div class="ov" id="ovBuy"><div class="ovbox" style="max-width:560px">
-  <h2>Bonus Buy / Xpress</h2>
-  <p>Scaffold only — costs and free-spin / feature packs are <b>awaiting math</b>. Entries are empty placeholders.</p>
+  <h2>Bonus Buy</h2>
+  <p>BB1 buys straight into <b>fs1</b> (Cash-Fall towers) with no base spin. Cost = <b>75×</b> total bet (Config::bb1CostX).</p>
   <div class="buys" id="buyOpts">
-    <button class="buyopt disabled" type="button" disabled>
-      <span class="n">?</span><span class="s">Bonus Buy A</span>
-      <span class="p">cost — awaiting math</span><span class="x">FS / feature — awaiting math</span>
-    </button>
-    <button class="buyopt disabled" type="button" disabled>
-      <span class="n">?</span><span class="s">Bonus Buy B</span>
-      <span class="p">cost — awaiting math</span><span class="x">FS / feature — awaiting math</span>
+    <button class="buyopt" id="buyBb1" type="button">
+      <span class="n">BB1</span><span class="s">Buy → fs1</span>
+      <span class="p">75× total bet</span><span class="x">Cash-Fall towers · empty carry</span>
     </button>
     <button class="buyopt disabled" type="button" disabled>
       <span class="n">?</span><span class="s">Xpress</span>
@@ -752,8 +752,14 @@ let sess={
   spins:0,wagered:0,won:0,collects:0,bonuses:0,bonusWin:0,maxWin:0,cheats:0,
   baseHits:0, lineHits:0, collectHits:0, overallHits:0,
   lineWon:0, respinWon:0, lastWin:0, lastBonus:0, hiBase:0, hiBonus:0,
-  autoLeft:0, spinLineWin:0
+  autoLeft:0, spinLineWin:0,
+  bb1Buys:0, bb1Hits:0, bb1Won:0,
+  fs1Detail:null
 };
+/* BB1 cost × total bet — Config::bb1CostX (1 unit = 1× total bet). */
+const BB1_COST_X=75;
+function bb1CostIsSet(){ return BB1_COST_X>0; }
+function stakeBb1(){ return bet*(bb1CostIsSet()?BB1_COST_X:1); }
 const JACKPOTS={mini:100,minor:500,major:1000,grand:5000}; // display scaffold only
 let autoOn=false;
 
@@ -778,6 +784,20 @@ const COIN_COUNT_W=[600,260,110,69,50,10,1]; // counts 0..6
 const RESPIN_COIN_COUNT_W=[85,10,4,1];       // new coins per respin step 0..3
 const BASE_RESPIN_START=3;
 const HELD_BONUS_TRIGGER=6;
+/* fs1 / Cash-Fall roll weights — card Blueprint D placeholder (43/4/3/3/3/44).
+   Order: Coin, Collector, Replicator, Heart, Mult, Blank. Matches Config::fs1RollW. */
+const FS1_ROLL_W=[43,4,3,3,3,44];
+const FS1_ROLL=['COIN','COLL','REPL','HEART','MULT','BLANK'];
+function pickFs1Roll(towerEmpty, towerFull){
+  const w=FS1_ROLL_W.slice();
+  if(towerEmpty){ w[2]=0; w[3]=0; } // Replicator=0, Heart=0 on empty (card)
+  let idx=weightedIndex(w);
+  if(idx<0) idx=5;
+  let roll=FS1_ROLL[idx];
+  if(roll==='COIN' && towerFull) roll='COLL'; // card: Coin on full → Collector
+  if(roll==='REPL' && towerEmpty) roll='HEART'; // card safety
+  return roll;
+}
 
 /* BOARD_COIN_VALUE_W / RESPIN_COIN_VALUE_W — [value×bet, odds] */
 const BOARD_COIN_VALUE_W=[
@@ -1202,6 +1222,19 @@ function beamTo(fromC,toC,row){
 
 function baseSpec(c,r){
   const key=c+'-'+r;
+  // A Collector stays visible even if this cell key is also in the held-coin map.
+  if(board[c] && board[c][r]==='COLL'){
+    const armed=!!lockedCollectorCells[key];
+    return { cls:'cell coll'+(armed?' locked-armed':''),
+             html:'<div class="symwrap">'+artOf('COLL')+'</div>',
+             sig:'s|COLL'+(armed?'|a':'') };
+  }
+  if(inBaseRespin && lockedCollectorCells[key]){
+    board[c][r]='COLL';
+    return { cls:'cell coll locked-armed',
+             html:'<div class="symwrap">'+artOf('COLL')+'</div>',
+             sig:'s|COLL|a' };
+  }
   if(held[key]!==undefined){
     const co=held[key];
     return { cls:'cell coin held'+(co.hits?' boosted':''),
@@ -1432,6 +1465,26 @@ function resolveMultipliers(){
   }
   return landed;
 }
+function collectorsOnBoard(){
+  let n=0;
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++) if(board[c][r]==='COLL') n++;
+  return n;
+}
+function lockCollectorsOnBoard(){
+  let n=0;
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    const key=c+'-'+r;
+    if(board[c][r]==='COLL'){ lockedCollectorCells[key]=true; n++; }
+  }
+  return n;
+}
+function assertCoinRespinStart(){
+  const coll=collectorsOnBoard();
+  const coins=Object.keys(held).length;
+  if(coll<1 || coins<1 || coins>=HELD_BONUS_TRIGGER){
+    throw new Error('bamboo-tower: Coin Respin start requires >=1 Collector and >=1 coin, and fewer than 6 coins');
+  }
+}
 function collectorOnBoard(){
   return countNewCollectorsAndLock()>0;
 }
@@ -1486,6 +1539,8 @@ async function doSpin(){
   if(inBonus){ return; } // bonus runs its own loop
   if(balance<bet){ log('<b>Balance too low</b> for this bet.'); return; }
   busy=true; const spinBtn=document.getElementById('spin'); if(spinBtn) spinBtn.disabled=true;
+  // Previous feature state must not hide a Collector or carry held coins forward.
+  held={}; lockedCollectorCells={}; basePendingCollectorCount=0;
   balance-=bet; sess.spins++; sess.wagered+=bet;
   setMeters(0);
   document.getElementById('msg').textContent='Dropping\u2026';
@@ -1552,8 +1607,8 @@ async function doSpin(){
   sess.spinLineWin=lineWin;
   if(lineWin>0){ sess.baseHits++; sess.lineHits++; sess.lineWon+=lineWin; }
 
-  const collectorCount=countNewCollectorsAndLock();
-  const collectorLanded=collectorCount>0;
+  const collectorCount=lockCollectorsOnBoard();
+  const collectorLanded=collectorCount>0 && collectorsOnBoard()>=1;
   let win=lineWin;
   const heldCount=Object.keys(held).length;
 
@@ -1561,10 +1616,10 @@ async function doSpin(){
     throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
   }
   if(heldCount===HELD_BONUS_TRIGGER){
-    // Exactly 6 held coins → Cash-Fall (C++ playBaseRound); CL optional, kept if present
+    // Exactly 6 held coins → fs1 (never 6+); same coins cascade same-reel to tower bottoms
     log(collectorLanded
-      ? `<b>${heldCount} coins + Collector</b> — Cash-Fall Bonus triggered.`
-      : `<b>${heldCount} coins</b> — Cash-Fall Bonus triggered.`);
+      ? `<b>Exactly ${heldCount} coins + Collector</b> — fs1 Cash-Fall triggered (carry cascade).`
+      : `<b>Exactly ${heldCount} coins</b> — fs1 Cash-Fall triggered (carry cascade).`);
     if(lineWin>0) sess.overallHits++;
     balance+=win; sess.won+=win; if(win>sess.maxWin) sess.maxWin=win;
     sess.lastWin=win; if(win>sess.hiBase) sess.hiBase=win;
@@ -1572,9 +1627,11 @@ async function doSpin(){
     busy=false; document.getElementById('spin').disabled=false;
     await startBonus();
     return;
-  } else if(collectorLanded && heldCount>=1){
-    // C++ trigger: collector + ≥1 coin and <6 held — never upgrades to Cash-Fall
-    basePendingCollectorCount+=collectorCount;
+  } else if(collectorsOnBoard()>=1 && heldCount>=1 && heldCount<HELD_BONUS_TRIGGER){
+    // Coin Respin starts only from this base board: ≥1 Collector and ≥1 coin, and <6 coins.
+    // The respin board's own result does not start another respin session.
+    assertCoinRespinStart();
+    basePendingCollectorCount=collectorCount;
     log(collectorCount>1
       ? `<b>${collectorCount} Collectors</b> + ${heldCount} coin(s) — Coin Respin armed.`
       : `<b>Collector</b> + ${heldCount} coin(s) — Coin Respin armed.`);
@@ -1614,11 +1671,17 @@ function noteCollectHit(pay){
 }
 
 async function runBaseRespins(){
+  // One session from the base trigger. Do not start again from the respin board.
+  lockCollectorsOnBoard();
+  assertCoinRespinStart();
   inBaseRespin=true;
   let respinsLeft=BASE_RESPIN_START;
   // C++ playCoinRespin entry: strip pays/wild from open cells — board view is
   // held CL+CN only, open cells BL (then procedural CN). ≥1 collector armed.
   blankOpenRespinCells();
+  if(collectorsOnBoard()<1){
+    throw new Error('bamboo-tower: Coin Respin board lost its Collector symbol');
+  }
   renderBoard();
   document.getElementById('msg').textContent = basePendingCollectorCount>0
     ? `Coin Respin \u2014 ${basePendingCollectorCount} Collector${basePendingCollectorCount>1?'s':''} armed, will collect when respins end.`
@@ -1766,18 +1829,16 @@ function applyForceBase(){
 /* ============================================================
    BONUS: CASH-FALL TOWERS
    ============================================================ */
-async function animateCoinsRising(){
-  // grabs every held coin currently showing on the base board and flies a
-  // clone of it straight up off the top of the board, fading out — a light
-  // stand-in for "coins rise from their landed row into the tower above that
-  // reel" without needing to compute exact destination tower-cell geometry
+/** Phase 1: held base coins fall down their own reel (dropping cascade). */
+async function animateCoinsFallingFromBase(){
   const cells=[...document.querySelectorAll('#board .cell.coin.held')];
   if(!cells.length) return;
-  const boardEl=document.getElementById('board'); boardEl.classList.add('rising');
+  const boardEl=document.getElementById('board'); boardEl.classList.add('cascading');
   const flyers=cells.map(cell=>{
     const rect=cell.getBoundingClientRect();
     const face=cell.querySelector('.coinface');
-    const col=+(cell.dataset.k||'0-0').split('-')[0];
+    const parts=(cell.dataset.k||'0-0').split('-');
+    const col=+parts[0], row=+parts[1];
     const fly=document.createElement('div');
     fly.className='flying-coin';
     fly.style.left=rect.left+'px';
@@ -1787,46 +1848,177 @@ async function animateCoinsRising(){
     fly.style.fontSize=(rect.width*0.28)+'px';
     fly.textContent=face?face.textContent:'';
     fly.style.animationDuration=sp(550)+'ms';
-    /* leave reel by reel rather than all at once — the carry-over reads as
-       five columns lifting, which is what actually happens next */
-    fly.style.animationDelay=Math.round(sp(col*55))+'ms';
+    // Dropping settle: left→right columns, top→bottom within reel
+    fly.style.animationDelay=Math.round(sp(col*55 + row*28))+'ms';
     document.body.appendChild(fly);
     return fly;
   });
   flare('big', sp(700));
-  await wait(560);
+  await wait(620);
   flyers.forEach(f=>f.remove());
-  boardEl.classList.remove('rising');
+  boardEl.classList.remove('cascading');
 }
 
-async function startBonus(){
-  document.getElementById('inTitle').textContent='Cash-Fall Bonus';
-  document.getElementById('inBig').textContent=String(Object.keys(held).length)+' coins';
-  document.getElementById('inSub').textContent='Towers open (heights 3–7). Each reel starts with 3 spins. Leftover coins forfeit when all reels die.';
-  await overlay('ovIntro','inGo', 2600);
-  await animateCoinsRising();
-  inBonus=true; setMode();
+/**
+ * Seed fs1 towers from the exact held base coins.
+ * Same reel; cascade bottom→top so lower coins fill the lowest empty slots;
+ * values / mult hits unchanged. Trigger is always exactly 6 on natural entry.
+ */
+function seedFs1TowersFromHeld(){
   towers=[]; for(let c=0;c<REELS;c++) towers.push([]);
-  // carry the held coins up into the lowest open tower slots on the same reel,
-  // bottom to top, one per empty space — matches the game card's carry-over rule
   for(let c=0;c<REELS;c++){
-    for(let r=0;r<ROWS;r++){
+    for(let r=ROWS-1;r>=0;r--){ // bottom → top cascade
       const key=c+'-'+r;
-      if(held[key]!==undefined && towers[c].length<TOWER_H[c]) towers[c].push(held[key]);
+      if(held[key]!==undefined && towers[c].length<TOWER_H[c]){
+        towers[c].push({value:held[key].value, hits:held[key].hits||0});
+      }
     }
   }
   held={};
+}
+
+/** Phase 2: after board grows, tower coins drop into bottom slots (L→R, top→bottom feel). */
+async function animateTowerCarryDrop(){
+  renderReelCounters(); renderBoard();
+  const boardEl=document.getElementById('board');
+  boardEl.classList.add('spin'); // enables reveal path
+  for(let c=0;c<REELS;c++){
+    const h=TOWER_H[c], filled=towers[c].length, ceiling=BONUS_ROWS-h;
+    for(let i=0;i<filled;i++){
+      const r=(BONUS_ROWS-1)-i; // slot from bottom
+      const el=cellEls.get(r+'-'+c);
+      if(!el) continue;
+      // drop delay: column L→R, then higher slots slightly later (cascade stack)
+      const rd=Math.round(sp(c*95 + (filled-1-i)*36));
+      el.style.setProperty('--rd', rd+'ms');
+      el.classList.add('carry-drop');
+    }
+    // also tick empty tower cells lightly top→bottom
+    for(let r=ceiling;r<BONUS_ROWS;r++){
+      const el=cellEls.get(r+'-'+c);
+      if(!el || el.classList.contains('carry-drop')) continue;
+      el.style.setProperty('--rd', Math.round(sp(c*95+(r-ceiling)*22))+'ms');
+      el.classList.add('reveal');
+    }
+  }
+  await wait(780);
+  document.querySelectorAll('.cell.carry-drop,.cell.reveal').forEach(el=>{
+    el.classList.remove('carry-drop','reveal');
+    el.style.setProperty('--rd','0ms');
+  });
+  boardEl.classList.remove('spin');
+}
+
+const FS1_SYM_KEYS=['COIN','COLL','REPL','HEART','MULT','BLANK'];
+const FS1_SYM_LABEL={COIN:'Coin',COLL:'Collector',REPL:'Replicator',HEART:'Heart',MULT:'Multiplier',BLANK:'Blank'};
+function emptyFs1Detail(){
+  const z=()=>({COIN:0,COLL:0,REPL:0,HEART:0,MULT:0,BLANK:0});
+  return {
+    bonuses:0, entriesNatural:0, entriesBb1:0, winX:[0,0,0,0,0], rolls:[0,0,0,0,0],
+    sym:[z(),z(),z(),z(),z()], seenBonus:[z(),z(),z(),z(),z()], seenAny:z(),
+    maxSpins:[0,0,0,0,0], sumSteps:0, maxSteps:0
+  };
+}
+function emptyFs1Trace(){
+  return {winX:[0,0,0,0,0], rolls:[0,0,0,0,0],
+    sym:Array.from({length:5},()=>({COIN:0,COLL:0,REPL:0,HEART:0,MULT:0,BLANK:0})),
+    seen:Array.from({length:5},()=>({COIN:false,COLL:false,REPL:false,HEART:false,MULT:false,BLANK:false})),
+    steps:0};
+}
+let fs1Trace=null;
+let fs1BonusFromBb1=false;
+function noteFs1Roll(c, sym){
+  if(!fs1Trace || c<0 || c>=REELS) return;
+  if(!FS1_SYM_KEYS.includes(sym)) sym='BLANK';
+  fs1Trace.rolls[c]++;
+  fs1Trace.sym[c][sym]++;
+  fs1Trace.seen[c][sym]=true;
+}
+function noteFs1Win(c, xBet){
+  if(!fs1Trace || c<0 || c>=REELS) return;
+  fs1Trace.winX[c]+=xBet;
+}
+function absorbFs1Trace(dst, t, fromBb1){
+  if(!dst) return;
+  dst.bonuses++;
+  if(fromBb1) dst.entriesBb1=(dst.entriesBb1||0)+1;
+  else dst.entriesNatural=(dst.entriesNatural||0)+1;
+  dst.sumSteps+=t.steps;
+  if(t.steps>dst.maxSteps) dst.maxSteps=t.steps;
+  const any={COIN:false,COLL:false,REPL:false,HEART:false,MULT:false,BLANK:false};
+  for(let c=0;c<REELS;c++){
+    dst.winX[c]+=t.winX[c];
+    dst.rolls[c]+=t.rolls[c];
+    if(t.rolls[c]>dst.maxSpins[c]) dst.maxSpins[c]=t.rolls[c];
+    for(const s of FS1_SYM_KEYS){
+      dst.sym[c][s]+=t.sym[c][s];
+      if(t.seen[c][s]){ dst.seenBonus[c][s]++; any[s]=true; }
+    }
+  }
+  for(const s of FS1_SYM_KEYS) if(any[s]) dst.seenAny[s]++;
+}
+function fs1DetailHtml(d){
+  if(!d) d=emptyFs1Detail();
+  const n=d.bonuses||0;
+  const avg=(v)=>n? (v/n).toFixed(3) : '—';
+  let allWin=0, allRolls=0;
+  for(let c=0;c<REELS;c++){ allWin+=d.winX[c]; allRolls+=d.rolls[c]; }
+  let rows=`<tr><td>Entries</td><td class="r">${n} · natural ${d.entriesNatural||0} · BB1 ${d.entriesBb1||0}</td></tr>`;
+  rows+=`<tr><td colspan="2"><b>Win (×bet, average per bonus)</b></td></tr>`;
+  for(let c=0;c<REELS;c++)
+    rows+=`<tr><td>Reel ${c+1}</td><td class="r">${avg(d.winX[c])}</td></tr>`;
+  rows+=`<tr><td>Overall</td><td class="r">${avg(allWin)}</td></tr>`;
+  rows+=`<tr><td colspan="2"><b>Symbol odds</b> (per roll · per bonus · seen in bonus)</td></tr>`;
+  for(let c=0;c<REELS;c++){
+    for(const s of FS1_SYM_KEYS){
+      const pct=d.rolls[c]? (100*d.sym[c][s]/d.rolls[c]).toFixed(2)+'%' : '—';
+      const per=n? (d.sym[c][s]/n).toFixed(3) : '—';
+      const seen=n? (100*d.seenBonus[c][s]/n).toFixed(2)+'%' : '—';
+      rows+=`<tr><td>Reel ${c+1} · ${FS1_SYM_LABEL[s]}</td><td class="r">${pct} · ${per} · ${seen}</td></tr>`;
+    }
+  }
+  for(const s of FS1_SYM_KEYS){
+    let hits=0; for(let c=0;c<REELS;c++) hits+=d.sym[c][s];
+    const pct=allRolls? (100*hits/allRolls).toFixed(2)+'%' : '—';
+    const per=n? (hits/n).toFixed(3) : '—';
+    const seen=n? (100*d.seenAny[s]/n).toFixed(2)+'%' : '—';
+    rows+=`<tr><td>Overall · ${FS1_SYM_LABEL[s]}</td><td class="r">${pct} · ${per} · ${seen}</td></tr>`;
+  }
+  rows+=`<tr><td colspan="2"><b>Spins</b> (average / max)</td></tr>`;
+  for(let c=0;c<REELS;c++)
+    rows+=`<tr><td>Reel ${c+1}</td><td class="r">${avg(d.rolls[c])} / ${d.maxSpins[c]}</td></tr>`;
+  rows+=`<tr><td>Overall rolls per bonus</td><td class="r">${avg(allRolls)}</td></tr>`;
+  rows+=`<tr><td>Steps</td><td class="r">${avg(d.sumSteps)} / ${d.maxSteps}</td></tr>`;
+  return `<div class="card"><h3>fs1 bonus</h3><p style="color:var(--dim);font-size:12px">Session sample, pooled across natural fs1 and BB1. Collector and full-tower pays stay on the reel that pays. Symbol odds use the resolved roll.</p><table>${rows}</table></div>`;
+}
+
+async function startBonus(){
+  const carryCount=Object.keys(held).length;
+  if(!sess.fs1Detail) sess.fs1Detail=emptyFs1Detail();
+  fs1Trace=emptyFs1Trace();
+  document.getElementById('inTitle').textContent='fs1 · Cash-Fall Bonus';
+  document.getElementById('inBig').textContent=String(carryCount)+' coins';
+  document.getElementById('inSub').textContent=
+    carryCount===6
+      ? 'Exactly 6 base coins cascade down their own reels into tower bottoms (values unchanged). Each reel starts with 3 spins.'
+      : 'Towers open (heights 3–7). Carry coins cascade to tower bottoms on the same reel. Each reel starts with 3 spins.';
+  await overlay('ovIntro','inGo', 2600);
+  await animateCoinsFallingFromBase();
+  inBonus=true; setMode();
+  seedFs1TowersFromHeld();
   reelSpinsLeft=[3,3,3,3,3];
   reelDead=[false,false,false,false,false];
   pendingCollector=[false,false,false,false,false];
   bonusTotal=0;
-  renderReelCounters(); renderBoard(); setMeters(0);
-  document.getElementById('msg').textContent='Cash-Fall Bonus \u2014 towers open above every reel.';
+  setMeters(0);
+  await animateTowerCarryDrop();
+  document.getElementById('msg').textContent='fs1 Cash-Fall \u2014 towers open; carried coins cascaded to bottoms.';
   document.getElementById('msg').classList.add('hot'); flare('big',1100);
-  log('<b>Cash-Fall Bonus started.</b> Each reel gets 3 spins, resetting on a new coin.');
+  log(`<b>fs1 Cash-Fall started.</b> ${carryCount} coin(s) cascaded same-reel → lowest tower slots (values unchanged).`);
   await wait(400);
 
   while(reelDead.some(d=>!d)){
+    if(fs1Trace) fs1Trace.steps++;
     await bonusStep();
     if(reelDead.every(d=>d)) break;
   }
@@ -1840,6 +2032,11 @@ async function startBonus(){
     log(`Bonus ends — ${R2(forfeited)}× still sitting in towers is forfeited (no revives left).`);
   }
 
+  if(fs1Trace){
+    absorbFs1Trace(sess.fs1Detail, fs1Trace, fs1BonusFromBb1);
+    fs1Trace=null;
+  }
+  fs1BonusFromBb1=false;
   balance+=bonusTotal; sess.won+=bonusTotal; sess.bonusWin+=bonusTotal; sess.bonuses++;
   if(bonusTotal>sess.maxWin) sess.maxWin=bonusTotal;
   sess.lastBonus=bonusTotal; if(bonusTotal>sess.hiBonus) sess.hiBonus=bonusTotal;
@@ -1847,11 +2044,14 @@ async function startBonus(){
   document.getElementById('msg').textContent=`Cash-Fall Bonus total: ${R2(bonusTotal)}.`;
   log(`<b>Bonus total: ${R2(bonusTotal)}.</b>`);
   updateSessionUI();
+  renderStatsTab();
   document.getElementById('enBig').textContent=R2(bonusTotal);
   document.getElementById('enSub').textContent='Cash-Fall complete. Leftover tower coins (if any) were forfeited.';
   await overlay('ovEnd','enGo', 2200);
 
-  inBonus=false; setMode(); initBoard(); renderBoard(); renderReelCounters();
+  inBonus=false; setMode();
+  held={}; lockedCollectorCells={}; basePendingCollectorCount=0;
+  initBoard(); renderBoard(); renderReelCounters();
   document.getElementById('msg').textContent='Back to base game.';
   document.getElementById('msg').classList.remove('hot');
   maybeAutoContinue();
@@ -1883,31 +2083,37 @@ async function bonusStep(){
     if(reelDead[c]) continue;
     let landed=false, special=null, multRolled=null;
 
+    let noted='BLANK';
     if(forced==='towerfill'){
       // force this reel's tower to fill completely this step
       while(towers[c].length<TOWER_H[c]) towers[c].push({value:rnd(COIN_VALUES),hits:0});
       landed=true;
+      noted='COIN';
     } else if(forced==='bonuscollector' && c===2){
-      special='COLL';
+      special='COLL'; noted='COLL';
     } else if(forced==='bonuscollectorhold' && c===3){
       towers[3]=[]; // make sure it's empty so this arms the hold instead of collecting immediately
-      special='COLL';
+      special='COLL'; noted='COLL';
     } else if(forced==='bonusreplicator' && c===0 && towers[0].length){
-      special='REPL';
+      special='REPL'; noted='REPL';
     } else if(forced==='bonusheart' && c!==0 && !heartUsed){
-      special='HEART'; heartUsed=true;
+      special='HEART'; heartUsed=true; noted='HEART';
     } else if(forced==='bonusmult' && c===1){
-      special='MULT'; multRolled=rnd(MULT_VALUES);
+      special='MULT'; multRolled=rnd(MULT_VALUES); noted='MULT';
     } else {
-      const roll=Math.random();
-      // hand-tuned so the bonus bucket lands near 46% RTP overall — see
-      // BASE_POOL's comment for how its trigger frequency was derived
-      if(roll<0.43 && towers[c].length<TOWER_H[c]){ towers[c].push({value:rnd(COIN_VALUES),hits:0}); landed=true; }
-      else if(roll<0.47){ special='COLL'; }
-      else if(roll<0.50 && towers[c].some(()=>true)){ special='REPL'; }
-      else if(roll<0.53){ special='HEART'; }
-      else if(roll<0.56){ special='MULT'; multRolled=rnd(MULT_VALUES); }
+      // Card Blueprint D / Config::fs1RollW — weighted pick (placeholder odds).
+      const towerEmpty=towers[c].length===0;
+      const towerFull=towers[c].length>=TOWER_H[c];
+      const roll=pickFs1Roll(towerEmpty, towerFull);
+      noted=roll;
+      if(roll==='COIN'){ towers[c].push({value:rnd(COIN_VALUES),hits:0}); landed=true; }
+      else if(roll==='COLL'){ special='COLL'; }
+      else if(roll==='REPL'){ special='REPL'; }
+      else if(roll==='HEART'){ special='HEART'; }
+      else if(roll==='MULT'){ special='MULT'; multRolled=rnd(MULT_VALUES); }
+      // BLANK → landed false, special null → counter -1
     }
+    noteFs1Roll(c, noted);
 
     // show the incoming special symbol on its reel for a beat before it acts,
     // so a Collector / Replicator / Heart / Multiplier landing is actually
@@ -1924,6 +2130,7 @@ async function bonusStep(){
       } else {
         const sum=towers[c].reduce((a,co)=>a+co.value,0);
         const pay=sum*bet;
+        noteFs1Win(c, sum);
         bonusTotal+=pay;
         log(`Reel ${c+1}: <b>Collector</b> — collected ${R2(sum)}× → ${R2(pay)}. Reel resets to 3 spins.`);
         vfxTowerPay(c,'coll');
@@ -1998,7 +2205,7 @@ async function bonusStep(){
   for(let c=0;c<REELS;c++){
     if(!reelDead[c] && pendingCollector[c] && towers[c].length>0){
       const sum=towers[c].reduce((a,co)=>a+co.value,0);
-      const pay=sum*bet; bonusTotal+=pay;
+      const pay=sum*bet; noteFs1Win(c, sum); bonusTotal+=pay;
       log(`Reel ${c+1}: <b>held Collector</b> fires on its first coin — collected ${R2(sum)}× → ${R2(pay)}.`);
       vfxTowerPay(c,'coll');
       towers[c]=[]; pendingCollector[c]=false; reelSpinsLeft[c]=3;
@@ -2019,7 +2226,7 @@ async function bonusStep(){
     await wait(500);
     for(const c of justFilled){
       const sum=towers[c].reduce((a,co)=>a+co.value,0);
-      const pay=sum*bet; bonusTotal+=pay;
+      const pay=sum*bet; noteFs1Win(c, sum); bonusTotal+=pay;
       log(`Reel ${c+1}: <b>tower full</b> — all coins collected, ${R2(sum)}× → ${R2(pay)}.`);
       towers[c]=[];
     }
@@ -2128,11 +2335,14 @@ function updateSessionUI(){
   set('ssCoinHf', sess.spins? ((sess.collectHits/sess.spins)*100).toFixed(1)+'%' : '—');
   set('ssBonusHit', sess.spins? ((sess.bonuses/sess.spins)*100).toFixed(2)+'%' : '—');
   set('ssBonuses', String(sess.bonuses));
+  set('ssBb1Buys', String(sess.bb1Buys||0));
+  set('ssBb1Hf', sess.bb1Buys? ((sess.bb1Hits/sess.bb1Buys)*100).toFixed(1)+'%' : '—');
   set('ssBet', R2(sess.wagered));
   set('ssWon', R2(sess.won));
   set('ssRtpBase', sess.wagered? ((sess.lineWon/sess.wagered)*100).toFixed(1)+'%' : '—');
   set('ssRtpRespin', sess.wagered? ((sess.respinWon/sess.wagered)*100).toFixed(1)+'%' : '—');
   set('ssRtpBonus', sess.wagered? ((sess.bonusWin/sess.wagered)*100).toFixed(1)+'%' : '—');
+  set('ssRtpBb1', sess.wagered? (((sess.bb1Won||0)/sess.wagered)*100).toFixed(1)+'%' : '—');
   set('ssMax', sess.maxWin? R2(sess.maxWin) : '—');
   set('ssHiBase', sess.hiBase? R2(sess.hiBase) : '—');
   set('ssHiBonus', sess.hiBonus? R2(sess.hiBonus) : '—');
@@ -2143,7 +2353,8 @@ function renderStats(){ updateSessionUI(); renderStatsTab(); }
 function resetSession(){
   sess={spins:0,wagered:0,won:0,collects:0,bonuses:0,bonusWin:0,maxWin:0,cheats:0,
     baseHits:0,lineHits:0,collectHits:0,overallHits:0,
-    lineWon:0,respinWon:0,lastWin:0,lastBonus:0,hiBase:0,hiBonus:0,autoLeft:0,spinLineWin:0};
+    lineWon:0,respinWon:0,lastWin:0,lastBonus:0,hiBase:0,hiBonus:0,autoLeft:0,spinLineWin:0,
+    bb1Buys:0,bb1Hits:0,bb1Won:0,fs1Detail:emptyFs1Detail()};
   updateSessionUI(); log('Session stats reset.');
 }
 
@@ -2250,7 +2461,7 @@ function renderCard(){
       <tr><td>Base grid</td><td>5 × 3 · 30 fixed paylines (L→R)</td></tr>
       <tr><td>Reel motion</td><td>Dropping — top→bottom feel, left→right settle (&lt;1s at 1×)</td></tr>
       <tr><td>Jackpots (HUD)</td><td>Mini 100 · Minor 500 · Major 1000 · Grand 5000 — VFX scaffold</td></tr>
-      <tr><td>Math status</td><td>Synced to <b>cpp/config.hpp</b> board-gen / Coin Respin knobs (Cash-Fall still visual stub)</td></tr>
+      <tr><td>Math status</td><td>Synced to <b>cpp/config.hpp</b> board-gen, Coin Respin, and fs1 Cash-Fall knobs</td></tr>
     </table>
   </div>
   <div class="two">
@@ -2260,18 +2471,65 @@ function renderCard(){
         <p>genBaseBoard order. Pays+wild from Main1/Main2/Bad1/Bad2. Coin cash = BOARD_COIN_VALUE_W. Lone collector or &lt;6 coins without collector clear; exactly 6 coins → Cash-Fall (hard cap ≤6; &gt;6 error).</p>
       </div>
       <div class="bp"><h4>2. Coin Respin</h4>
-        <div class="flow"><span class="chip">CL + ≥1 coin + &lt;6</span><span class="arrow">→</span><span class="chip">${BASE_RESPIN_START} respins</span><span class="arrow">→</span><span class="chip">Collect / Cash-Fall</span></div>
+        <div class="flow"><span class="chip">CL + ≥1 coin + &lt;6</span><span class="arrow">→</span><span class="chip">${BASE_RESPIN_START} respins</span><span class="arrow">→</span><span class="chip">Collect</span></div>
         <p>On entry: strip pays/wild — held CL+CN only; open cells BL or procedural CN (respinCoinCountW 0–3 + RESPIN_COIN_VALUE_W). Reset on new coin. Never upgrades to Cash-Fall. Full board → double × max(1, collectors). Mid-respin MULT/CL not in live C++.</p>
       </div>
-      <div class="bp"><h4>3. Cash-Fall</h4>
-        <div class="flow"><span class="chip">Exactly 6 coins (base)</span><span class="arrow">→</span><span class="chip">Intro 2–3s</span><span class="arrow">→</span><span class="chip">Towers 3–7</span></div>
-        <p>Base spin only (exactly 6 coins; CL optional; &gt;6 fatal). Never from Coin Respin. Visual tower loop; C++ Cash-Fall still stubbed at 0.</p>
+      <div class="bp"><h4>3. fs1 · Cash-Fall</h4>
+        <div class="flow"><span class="chip">Exactly ${HELD_BONUS_TRIGGER} coins (base)</span><span class="arrow">→</span><span class="chip">Same-reel drop</span><span class="arrow">→</span><span class="chip">Towers ${TOWER_H.join('/')}</span></div>
+        <p>Base spin only. Exactly ${HELD_BONUS_TRIGGER} held coins; Collector optional. More than ${HELD_BONUS_TRIGGER} is fatal. Never from Coin Respin. Details below.</p>
       </div>
     </div>
     <div class="card blueprint"><h3>Tower blueprint</h3>
-      <p>Per-reel heights <b>TOWER_H = [3,4,5,6,7]</b> — bottom-aligned; dashed cells are noslot.</p>
+      <p>Per-reel heights <b>TOWER_H = [${TOWER_H.join(',')}]</b> — bottom-aligned; dashed cells are noslot. Board grows to 5 × ${BONUS_ROWS}.</p>
       ${towerMg}
-      <p style="margin-top:10px">Held coins carry bottom-up into the same reel. Fill badge shows capacity.</p>
+      <p style="margin-top:10px">The same ${HELD_BONUS_TRIGGER} base coins stay on their reels and drop to the bottom of each tower, stacking upward. Values and Multiplier hits stay unchanged.</p>
+    </div>
+  </div>
+  <div class="card blueprint"><h3>fs1 · Cash-Fall bonus</h3>
+    <div class="bp"><h4>Trigger and carry</h4>
+      <div class="flow"><span class="chip">Exactly ${HELD_BONUS_TRIGGER} base coins</span><span class="arrow">→</span><span class="chip">Same reel</span><span class="arrow">→</span><span class="chip">Drop to tower bottom</span></div>
+      <p>Triggered only by exactly ${HELD_BONUS_TRIGGER} coins on one base spin. Collector presence does not matter. Those same coins carry over on the reels they landed on and drop to the lowest empty slot of that reel’s tower, stacking upward. Coin values and any Multiplier hits carry over unchanged. Each reel starts with <b>3</b> spins. The bonus total starts at 0.</p>
+    </div>
+    <div class="bp"><h4>Tower board</h4>
+      <p>The board grows to <b>5 × ${BONUS_ROWS}</b>. Tower heights are <b>${TOWER_H.join(' / ')}</b>, reel 1 to reel 5. Rows above a shorter tower are no-slot space. Coins stay where they land and stack upward. Three base rows never overflow a tower.</p>
+    </div>
+    <div class="bp"><h4>Per-reel spin counters</h4>
+      <p>Each reel runs its own counter, starting at 3. A Coin, Collector, Heart, or Multiplier resets that reel to 3. A Blank subtracts 1. A Replicator leaves the counter unchanged. At 0 the reel dies and its tower freezes until a Heart revives it.</p>
+    </div>
+    <div class="bp"><h4>Roll table</h4>
+      <p>One roll per live reel per step. Weights are the live <b>FS1_ROLL_W</b> table (same order as <b>Config::fs1RollW</b>). On an empty tower, Heart and Replicator weights are 0.</p>
+      <table class="spec">
+        <tr><td><b>Symbol</b></td><td><b>Weight</b></td><td><b>Effect</b></td><td><b>Counter</b></td></tr>
+        <tr><td>Coin</td><td>${FS1_ROLL_W[0]}</td><td>Lands in the next empty slot (${Math.min(...COIN_VALUES)}×–${Math.max(...COIN_VALUES)}×). On a full tower, this roll becomes a Collector.</td><td>reset to 3</td></tr>
+        <tr><td>Collector</td><td>${FS1_ROLL_W[1]}</td><td>Pays its tower × bet and empties it. On an empty tower it arms and fires on the reel’s next coin.</td><td>reset to 3</td></tr>
+        <tr><td>Replicator</td><td>${FS1_ROLL_W[2]}</td><td>Needs a coin in its tower. Copies the bottom N coins (N random, 1 to all) into every other tower, dead ones included. On an empty tower this roll becomes a Heart.</td><td>unchanged</td></tr>
+        <tr><td>Heart</td><td>${FS1_ROLL_W[3]}</td><td>Revives one random dead reel that still holds coins, with 3 spins. A dead reel with an empty tower never comes back.</td><td>reset to 3</td></tr>
+        <tr><td>Multiplier</td><td>${FS1_ROLL_W[4]}</td><td>${Math.min(...MULT_VALUES)}×–${Math.max(...MULT_VALUES)}×. Boosts one random eligible coin in its own tower (max ${MAX_MULT_HITS} hits per coin). Still resets with nothing to boost.</td><td>reset to 3</td></tr>
+        <tr><td>Blank</td><td>${FS1_ROLL_W[5]}</td><td>Nothing lands. At 0 spins the reel dies and its tower freezes as it is.</td><td>−1</td></tr>
+      </table>
+      <p>Empty-tower weights: Coin ${FS1_ROLL_W[0]}, Collector ${FS1_ROLL_W[1]}, Replicator 0, Heart 0, Multiplier ${FS1_ROLL_W[4]}, Blank ${FS1_ROLL_W[5]}.</p>
+    </div>
+    <div class="bp"><h4>One bonus step</h4>
+      <p>1. Live reels spin: every reel with spins left draws one result. Dead reels stay frozen.</p>
+      <p>2. Resolve reel 1 → 5, left to right. A Replicator or Heart can change a reel further right before it resolves.</p>
+      <p>3. Armed collectors: on a live reel whose tower now holds a coin, the Collector fires, pays the tower, empties it, and resets to 3.</p>
+      <p>4. Full towers pay: every live tower with no empty slot pays the coin sum × bet and empties.</p>
+      <p>If any reel is still alive, the next step starts. When every reel is dead, the bonus ends.</p>
+    </div>
+    <div class="bp"><h4>Payouts</h4>
+      <p>Money leaves a tower only when a Collector pays that reel, or when that tower fills completely. A Collector pays the coins currently in its tower × bet, then empties it. A full live tower pays the same way at the end of the step. There is no closing collect. Coins still in any tower when every reel is dead are forfeited. The bonus total is then paid and the base game resumes on a fresh board.</p>
+    </div>
+    <div class="bp"><h4>Edge notes</h4>
+      <ul>
+        <li>Dead reels still receive copies. A Replicator can fill a dead reel’s tower. It does not pay until a Heart revives that reel, then it pays at the end of that step.</li>
+        <li>An armed Collector waits and fires on any coin that reaches its reel: a landing, a copy, or a fill. On a dead reel it waits for a revive.</li>
+        <li>A reel revived by a Heart from a reel to its left also gets its own roll in that same step.</li>
+        <li>Coin on a full tower becomes a Collector. Replicator on an empty tower becomes a Heart only as a safety path, because that weight is already 0 while the tower is empty.</li>
+      </ul>
+    </div>
+    <div class="bp"><h4>BB1</h4>
+      <div class="flow"><span class="chip">${BB1_COST_X}× bet</span><span class="arrow">→</span><span class="chip">fs1 directly</span><span class="arrow">→</span><span class="chip">Empty towers</span></div>
+      <p>BB1 costs <b>${BB1_COST_X}×</b> total bet and enters fs1 directly, with no base spin and no carried coins. The same tower rules, roll table, and payouts apply.</p>
     </div>
   </div>
   <div class="card"><h3>Symbols</h3>
@@ -2279,7 +2537,7 @@ function renderCard(){
     <b>Coin / Collector / Replicator / Mult / Heart / Blank</b> — features. No H4.</p>
   </div>
   <div class="card"><h3>Bonus Buy / Xpress</h3>
-    <p>Menu entries are <b>empty scaffolds</b> — costs and packs labeled awaiting math. Do not invent weights here.</p>
+    <p><b>BB1</b> costs <b>${BB1_COST_X}×</b> total bet and buys straight into fs1 with empty towers. Other buy / Xpress entries stay unlabeled until their costs are set.</p>
   </div>`;
 }
 
@@ -2314,7 +2572,8 @@ function renderStatsTab(){
       <div class="kbox"><div class="l">Bonuses</div><div class="n">${sess.bonuses}</div></div>
       <div class="kbox"><div class="l">Biggest win</div><div class="n a">${sess.maxWin?R2(sess.maxWin):'—'}</div></div>
     </div>
-  </div>`;
+  </div>`
+  + fs1DetailHtml(sess.fs1Detail);
   const go=document.getElementById('simGo');
   if(go) go.onclick=()=>runVisualSim(+document.getElementById('simN').value);
 }
@@ -2389,9 +2648,31 @@ document.getElementById('tabCard').onclick=()=>showTab('Card');
 document.getElementById('tabStats').onclick=()=>showTab('Stats');
 document.getElementById('betDown').onclick=()=>{ if(busy||inBonus) return; betIdx=Math.max(0,betIdx-1); bet=BETS[betIdx]; setMeters(0); renderPaytable(); };
 document.getElementById('betUp').onclick=()=>{ if(busy||inBonus) return; betIdx=Math.min(BETS.length-1,betIdx+1); bet=BETS[betIdx]; setMeters(0); renderPaytable(); };
+async function buyBb1(){
+  if(busy || inBonus || inBaseRespin) return;
+  const cost=stakeBb1();
+  if(balance<cost){ log('<b>BB1</b> — insufficient balance.'); return; }
+  document.getElementById('ovBuy').classList.remove('on');
+  busy=true; document.getElementById('spin').disabled=true;
+  balance-=cost;
+  sess.spins++; sess.wagered+=cost; sess.bb1Buys=(sess.bb1Buys||0)+1;
+  fs1BonusFromBb1=true;
+  held={}; lockedCollectorCells={}; basePendingCollectorCount=0;
+  log(`<b>BB1 buy</b> — ${BB1_COST_X}× stake → fs1 (empty carry).`);
+  setMeters(0); updateSessionUI();
+  const before=sess.bonusWin;
+  await startBonus();
+  const gained=sess.bonusWin-before;
+  sess.bb1Won=(sess.bb1Won||0)+gained;
+  if(gained>0) sess.bb1Hits=(sess.bb1Hits||0)+1;
+  updateSessionUI();
+  busy=false; document.getElementById('spin').disabled=false;
+}
 document.getElementById('spin').onclick=doSpin;
 document.getElementById('buyBtn').onclick=()=>document.getElementById('ovBuy').classList.add('on');
 document.getElementById('xpressBtn').onclick=()=>document.getElementById('ovBuy').classList.add('on');
+const buyBb1Btn=document.getElementById('buyBb1');
+if(buyBb1Btn) buyBb1Btn.onclick=buyBb1;
 document.getElementById('buyCancel').onclick=()=>document.getElementById('ovBuy').classList.remove('on');
 document.getElementById('ssReset').onclick=resetSession;
 document.getElementById('autoBtn').onclick=()=>{

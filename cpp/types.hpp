@@ -26,10 +26,18 @@ constexpr double MAX_WIN_X = 10000.0;
 /** Per-reel Cash-Fall tower capacities (proto TOWER_H). */
 constexpr std::array<int, COLS> TOWER_H = {{3, 4, 5, 6, 7}};
 
-constexpr int HELD_BONUS_TRIGGER = 6; // exactly 6 held coins on base → Cash-Fall (CL optional; >6 is fatal)
+constexpr int HELD_BONUS_TRIGGER = 6; // exactly 6 held base coins → fs1 (never 6+; >6 fatal)
 constexpr int BASE_RESPIN_START = 3;  // Coin Respin counter
-constexpr int BONUS_REEL_SPINS = 3;   // per-reel Cash-Fall spins
+constexpr int BONUS_REEL_SPINS = 3;   // per-reel fs1 / Cash-Fall spins (design-card default; retunable)
 constexpr int MAX_MULT_HITS = 3;      // per-coin multiplier boost cap
+
+/**
+ * BB1 buy cost × total bet (1 unit = 1× total bet).
+ * Default authored value: 75 units → 75× bet.
+ * BB1_COST_X_UNSET (0) remains the sentinel for "not set".
+ */
+constexpr double BB1_COST_X_UNSET = 0.0;
+constexpr double BB1_COST_X = 75.0;
 
 /**
  * Symbol list (math ids). Proto labels in comments.
@@ -114,13 +122,15 @@ struct LineWin {
 struct RoundResult {
   double lineWin = 0.0;    // credits
   double collectWin = 0.0; // base collector / full-board collect credits
-  double bonusWin = 0.0;   // Cash-Fall credits
+  double bonusWin = 0.0;   // fs1 / Cash-Fall credits
   double total = 0.0;
   double totalX = 0.0;
   double featureX = 0.0;
   int heldAtEnd = 0;
+  int fs1Steps = 0;        // fs1 state-machine steps resolved
   bool coinRespin = false;
-  bool cashFall = false;
+  bool cashFall = false;   // fs1 entered (natural exactly-6 or buy/force)
+  bool bb1Buy = false;     // entered fs1 via BB1 buy (no base spin)
   bool winCapReached = false;
   Board board{};
 };
@@ -129,14 +139,16 @@ struct RoundResult {
  * Sim / weight-pack modes.
  * Main = ordinary base spin pack.
  * Respin = coin-range pack (blank / coin / mult / collector).
- * CashFall = Cash-Fall Bonus procedural / pack scaffold.
+ * CashFall / FS1 = force / isolate natural fs1 path (no base).
+ * BB1 = buy-bonus → enters fs1 directly (cost = bb1CostX, default 75×).
  */
-enum class SimMode { Main, Respin, CashFall };
+enum class SimMode { Main, Respin, CashFall, BB1 };
 
 inline const char* modeName(SimMode m) {
   switch (m) {
     case SimMode::Respin: return "respin";
-    case SimMode::CashFall: return "cashfall";
+    case SimMode::CashFall: return "cashfall"; // alias: fs1 force/isolate
+    case SimMode::BB1: return "bb1";
     case SimMode::Main:
     default: return "main";
   }

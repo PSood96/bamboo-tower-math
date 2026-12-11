@@ -17,28 +17,171 @@ inline double popVariance(double sum, double sum2, long long n) {
   return v > 0.0 ? v : 0.0;
 }
 
+constexpr int kFs1SymCount = 6; // Coin, Collector, Replicator, Heart, Mult, Blank
+
+inline const char* fs1SymName(int i) {
+  static const char* names[kFs1SymCount] = {
+      "coin", "collector", "replicator", "heart", "multiplier", "blank"};
+  if (i < 0 || i >= kFs1SymCount) return "?";
+  return names[i];
+}
+
 /**
- * Lightweight stats accumulator (wild-descent shape, Cash-Fall labels).
- * Expanded detail bands land with full engine sections later.
+ * Per-bonus scratch, merged into Fs1BonusStats after each fs1 feature.
+ * Symbol counts are resolved rolls (Coin-on-full → Collector, etc.).
+ */
+struct Fs1BonusTrace {
+  double winX[COLS]{};
+  long long rolls[COLS]{};
+  long long sym[COLS][kFs1SymCount]{};
+  bool seen[COLS][kFs1SymCount]{};
+  int steps = 0;
+
+  void noteRoll(int reel, int symIdx) {
+    if (reel < 0 || reel >= COLS) return;
+    if (symIdx < 0 || symIdx >= kFs1SymCount) return;
+    rolls[reel]++;
+    sym[reel][symIdx]++;
+    seen[reel][symIdx] = true;
+  }
+
+  void noteWin(int reel, double x) {
+    if (reel < 0 || reel >= COLS) return;
+    winX[reel] += x;
+  }
+};
+
+enum class Fs1Entry { Natural = 0, Force = 1, Bb1 = 2 };
+
+/** Accumulated fs1 bonus-game stats, pooled across every entry into fs1. */
+struct Fs1BonusStats {
+  long long bonuses = 0;
+  long long entriesNatural = 0;
+  long long entriesForce = 0;
+  long long entriesBb1 = 0;
+  double winX[COLS]{};
+  long long rolls[COLS]{};
+  long long sym[COLS][kFs1SymCount]{};
+  long long seenBonus[COLS][kFs1SymCount]{};
+  long long seenAny[kFs1SymCount]{};
+  int maxSpins[COLS]{};
+  long long sumSteps = 0;
+  int maxSteps = 0;
+
+  void absorb(const Fs1BonusTrace& t, Fs1Entry entry = Fs1Entry::Natural) {
+    bonuses++;
+    if (entry == Fs1Entry::Bb1) entriesBb1++;
+    else if (entry == Fs1Entry::Force) entriesForce++;
+    else entriesNatural++;
+    sumSteps += t.steps;
+    if (t.steps > maxSteps) maxSteps = t.steps;
+    bool any[kFs1SymCount]{};
+    for (int c = 0; c < COLS; ++c) {
+      winX[c] += t.winX[c];
+      rolls[c] += t.rolls[c];
+      if (static_cast<int>(t.rolls[c]) > maxSpins[c])
+        maxSpins[c] = static_cast<int>(t.rolls[c]);
+      for (int s = 0; s < kFs1SymCount; ++s) {
+        sym[c][s] += t.sym[c][s];
+        if (t.seen[c][s]) {
+          seenBonus[c][s]++;
+          any[s] = true;
+        }
+      }
+    }
+    for (int s = 0; s < kFs1SymCount; ++s)
+      if (any[s]) seenAny[s]++;
+  }
+
+  void add(const Fs1BonusStats& o) {
+    bonuses += o.bonuses;
+    entriesNatural += o.entriesNatural;
+    entriesForce += o.entriesForce;
+    entriesBb1 += o.entriesBb1;
+    sumSteps += o.sumSteps;
+    if (o.maxSteps > maxSteps) maxSteps = o.maxSteps;
+    for (int c = 0; c < COLS; ++c) {
+      winX[c] += o.winX[c];
+      rolls[c] += o.rolls[c];
+      if (o.maxSpins[c] > maxSpins[c]) maxSpins[c] = o.maxSpins[c];
+      for (int s = 0; s < kFs1SymCount; ++s) {
+        sym[c][s] += o.sym[c][s];
+        seenBonus[c][s] += o.seenBonus[c][s];
+      }
+    }
+    for (int s = 0; s < kFs1SymCount; ++s) seenAny[s] += o.seenAny[s];
+  }
+
+  double avgWinReel(int c) const {
+    if (bonuses <= 0 || c < 0 || c >= COLS) return 0.0;
+    return winX[c] / static_cast<double>(bonuses);
+  }
+
+  double avgSpinsReel(int c) const {
+    if (bonuses <= 0 || c < 0 || c >= COLS) return 0.0;
+    return static_cast<double>(rolls[c]) / static_cast<double>(bonuses);
+  }
+
+  double avgSpinsOverall() const {
+    if (bonuses <= 0) return 0.0;
+    long long total = 0;
+    for (int c = 0; c < COLS; ++c) total += rolls[c];
+    return static_cast<double>(total) / static_cast<double>(bonuses);
+  }
+
+  double avgSteps() const {
+    if (bonuses <= 0) return 0.0;
+    return static_cast<double>(sumSteps) / static_cast<double>(bonuses);
+  }
+
+  long long rollsReel(int c) const {
+    if (c < 0 || c >= COLS) return 0;
+    return rolls[c];
+  }
+
+  long long rollsOverall() const {
+    long long total = 0;
+    for (int c = 0; c < COLS; ++c) total += rolls[c];
+    return total;
+  }
+
+  long long symOverall(int s) const {
+    long long n = 0;
+    if (s < 0 || s >= kFs1SymCount) return 0;
+    for (int c = 0; c < COLS; ++c) n += sym[c][s];
+    return n;
+  }
+};
+
+/**
+ * Lightweight stats accumulator (wild-descent shape, Cash-Fall / fs1 / BB1 labels).
  */
 struct Stats {
+  Fs1BonusStats fs1Bonus{};
   long long spins = 0;
   double staked = 0.0;
   double stakeX = 1.0;
   double baseWon = 0.0;     // line wins
   double collectWon = 0.0;  // collector / full-board collects
-  double featureWon = 0.0;  // Cash-Fall
+  double featureWon = 0.0;  // fs1 / Cash-Fall (natural + force)
+  double bb1Won = 0.0;      // BB1-buy path fs1 credits (separate from natural)
+
   // Hit-frequency counters (paid-spin denominators = spins):
   //   hits          — overall: lineWin > 0 and/or collectWin > 0
   //   baseHits      — line win: lineWin > 0
   //   collectHits   — base coin/collect: collectWin > 0 (Coin Respin path)
+  //   fs1Hits       — natural/force fs1 with bonusWin > 0
+  //   bb1Hits       — BB1 buy with bonusWin > 0
   long long hits = 0;
   long long baseHits = 0;
   long long collectHits = 0;
+  long long fs1Hits = 0;
+  long long bb1Hits = 0;
   long long collectTrig = 0;
   long long coinRespinTrig = 0;
-  long long cashFallTrig = 0;
-  long long featureTrig = 0; // alias for cashFallTrig in reports
+  long long cashFallTrig = 0; // natural/force fs1 entries
+  long long featureTrig = 0;  // alias for cashFallTrig in reports
+  long long bb1Trig = 0;      // BB1 buy entries
   double bestX = 0.0;
   double biggestFeatX = 0.0;
   HitWin maxWinCap{};
@@ -49,9 +192,11 @@ struct Stats {
   /**
    * Per-paid-spin ×bet moments (population Var = E[X²] − E[X]²).
    *   sumX        — total return (line + collect + feature, after cap)
-   *   sumBaseX    — base game = line + collect (excludes Cash-Fall)
+   *   sumBaseX    — base game = line + collect (excludes fs1)
    *   sumLineX    — line wins only
    *   sumCollectX — base coin / Coin Respin collect only
+   *   sumFeatX    — fs1 ×bet (natural/force path credits)
+   *   sumBb1X     — BB1-buy fs1 ×bet
    */
   double sumX = 0.0;
   double sumX2 = 0.0;
@@ -61,27 +206,32 @@ struct Stats {
   double sumLineX2 = 0.0;
   double sumCollectX = 0.0;
   double sumCollectX2 = 0.0;
+  double sumFeatX = 0.0;
+  double sumFeatX2 = 0.0;
+  double sumBb1X = 0.0;
+  double sumBb1X2 = 0.0;
   long long paidCount = 0;
 
   void reset() { *this = Stats{}; }
 
   double varianceTotal() const { return popVariance(sumX, sumX2, paidCount); }
-  /** Var of base-game ×bet (line + collect) per paid spin. */
   double varianceBase() const { return popVariance(sumBaseX, sumBaseX2, paidCount); }
-  /** Var of line ×bet per paid spin. */
   double varianceLine() const { return popVariance(sumLineX, sumLineX2, paidCount); }
-  /** Var of base coin/collect ×bet per paid spin. */
   double varianceCollect() const {
     return popVariance(sumCollectX, sumCollectX2, paidCount);
   }
+  double varianceFs1() const { return popVariance(sumFeatX, sumFeatX2, paidCount); }
+  double varianceBb1() const { return popVariance(sumBb1X, sumBb1X2, paidCount); }
 
   /**
    * @param totalX   capped total ×bet for the paid spin
-   * @param lineX    line-win ×bet (also drives base_win_range)
+   * @param lineX    line-win ×bet
    * @param collectX Coin Respin collect ×bet
-   * @param featX    Cash-Fall ×bet
+   * @param featX    fs1 ×bet (natural / cashfall-force; 0 on pure BB1 row use bb1X)
+   * @param bb1X     BB1-buy fs1 ×bet (0 on main/natural path)
    */
-  void recordSpin(double totalX, double lineX, double collectX, double featX) {
+  void recordSpin(double totalX, double lineX, double collectX, double featX,
+                  double bb1X = 0.0) {
     const double baseGameX = lineX + collectX;
     sumX += totalX;
     sumX2 += totalX * totalX;
@@ -91,10 +241,15 @@ struct Stats {
     sumLineX2 += lineX * lineX;
     sumCollectX += collectX;
     sumCollectX2 += collectX * collectX;
+    sumFeatX += featX;
+    sumFeatX2 += featX * featX;
+    sumBb1X += bb1X;
+    sumBb1X2 += bb1X * bb1X;
     paidCount++;
 
     if (totalX > bestX) bestX = totalX;
-    if (featX > biggestFeatX) biggestFeatX = featX;
+    const double featBest = featX > bb1X ? featX : bb1X;
+    if (featBest > biggestFeatX) biggestFeatX = featBest;
     const int wi = winRangeIndex(totalX);
     if (wi >= 0 && wi < kWinRangeCount) {
       winRange[wi].hits++;
@@ -115,13 +270,17 @@ struct Stats {
     baseWon = round2(baseWon + o.baseWon);
     collectWon = round2(collectWon + o.collectWon);
     featureWon = round2(featureWon + o.featureWon);
+    bb1Won = round2(bb1Won + o.bb1Won);
     hits += o.hits;
     baseHits += o.baseHits;
     collectHits += o.collectHits;
+    fs1Hits += o.fs1Hits;
+    bb1Hits += o.bb1Hits;
     collectTrig += o.collectTrig;
     coinRespinTrig += o.coinRespinTrig;
     cashFallTrig += o.cashFallTrig;
     featureTrig += o.featureTrig;
+    bb1Trig += o.bb1Trig;
     if (o.bestX > bestX) bestX = o.bestX;
     if (o.biggestFeatX > biggestFeatX) biggestFeatX = o.biggestFeatX;
     maxWinCap.hits += o.maxWinCap.hits;
@@ -134,7 +293,12 @@ struct Stats {
     sumLineX2 += o.sumLineX2;
     sumCollectX += o.sumCollectX;
     sumCollectX2 += o.sumCollectX2;
+    sumFeatX += o.sumFeatX;
+    sumFeatX2 += o.sumFeatX2;
+    sumBb1X += o.sumBb1X;
+    sumBb1X2 += o.sumBb1X2;
     paidCount += o.paidCount;
+    fs1Bonus.add(o.fs1Bonus);
     for (int i = 0; i < kWinRangeCount; ++i) {
       winRange[i].hits += o.winRange[i].hits;
       winRange[i].won = round2(winRange[i].won + o.winRange[i].won);

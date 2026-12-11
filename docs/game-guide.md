@@ -19,10 +19,11 @@ This guide describes **how the game is supposed to play** (proto) and **what the
 | Default stake | `Config::bet = 1.0` (`BET`) |
 | Max win | `Config::maxWinX = 10000.0` (`MAX_WIN_X`) |
 | Cash-Fall towers | Heights `{3,4,5,6,7}` per reel (`TOWER_H`) → bonus grid **7** rows (`BONUS_ROWS`) |
-| Bonus trigger threshold | **Exactly 6** held coins on **base** (`HELD_BONUS_TRIGGER`; CL optional; >6 fatal) |
+| Bonus trigger threshold | **Exactly 6** held coins on **base** (`HELD_BONUS_TRIGGER`; CL optional; never 6+; >6 fatal) |
 | Coin Respin start | **3** respins (`BASE_RESPIN_START`) |
-| Per-reel Cash-Fall spins | **3** (`BONUS_REEL_SPINS`) |
+| Per-reel fs1 spins | **3** (`BONUS_REEL_SPINS`) |
 | Mult boost cap | **3** hits per coin (`MAX_MULT_HITS`) |
+| BB1 cost ×bet | **75×** total bet (`Config::bb1CostX = 75`; 1 unit = 1×) |
 
 **Sim modes** (`SimMode` in `cpp/types.hpp`):
 
@@ -30,9 +31,10 @@ This guide describes **how the game is supposed to play** (proto) and **what the
 |------|-----|------------|
 | `Main` | `--mode main` | Paid base round via `playBaseRound` |
 | `Respin` | `--mode respin` | Same base path; pack slot for future coin-respin isolation |
-| `CashFall` | `--mode cashfall` | Jump to `playCashFallBuy` (**stub → 0**) |
+| `CashFall` | `--mode cashfall` / `fs1` | Force/isolate fs1 (empty carry) via `playCashFallBuy` |
+| `BB1` | `--mode bb1` | Buy → fs1 directly (`playBb1Buy`; stake 75×) |
 
-Entry: `cpp/main.cpp` → `runSim` (`cpp/sim.hpp`) → `playSpin` → `playBaseRound` / `playCashFallBuy`.
+Entry: `cpp/main.cpp` → `runSim` (`cpp/sim.hpp`) → `playSpin` → `playBaseRound` / `playCashFallBuy` / `playBb1Buy`.
 
 ---
 
@@ -109,14 +111,18 @@ playSpin(Main|Respin)
        ├─ lock coins + collectors (held)
        ├─ requireBaseBoardCoinCap (fatal if >6 coins)
        ├─ branch:
-       │    ├─ exactly 6 coins → Cash-Fall stub (CL optional; kept if present; bonusWin=0)
+       │    ├─ exactly 6 coins → playFs1 (CL optional; same 6 coins cascade
+       │    │     same-reel → tower bottoms; values unchanged)
        │    ├─ <6 + collector + ≥1 coin → playCoinRespin
-       │    │     └─ never upgrades to Cash-Fall (any coin count)
+       │    │     └─ never upgrades to fs1 (any coin count)
        │    └─ else clear transient coins / lone collector
        └─ clamp to maxWinX
+
+playSpin(CashFall|fs1) → playCashFallBuy → playFs1 (empty carry)
+playSpin(BB1)          → playBb1Buy     → playFs1 (empty carry; stake 75×)
 ```
 
-`playBaseRound` credits **line wins + Coin Respin collect**. `bonusWin` stays 0 until Cash-Fall is implemented. `res.heldAtEnd` is 0 after a completed collect (or cleared transient path); Cash-Fall stub leaves held coins (and collector if present) on the board for carry.
+`playBaseRound` credits **line wins + Coin Respin collect + fs1**. After fs1, held feature cells are cleared (`heldAtEnd = 0`).
 
 ### 4.2 Board generation — `genBaseBoard`
 
@@ -294,7 +300,7 @@ With stock defaults (`pCollectorLand=0.2`, `coinCountW={50,25,15,10,5,4,1}`, Mai
 
 ## 6. Feature design (proto + C++ status)
 
-The HTML proto is the design source for hold / respin / bonus. **Coin Respin is live** in `playBaseRound` via `playCoinRespin` (`cpp/bonus_game.hpp`). **Cash-Fall remains stubbed**.
+The HTML proto is the design source for hold / respin / bonus. **Coin Respin** and **fs1 (Cash-Fall)** are live in C++ (`cpp/bonus_game.hpp`).
 
 ### 6.1 After a base board exists
 
@@ -302,13 +308,13 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin is 
 2. Newly landed **coins** are candidates to hold; **collector** arms Coin Respin when under threshold.
 3. Branch (implemented in `playBaseRound`):
    - Base hard cap: **>6 coins is fatal** (`requireBaseBoardCoinCap`). Gen clamps count to **0..6**.
-   - **Exactly 6 held coins** → **Cash-Fall** flag (collector **optional**; kept if present). Bonus loop still returns 0.
-   - Else if **&lt;6** held: **collector landed** with **≥1** coin → **Coin Respin** (collector arms; **never** upgrades to Cash-Fall; pays when respins end).
+   - **Exactly 6 held coins** → **fs1** (collector **optional**; kept on entry). Those **same 6 coins** cascade on their **own reel** into the **lowest empty tower slots** (values + mult hits unchanged). Never “6+”.
+   - Else if **&lt;6** held: the base board has **≥1 Collector symbol** and **≥1** coin → **Coin Respin** (collector arms; **never** upgrades to fs1; pays when respins end). The land flag alone is not enough. The respin board does **not** start another respin from its own result; one session continues until respins expire or the board fills.
    - Else → ordinary end; transient coins / lone collector clear (collector alone does **not** trigger).
 
 ### 6.2 Coin Respin (live)
 
-**Trigger (C++):** collector present **and** held/placed coins **≥ 1** and **&lt; 6**.
+**Trigger (C++):** base board has a Collector symbol **and** held/placed coins **≥ 1** and **&lt; 6**. Every respin start board must still show that Collector. A respin result does not open a new respin session.
 - Start with **3** respins (`BASE_RESPIN_START` / `cfg.baseRespinStart`); reset when a new **coin** lands (mid-respin MULT not wired).
 - **Never** triggers Cash-Fall during or after Coin Respin, regardless of coin count.
 - Armed collectors each sweep the **full** held sum when the feature ends (independent sweeps if multiple).
@@ -359,22 +365,29 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin is 
 
 **Entry:** `playCoinRespin` ← `playBaseRound` after `evaluateLines`.
 
-### 6.3 Cash-Fall Bonus (proto; C++ stub)
+### 6.3 fs1 / Cash-Fall Bonus (live)
 
-- Trigger: **exactly 6 held coins on a base spin only** (collector optional), or future buy / `--mode cashfall`. **Never** from Coin Respin. Base board must never exceed 6 coins.
-- Coins are counted **apart from** the collector; if a collector is present it is **kept**.
-- Held coins **carry** into same-reel tower slots (bottom-up).
+- Trigger: **exactly 6 held coins on a base spin only** (collector optional), or `--mode cashfall|fs1` / **BB1** buy. **Never** from Coin Respin. **Never 6+** — base >6 is fatal.
+- Coins counted **apart from** the collector; CL kept on entry if present.
+- **Carry-over:** the **same 6 base coins**, **same reel**, **cascade/fall** into the **lowest empty** tower slots (bottom→top seed order). **Values + mult hits unchanged**.
 - Per-reel tower capacities `TOWER_H = {3,4,5,6,7}`; board grows to 7 rows.
-- Each live reel starts with **3** spins; dead when spins exhausted (revives possible via Heart).
-- Specials (proto roll design; pack knobs `pCoinLand` / `pCollector` / … on `ModeWeightPack` reserved, currently 0):
-  - **Coin** — stack into tower if capacity remains; may reset spins.
-  - **COLL** — collect that reel’s tower (or arm if empty).
-  - **REPL** — replicator (copy behavior per proto).
-  - **HEART** — revive a dead reel that still has something to play for.
-  - **MULT** — boost a tower coin (same hit cap idea).
+- Each live reel starts with **3** spins (`bonusReelSpins`).
+- Per-step (L→R): roll → resolve; then armed collectors; then full-tower pays.
+- Roll table `Config::fs1RollW` (card placeholder **43/4/3/3/3/44** — Coin/Coll/Repl/Heart/Mult/Blank). Empty tower: Heart=0 & Replicator=0; Coin on full → Collector.
+- Coin cash: proto `COIN_VALUES()`; Mult: `MULT_VALUES()`; max **3** hits/coin.
 - End: all reels dead → **leftover tower coins forfeited** (no closing collect).
+- **BB1:** buys straight into fs1 with empty carry; `bb1CostX = **75**` (stake = 75 × total bet). BB1 RTP/HF/variance use that stake as the denominator.
 
-**C++ status:** natural exactly-6 base coins sets `res.cashFall` and keeps CN (and CL if present) on the board; `playCashFall` / `playCashFallBuy` still return **zero** (no tower credit).
+**Card vs proto disagreements / open items** (reported, not invented):
+
+| Topic | Card | Proto / engine |
+|-------|------|----------------|
+| Trigger | “6+” | **Exactly 6** (base hard cap; user clarification) |
+| Bonus RTP aim | ~66% of total | Proto comment historically ~46% bucket |
+| Coin on full tower | → Collector | Older cumulative roll could no-op; **engine follows card** |
+| Empty-tower Heart/Repl | both 0% | Older proto zeroed Repl only; **engine follows card** |
+| Coin / Mult value sets | “0.25x–5x” / “2x–8x” | Discrete proto `COIN_VALUES` / `MULT_VALUES` lists |
+| BB1 cost | — | **75×** total bet (user-set) |
 
 ---
 
@@ -389,8 +402,9 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin is 
 | 30-line eval + paytable | Live | `evaluateLines`, `paytableTotalBet`, `PAYLINES()` |
 | `REELSETS()` Main weights | Authored (WD paste; H4 omitted) | `REELSETS()` — do not retune unless asked |
 | Respin1 / Bonus1 weights | Empty zeros | until authored |
-| Coin Respin loop | **Live** (procedural coin knobs; no Cash-Fall upgrade) | `playCoinRespin` ← `playBaseRound` |
-| Cash-Fall loop | Stub | `playCashFall` → 0; trigger = exactly 6 coins on base only (CL optional; >6 fatal) |
+| Coin Respin loop | **Live** (no fs1 upgrade) | `playCoinRespin` ← `playBaseRound` |
+| fs1 / Cash-Fall loop | **Live** (card roll knobs + proto values) | `playFs1` ← base exactly-6 / BB1 / cashfall |
+| BB1 buy | **Live** (75× stake) | `playBb1Buy` / `--mode bb1` |
 | Mid-respin MULT / extra CL | Stub | no knobs this pass |
 
 ---
@@ -404,8 +418,10 @@ Paid-spin hit frequencies (denominator = `spins`) are aggregated in `Stats` / `S
 | `overall_hit_freq` | `hits` / `hitRate` | `lineWin > 0` **and/or** `collectWin > 0` |
 | `line_hit_freq` | `baseHits` / `lineHitRate` | `lineWin > 0` |
 | `base_coin_hit_freq` | `collectHits` / `baseCoinHitRate` | `collectWin > 0` (Coin Respin collect on base path) |
+| `fs1_hit_freq` | `fs1Hits` / `fs1HitRate` | natural/force fs1 with `bonusWin > 0` |
+| `bb1_hit_freq` | `bb1Hits` / `bb1HitRate` | BB1 buy with `bonusWin > 0` |
 
-Cash-Fall `bonusWin` is **not** part of these three HF definitions (still stubbed at 0). Existing RTP rows (`base_lines`, `collect`, `coin_respin`, …) are unchanged; trigger rate for Coin Respin remains `collect` / `coin_respin`.
+RTP rows include `fs1` / `cashfall` (natural/force) and separate `bb1`. Coin Respin trigger rate remains `collect` / `coin_respin`.
 
 ## 8b. Sim variance reporting
 
@@ -414,11 +430,17 @@ Population Var(win/bet) per paid spin (`E[X²] − E[X]²`), aggregated in `Stat
 | Label | Method | Definition |
 |-------|--------|------------|
 | `total_variance` | `varianceTotal()` | Var(total ×bet) |
-| `base_variance` | `varianceBase()` | Var(line + collect ×bet); excludes Cash-Fall |
+| `base_variance` | `varianceBase()` | Var(line + collect ×bet); excludes fs1 |
 | `line_variance` | `varianceLine()` | Var(line ×bet) |
 | `base_coin_variance` | `varianceCollect()` | Var(collect ×bet) — Coin Respin collect |
+| `fs1_variance` | `varianceFs1()` | Var(fs1 ×bet) |
+| `bb1_variance` | `varianceBb1()` | Var(BB1-buy fs1 ×bet) |
 
-Moments accumulate in `Stats::recordSpin` (`sumX` / `sumBaseX` / `sumLineX` / `sumCollectX` + squares, `paidCount`). Same metric as wild-descent / board-expander.
+Moments accumulate in `Stats::recordSpin` (`sumX` / `sumBaseX` / `sumLineX` / `sumCollectX` / `sumFeatX` / `sumBb1X` + squares, `paidCount`).
+
+## 8c. fs1 bonus-game detail
+
+BB1 is an entry into the same fs1 bonus, so bonus detail is pooled in one place for every entry. `fs1` lists the pooled entry count, then `entries_natural` and `entries_bb1`. Forced `--mode cashfall|fs1` entries are also counted as `entries_force` when that mode is used. `fs1_win` is average ×bet by reel 1–5, then overall. `fs1_odds` is reel 1–5 then overall: `odds_pct` is the share of rolls, `avg_x` is occurrences per bonus, and `rtp_pct` is the share of bonuses where the symbol appeared. `fs1_spins` is reel 1–5 then overall: `avg_x` is average spins and `hits` is the max; overall `hits` is max steps and `avg_x` is average rolls per bonus. The `steps` row stores max steps in `hits` and average steps in `avg_x`. Wins are collector and full-tower payouts attributed to the reel that pays. Symbol counts use the resolved roll (Coin on a full tower counts as Collector). Summary still keeps BB1 RTP, hit frequency, and variance against the 75× stake, and natural fs1 RTP on the main path. The same pooled block prints on stderr after the variance summary. The proto Stats tab shows one session block, with natural and BB1 entry counts.
 
 ## 9. How to run
 

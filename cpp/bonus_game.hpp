@@ -1,33 +1,27 @@
 #pragma once
 
 /**
- * Bamboo Tower Cash-Fall Bonus (+ Coin Respin).
+ * Bamboo Tower — Coin Respin + fs1 (Cash-Fall towers) + BB1 buy.
  *
- * Coin Respin (base feature, live):
- *   - Trigger: Collector + ≥1 coin with <6 held coins (wired from playBaseRound)
- *   - Board view: ≥1 held CL; held cells are CL/CN only; open cells BL or CN
- *     (trigger-spin pays/wild stripped on entry — no normals visible)
- *   - Open cells: procedural new-coin landings (not Respin1 reel weights)
- *   - New coins / step: count 0..3 via Config::respinCoinCountW; cash from
- *     RESPIN_COIN_VALUE_W(); only on open (non-held) cells
- *   - 3 respins, reset when a new coin lands (MULT mid-respin not wired yet)
- *   - Never upgrades to Cash-Fall (any coin count mid/after respin)
- *   - Armed collectors sweep held total when respins end
- *   - Full locked board (no open cells) → double collect × max(1, collectors)
+ * Coin Respin (base feature, live): unchanged — never upgrades to fs1.
  *
- * Cash-Fall Bonus:
- *   - Trigger: exactly 6 held coins on a base spin only (collector optional)
- *   - Base board hard cap: >6 coins is a fatal error (gen clamps to 0..6)
- *   - Never triggers during or after Coin Respin
- *   - Coins counted apart from collector; collector kept if present
- *   - Per-reel towers height TOWER_H = {3,4,5,6,7}; board grows to 7 rows
- *   - Held coins carry into same-reel tower slots (bottom-up)
- *   - Each live reel starts with 3 spins; reset on new coin / specials
- *   - Specials: COLL (collect tower or arm), REPL (copy), HEART (revive),
- *     MULT (boost a tower coin)
- *   - End: all reels dead → leftover tower coins forfeited (no closing collect)
- *
- * Cash-Fall step loop remains stubbed (playCashFall → 0).
+ * fs1 / Cash-Fall Bonus (card Blueprint C/D + cashfall proto):
+ *   - Natural trigger: exactly 6 held coins on a base spin only (CL optional).
+ *     Never "6+" — base >6 is a fatal error; trigger equality is exact.
+ *   - Never from Coin Respin.
+ *   - BB1 buy: enters fs1 directly with no base spin / empty carry
+ *     (Config::bb1CostX default 75× total bet).
+ *   - Towers: heights TOWER_H={3,4,5,6,7}; board grows to 7 rows.
+ *   - Carry: the same 6 base coins, same reel, cascade/fall into the lowest
+ *     empty tower slots (bottom-up stack). Values + mult hits unchanged.
+ *   - Per-reel 3-spin counters (Config::bonusReelSpins).
+ *   - Per-step: live reels roll L→R; armed collectors; full-tower pays.
+ *   - Roll table (Config::fs1RollW — card placeholder 43/4/3/3/3/44):
+ *       Coin / Collector / Replicator / Heart / Mult / Blank
+ *     Card edges: Coin on full tower → Collector; empty tower → Heart=0 &
+ *     Replicator=0 (and Replicator-on-empty would become Heart).
+ *   - Coin cash: proto COIN_VALUES(); Mult: proto MULT_VALUES().
+ *   - End: all reels dead → leftover tower coins forfeited (no closing collect).
  */
 
 #include "config.hpp"
@@ -42,20 +36,27 @@
 namespace bambootower {
 
 struct FeatureResult {
-  double boardX = 0.0;  // × total bet from Cash-Fall
-  int steps = 0;        // bonus steps / reel spins resolved
+  double boardX = 0.0;  // × total bet from fs1
+  int steps = 0;
   int towersCashed = 0;
   bool winCapReached = false;
 };
 
 struct CoinRespinResult {
-  double collectX = 0.0; // × total bet paid by collect / full-board
-  int steps = 0;         // respin steps resolved
-  int heldAtEnd = 0;     // held coins after feature (0 when collected)
+  double collectX = 0.0;
+  int steps = 0;
+  int heldAtEnd = 0;
   int armedCollectors = 0;
   bool fullBoard = false;
-  bool cashFall = false; // unused: Cash-Fall never triggers from Coin Respin
+  bool cashFall = false; // unused: fs1 never triggers from Coin Respin
   Board board{};
+};
+
+/** Held coin carried into an fs1 tower (same-reel, bottom-up). */
+struct CarryCoin {
+  int col = 0;
+  double value = 0.0;
+  int hits = 0;
 };
 
 struct TowerState {
@@ -67,21 +68,20 @@ struct TowerState {
 
 inline TowerState makeFreshTowers(const Config& cfg) {
   TowerState t;
+  const int spins = cfg.bonusReelSpins > 0 ? cfg.bonusReelSpins : BONUS_REEL_SPINS;
   for (int c = 0; c < COLS; ++c) {
-    t.spinsLeft[static_cast<size_t>(c)] = cfg.bonusReelSpins;
+    t.spinsLeft[static_cast<size_t>(c)] = spins;
     t.dead[static_cast<size_t>(c)] = false;
     t.pendingCollector[static_cast<size_t>(c)] = false;
   }
   return t;
 }
 
-/** Capacity of reel `c` tower (proto TOWER_H). */
 inline int towerCapacity(int c) {
   if (c < 0 || c >= COLS) return 0;
   return TOWER_H[static_cast<size_t>(c)];
 }
 
-/** Open (non-held) cell coordinates — Coin Respin landing targets. */
 inline std::vector<std::pair<int, int>> openRespinCells(const Board& g) {
   std::vector<std::pair<int, int>> out;
   out.reserve(static_cast<size_t>(COLS * ROWS));
@@ -122,7 +122,6 @@ inline double heldCoinSumX(const Board& g) {
   return sum;
 }
 
-/** Clear held coins + armed collectors from the board (after collect). */
 inline void clearHeldFeatureCells(Board& g) {
   for (int c = 0; c < COLS; ++c)
     for (int r = 0; r < ROWS; ++r) {
@@ -138,10 +137,6 @@ inline void clearHeldFeatureCells(Board& g) {
     }
 }
 
-/**
- * Paint open cells as BLANK so non-held cells are not leftover pays/wild
- * from the trigger spin (or prior step). Held CL/CN stay locked.
- */
 inline void blankOpenRespinCells(Board& g) {
   for (int c = 0; c < COLS; ++c)
     for (int r = 0; r < ROWS; ++r) {
@@ -154,15 +149,10 @@ inline void blankOpenRespinCells(Board& g) {
     }
 }
 
-/** Respin visual alphabet: collector, coin, or blank open cell. */
 inline bool isRespinViewSym(SymId id) {
   return isCoin(id) || isCollector(id) || isBlank(id);
 }
 
-/**
- * True when every cell is CL / CN / BL (no pays, wild, EM, or other specials).
- * Held feature cells should be CL+CN; open cells BL (or CN once placed+held).
- */
 inline bool boardIsRespinViewOnly(const Board& g) {
   for (int c = 0; c < COLS; ++c)
     for (int r = 0; r < ROWS; ++r)
@@ -171,51 +161,127 @@ inline bool boardIsRespinViewOnly(const Board& g) {
   return true;
 }
 
-/**
- * Proto collectBaseMulti: each armed collector sweeps the full held sum.
- * Returns ×bet.
- */
 inline double collectBaseMultiX(const Board& g, int armedCount) {
   if (armedCount <= 0) return 0.0;
   return round2(heldCoinSumX(g) * static_cast<double>(armedCount));
 }
 
-/**
- * Proto collectBaseFullBoard: mult = 2 * max(1, collectorCount).
- * Returns ×bet.
- */
 inline double collectBaseFullBoardX(const Board& g, int armedCount) {
   const int mult = 2 * (armedCount > 0 ? armedCount : 1);
   return round2(heldCoinSumX(g) * static_cast<double>(mult));
 }
 
-/**
- * True when held coin count (apart from collector) equals the Cash-Fall
- * threshold on a base spin (exactly 6 by default). Collector presence is
- * irrelevant. Does not enforce the >6 base hard cap (caller / playBaseRound).
- */
 inline bool boardTriggersCashFall(const Board& g, int coinThreshold) {
   return countHeldCoins(g) == coinThreshold;
 }
 
+inline bool boardTriggersFs1(const Board& g, int coinThreshold) {
+  return boardTriggersCashFall(g, coinThreshold);
+}
+
 /**
- * Coin Respin loop (proto runBaseRespins, procedural open-cell coin landings).
- *
- * Precondition: trigger board already has held coins + armed collector cells
- * marked `held=true` and held coins < heldBonusTrigger. On entry, strips
- * open-cell pays/wild to BL so the respin view is CL+CN held and BL/CN open
- * only. Never upgrades to Cash-Fall regardless of coin count. Does not draw
- * MULT / mid-respin collectors yet — user knobs cover new-coin count + cash.
+ * Extract the exact held base coins for fs1 carry.
+ * Per reel, walk bottom → top (row ROWS-1 .. 0) so coins cascade/fall into
+ * the lowest empty tower slots first; values and mult hits unchanged.
  */
+inline std::vector<CarryCoin> extractCarryCoins(const Board& g) {
+  std::vector<CarryCoin> out;
+  for (int c = 0; c < COLS; ++c) {
+    for (int r = ROWS - 1; r >= 0; --r) {
+      const Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      if (!(cell.held && isCoin(cell.sym))) continue;
+      CarryCoin cc;
+      cc.col = c;
+      cc.value = cell.coinValue;
+      cc.hits = cell.multHits;
+      out.push_back(cc);
+    }
+  }
+  return out;
+}
+
+/** Seed towers from carry — same reel, lowest empty slot, values unchanged. */
+inline void seedTowersFromCarry(TowerState& t, const std::vector<CarryCoin>& carry) {
+  for (const CarryCoin& cc : carry) {
+    if (cc.col < 0 || cc.col >= COLS) continue;
+    auto& tower = t.towers[static_cast<size_t>(cc.col)];
+    if (static_cast<int>(tower.size()) >= towerCapacity(cc.col)) continue;
+    Coin coin;
+    coin.value = cc.value; // unchanged from base
+    coin.hits = cc.hits;
+    tower.push_back(coin);
+  }
+}
+
+inline bool anyFs1ReelLive(const TowerState& t) {
+  for (int c = 0; c < COLS; ++c)
+    if (!t.dead[static_cast<size_t>(c)]) return true;
+  return false;
+}
+
+inline double towerSumX(const std::vector<Coin>& tower) {
+  double sum = 0.0;
+  for (const Coin& co : tower) sum = round2(sum + co.value);
+  return sum;
+}
+
+inline void forfeitTowerCoins(TowerState& t) {
+  for (int c = 0; c < COLS; ++c)
+    t.towers[static_cast<size_t>(c)].clear();
+}
+
+/**
+ * Coin Respin loop — live. Never upgrades to fs1.
+ */
+/** Current rule: a Coin Respin starts only from the base board, with at least
+ *  one Collector symbol and at least one coin, and fewer than 6 coins.
+ *  The respin board does not start another respin from its own result. */
+inline void requireCoinRespinStart(const Board& g) {
+  int collectors = 0;
+  int coins = 0;
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r) {
+      const SymId sym = g[static_cast<size_t>(c)][static_cast<size_t>(r)].sym;
+      if (isCollector(sym)) ++collectors;
+      if (isCoin(sym)) ++coins;
+    }
+  if (collectors < 1 || coins < 1) {
+    throw std::logic_error(
+        "bamboo-tower: Coin Respin start requires >=1 Collector and >=1 coin");
+  }
+}
+
+inline int countCollectorSymbols(const Board& g) {
+  int n = 0;
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r)
+      if (isCollector(g[static_cast<size_t>(c)][static_cast<size_t>(r)].sym)) ++n;
+  return n;
+}
+
+/** Keep every Collector held so entry blanking cannot strip the symbol. */
+inline void holdCollectorsForRespin(Board& g) {
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r) {
+      Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      if (isCollector(cell.sym)) cell.held = true;
+    }
+}
+
 inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
                                        int armedCollectors) {
+  requireCoinRespinStart(board);
+  holdCollectorsForRespin(board);
   CoinRespinResult out;
   out.board = board;
   out.armedCollectors = armedCollectors > 0 ? armedCollectors : countArmedCollectors(out.board);
-  if (out.armedCollectors <= 0) out.armedCollectors = 1; // trigger path always arms ≥1
+  if (out.armedCollectors <= 0) out.armedCollectors = countCollectorSymbols(out.board);
 
-  // Strip trigger-spin normals from view before the first respin step.
   blankOpenRespinCells(out.board);
+  if (countCollectorSymbols(out.board) < 1) {
+    throw std::logic_error(
+        "bamboo-tower: Coin Respin board lost its Collector symbol");
+  }
 
   int respinsLeft = cfg.baseRespinStart;
   if (respinsLeft < 1) respinsLeft = BASE_RESPIN_START;
@@ -239,11 +305,9 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
       cell.coinValue = pickRespinCoinCashValue(rng);
       cell.multHits = 0;
       cell.rolledMult = 0;
-      cell.held = true; // never replaced on later steps
+      cell.held = true;
     }
 
-    // Full locked board (no open cells left) → double collect, end immediately.
-    // Reaching 6+ coins mid-respin does NOT trigger Cash-Fall.
     if (openRespinCells(out.board).empty()) {
       out.fullBoard = true;
       out.collectX = collectBaseFullBoardX(out.board, out.armedCollectors);
@@ -260,7 +324,6 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
     }
   }
 
-  // Respins exhausted — armed collectors each sweep the full held sum.
   out.collectX = collectBaseMultiX(out.board, out.armedCollectors);
   clearHeldFeatureCells(out.board);
   out.heldAtEnd = 0;
@@ -268,25 +331,228 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
 }
 
 /**
- * Play Cash-Fall under remaining ×bet budget — STUB.
- * Returns zero until the bonus step loop is implemented section-by-section.
+ * Pick one fs1 roll for a live reel (card table via Config::fs1RollW).
+ * Empty tower: Heart and Replicator weights forced to 0 (card).
+ * Full tower + Coin → convert to Collector (card).
+ * Empty + Replicator (if somehow rolled) → Heart (card safety).
  */
-inline FeatureResult playCashFall(Rng& /*rng*/, const Config& /*cfg*/, Stats& /*st*/,
-                                  double /*capX*/,
-                                  const std::vector<Coin>& /*carryHeld*/ = {}) {
-  FeatureResult out;
-  // Future: seed towers from carryHeld, loop while any reel live, resolve
-  // coin / COLL / REPL / HEART / MULT, forfeit leftovers.
-  return out;
+inline Fs1Roll pickFs1Roll(Rng& rng, const Config& cfg, bool towerEmpty, bool towerFull) {
+  std::array<double, 6> w = cfg.fs1RollW;
+  if (towerEmpty) {
+    w[static_cast<size_t>(Fs1Roll::Heart)] = 0.0;
+    w[static_cast<size_t>(Fs1Roll::Replicator)] = 0.0;
+  }
+  std::vector<double> wv(w.begin(), w.end());
+  int idx = rng.weightedIndex(wv);
+  if (idx < 0) return Fs1Roll::Blank;
+  if (idx >= static_cast<int>(Fs1Roll::COUNT)) return Fs1Roll::Blank;
+  auto roll = static_cast<Fs1Roll>(idx);
+
+  if (roll == Fs1Roll::Coin && towerFull) roll = Fs1Roll::Collector;
+  if (roll == Fs1Roll::Replicator && towerEmpty) roll = Fs1Roll::Heart;
+  return roll;
+}
+
+/** Boost one random eligible tower coin (hits < maxHits). Returns nullptr if none. */
+inline Coin* boostFs1TowerCoin(Rng& rng, std::vector<Coin>& tower, int maxHits) {
+  std::vector<Coin*> eligible;
+  for (Coin& c : tower)
+    if (c.hits < maxHits) eligible.push_back(&c);
+  if (eligible.empty()) return nullptr;
+  return rng.pick(eligible);
+}
+
+inline double payAndEmptyTower(TowerState& t, int c, int& towersCashed) {
+  auto& tower = t.towers[static_cast<size_t>(c)];
+  if (tower.empty()) return 0.0;
+  const double x = towerSumX(tower);
+  tower.clear();
+  t.pendingCollector[static_cast<size_t>(c)] = false;
+  ++towersCashed;
+  return x;
 }
 
 /**
- * Buy / force entry into Cash-Fall (sim mode cashfall) — STUB.
- * Mirrors wild-descent buy→FS jump once bonus rules land.
+ * One fs1 bonus step (card Blueprint D + cashfall proto bonusStep).
+ * Accumulates ×bet into `paidX`. Optional trace records resolved rolls,
+ * spins, and collector / full-tower payouts on the reel that pays.
  */
+inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
+                    int& towersCashed, Fs1BonusTrace* trace = nullptr) {
+  const int startSpins = cfg.bonusReelSpins > 0 ? cfg.bonusReelSpins : BONUS_REEL_SPINS;
+  const int maxHits = cfg.maxMultHits > 0 ? cfg.maxMultHits : MAX_MULT_HITS;
+
+  // 1–2. Live reels roll + resolve L→R (Heart revive can unlock a rightward reel).
+  for (int c = 0; c < COLS; ++c) {
+    const size_t ci = static_cast<size_t>(c);
+    if (t.dead[ci]) continue;
+
+    auto& tower = t.towers[ci];
+    const bool towerEmpty = tower.empty();
+    const bool towerFull = static_cast<int>(tower.size()) >= towerCapacity(c);
+    const Fs1Roll roll = pickFs1Roll(rng, cfg, towerEmpty, towerFull);
+    if (trace) trace->noteRoll(c, static_cast<int>(roll));
+
+    bool resetCounter = false;
+    bool decrementOnBlank = false;
+
+    switch (roll) {
+      case Fs1Roll::Coin: {
+        if (static_cast<int>(tower.size()) < towerCapacity(c)) {
+          Coin co;
+          co.value = pickCoinValue(rng);
+          co.hits = 0;
+          tower.push_back(co);
+        }
+        resetCounter = true;
+        break;
+      }
+      case Fs1Roll::Collector: {
+        if (tower.empty()) {
+          t.pendingCollector[ci] = true;
+        } else {
+          const double x = payAndEmptyTower(t, c, towersCashed);
+          if (trace) trace->noteWin(c, x);
+          paidX = round2(paidX + x);
+        }
+        resetCounter = true;
+        break;
+      }
+      case Fs1Roll::Replicator: {
+        // Counter unchanged (card). Needs a coin; empty already converted/zeroed.
+        if (!tower.empty()) {
+          const int n = 1 + rng.nextInt(static_cast<int>(tower.size())); // 1..all
+          std::vector<Coin> bottom;
+          bottom.reserve(static_cast<size_t>(n));
+          for (int i = 0; i < n; ++i) bottom.push_back(tower[static_cast<size_t>(i)]);
+          for (int o = 0; o < COLS; ++o) {
+            if (o == c) continue;
+            auto& dst = t.towers[static_cast<size_t>(o)];
+            for (const Coin& co : bottom) {
+              if (static_cast<int>(dst.size()) >= towerCapacity(o)) break;
+              dst.push_back(co); // clone by value
+            }
+          }
+        }
+        // counter unchanged
+        break;
+      }
+      case Fs1Roll::Heart: {
+        std::vector<int> candidates;
+        for (int o = 0; o < COLS; ++o) {
+          if (o == c) continue;
+          if (t.dead[static_cast<size_t>(o)] &&
+              !t.towers[static_cast<size_t>(o)].empty())
+            candidates.push_back(o);
+        }
+        if (!candidates.empty()) {
+          const int revive = rng.pick(candidates);
+          t.dead[static_cast<size_t>(revive)] = false;
+          t.spinsLeft[static_cast<size_t>(revive)] = startSpins;
+          // Same-step: if revive is to the right, the for-loop will roll it.
+        }
+        resetCounter = true;
+        break;
+      }
+      case Fs1Roll::Mult: {
+        const int mult = pickMultValue(rng);
+        Coin* coin = boostFs1TowerCoin(rng, tower, maxHits);
+        if (coin) {
+          coin->value = round2(coin->value * static_cast<double>(mult));
+          coin->hits++;
+        }
+        resetCounter = true;
+        break;
+      }
+      case Fs1Roll::Blank:
+      default:
+        decrementOnBlank = true;
+        break;
+    }
+
+    if (resetCounter) {
+      t.spinsLeft[ci] = startSpins;
+    } else if (decrementOnBlank) {
+      // Blank only — Replicator leaves counter unchanged.
+      --t.spinsLeft[ci];
+    }
+
+    if (t.spinsLeft[ci] <= 0) t.dead[ci] = true;
+  }
+
+  // 3. Armed collectors on live reels that now hold coins.
+  for (int c = 0; c < COLS; ++c) {
+    const size_t ci = static_cast<size_t>(c);
+    if (t.dead[ci]) continue;
+    if (!t.pendingCollector[ci]) continue;
+    if (t.towers[ci].empty()) continue;
+    const double x = payAndEmptyTower(t, c, towersCashed);
+    if (trace) trace->noteWin(c, x);
+    paidX = round2(paidX + x);
+    t.spinsLeft[ci] = startSpins;
+  }
+
+  // 4. Full towers pay on live reels (dead reels wait for Heart revive).
+  for (int c = 0; c < COLS; ++c) {
+    const size_t ci = static_cast<size_t>(c);
+    if (t.dead[ci]) continue;
+    if (static_cast<int>(t.towers[ci].size()) < towerCapacity(c)) continue;
+    const double x = payAndEmptyTower(t, c, towersCashed);
+    if (trace) trace->noteWin(c, x);
+    paidX = round2(paidX + x);
+  }
+}
+
+/**
+ * Play fs1 (Cash-Fall) under remaining ×bet budget.
+ */
+inline FeatureResult playFs1(Rng& rng, const Config& cfg, Stats& st,
+                             double capX,
+                             const std::vector<CarryCoin>& carryHeld = {},
+                             Fs1Entry entry = Fs1Entry::Natural) {
+  FeatureResult out;
+  TowerState t = makeFreshTowers(cfg);
+  seedTowersFromCarry(t, carryHeld);
+  Fs1BonusTrace trace;
+
+  double paidX = 0.0;
+  while (anyFs1ReelLive(t)) {
+    ++out.steps;
+    fs1Step(rng, cfg, t, paidX, out.towersCashed, &trace);
+    if (out.steps > 100000) break; // safety
+    if (capX > 0.0 && paidX >= capX) {
+      paidX = capX;
+      out.winCapReached = true;
+      break;
+    }
+  }
+  trace.steps = out.steps;
+  st.fs1Bonus.absorb(trace, entry);
+
+  forfeitTowerCoins(t);
+  out.boardX = round2(paidX);
+  if (capX > 0.0 && out.boardX > capX) {
+    out.boardX = capX;
+    out.winCapReached = true;
+  }
+  return out;
+}
+
+inline FeatureResult playCashFall(Rng& rng, const Config& cfg, Stats& st,
+                                  double capX,
+                                  const std::vector<CarryCoin>& carryHeld = {}) {
+  return playFs1(rng, cfg, st, capX, carryHeld, Fs1Entry::Force);
+}
+
 inline FeatureResult playCashFallBuy(Rng& rng, const Config& cfg, Stats& st,
                                      double capX) {
-  return playCashFall(rng, cfg, st, capX, {});
+  return playFs1(rng, cfg, st, capX, {}, Fs1Entry::Force);
+}
+
+/** BB1 buy → fs1 directly (no base spin, empty carry). Cost = Config::bb1CostX. */
+inline FeatureResult playBb1Buy(Rng& rng, const Config& cfg, Stats& st,
+                                double capX) {
+  return playFs1(rng, cfg, st, capX, {}, Fs1Entry::Bb1);
 }
 
 } // namespace bambootower

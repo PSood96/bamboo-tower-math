@@ -61,9 +61,10 @@ inline ModeWeightPack weightPackForMode(SimMode mode) {
       p.reelsetW = {{"Main1", 100.0}, {"Main2", 100.0},{"Bad1", 60.0}, {"Bad2", 60.0}};
       break;
     case SimMode::Respin:
-    case SimMode::CashFall:
+    case SimMode::CashFall: // fs1 force/isolate — Bonus1 pack empty until authored
+    case SimMode::BB1:      // BB1 buy → fs1; same empty pack until authored
     default:
-      // Empty until respin / Cash-Fall packs are authored.
+      // Empty until respin / fs1 packs are authored. Do not invent weights.
       break;
   }
   return p;
@@ -324,6 +325,27 @@ inline std::array<double, 4> defaultRespinCoinCountW() {
 }
 
 /**
+ * fs1 / Cash-Fall per-reel roll weights (card Blueprint D — hand-set placeholder).
+ * Order: Coin, Collector, Replicator, Heart, Multiplier, Blank.
+ * Card: 43% / 4% / 3% / 3% / 3% / 44%. Stored as those relative weights.
+ * NOT a reel-strip weight table. Do not retune unless asked.
+ */
+inline std::array<double, 6> defaultFs1RollW() {
+  return {{43.0, 4.0, 3.0, 3.0, 3.0, 44.0}};
+}
+
+/** Indices into Config::fs1RollW / defaultFs1RollW(). */
+enum class Fs1Roll {
+  Coin = 0,
+  Collector = 1,
+  Replicator = 2,
+  Heart = 3,
+  Mult = 4,
+  Blank = 5,
+  COUNT = 6
+};
+
+/**
  * Pick coin land count in 0..6 from config weights.
  * Empty / all-zero → 0 (safe placeholder).
  */
@@ -428,7 +450,7 @@ struct Config {
   double maxWinX = MAX_WIN_X;
   int heldBonusTrigger = HELD_BONUS_TRIGGER;
   int baseRespinStart = BASE_RESPIN_START;
-  int bonusReelSpins = BONUS_REEL_SPINS;
+  int bonusReelSpins = BONUS_REEL_SPINS; // fs1 per-reel spin start (design default 3)
   int maxMultHits = MAX_MULT_HITS;
   ModeWeightPack pack{};
 
@@ -446,6 +468,24 @@ struct Config {
    * Do not edit REELSETS() for these.
    */
   std::array<double, 4> respinCoinCountW = defaultRespinCoinCountW(); // 0..3
+
+  /**
+   * BB1 buy-bonus cost × total bet (1 unit = 1× total bet).
+   * Authored default: 75 units → stake = 75 × bet. Do not retune unless asked.
+   */
+  double bb1CostX = BB1_COST_X;
+
+  /**
+   * fs1 / Cash-Fall per-reel roll weights (card Blueprint D — placeholder /
+   * hand-set, not tuned). Index order:
+   *   0 Coin, 1 Collector, 2 Replicator, 3 Heart, 4 Multiplier, 5 Blank
+   * Relative weights (percentages on the card: 43/4/3/3/3/44).
+   * NOT reel-strip weight tables. Do not retune unless asked.
+   */
+  std::array<double, 6> fs1RollW = defaultFs1RollW();
+
+  /** True when BB1 cost has been explicitly set (> 0). */
+  bool bb1CostIsSet() const { return bb1CostX > 0.0; }
 
   static Config defaults() { return forMode(SimMode::Main); }
 

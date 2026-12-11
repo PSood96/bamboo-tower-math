@@ -12,19 +12,19 @@ using namespace bambootower;
 static void usage(const char* argv0) {
   std::cerr
     << "Usage: " << argv0
-    << " [--mode main|respin|cashfall] [--spins N] [--seed S] [--threads T] [--out FILE]\n"
-    << "  --mode     main (default) | respin (coin-respin pack) | cashfall (bonus buy/force)\n"
+    << " [--mode main|respin|cashfall|fs1|bb1] [--spins N] [--seed S] [--threads T] [--out FILE]\n"
+    << "  --mode     main (default) | respin | cashfall|fs1 (force fs1) | bb1 (buy → fs1)\n"
     << "             Each mode loads its own reelsetW pack; reelset defs shared.\n"
     << "  --spins    Number of paid rounds (default: 100000)\n"
     << "  --seed     RNG seed (default: 1)\n"
     << "  --threads  Worker threads (default: hardware concurrency; 0 = auto)\n"
     << "  --out      Stats dump (default: results/bamboo_tower_{mode}_stats.txt; '-' = stdout only)\n"
     << "\n"
-    << "Bamboo Tower — Coin Collector · Cash-Fall Towers.\n"
+    << "Bamboo Tower — Coin Collector · Cash-Fall Towers (fs1).\n"
     << "  Base: 5×3 · 30 lines · held coins · Collector → Coin Respin (live).\n"
-    << "  Exactly 6 held coins → Cash-Fall Bonus (base only; CL optional; >6 fatal; loop stubbed).\n"
-    << "  Base Main1/Main2 reelsets authored; Respin/Bonus packs empty until asked.\n"
-    << "  Reported RTP = line wins + Coin Respin collect (Cash-Fall credit still 0).\n";
+    << "  Exactly 6 held coins → fs1 Cash-Fall (base only; CL optional; >6 fatal).\n"
+    << "  BB1 buys straight into fs1 (cost default 75× total bet).\n"
+    << "  Base Main1/Main2 reelsets authored; Respin/Bonus packs empty until asked.\n";
 }
 
 static std::string defaultStatsPath(SimMode mode) {
@@ -84,8 +84,12 @@ static unsigned long long parseULL(const char* flag, const std::string& s) {
 static bool parseMode(const std::string& s, SimMode& out) {
   if (s == "main") { out = SimMode::Main; return true; }
   if (s == "respin") { out = SimMode::Respin; return true; }
-  if (s == "cashfall" || s == "bonus" || s == "bb") {
+  if (s == "cashfall" || s == "fs1" || s == "bonus") {
     out = SimMode::CashFall;
+    return true;
+  }
+  if (s == "bb1" || s == "bb") {
+    out = SimMode::BB1;
     return true;
   }
   return false;
