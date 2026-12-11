@@ -20,7 +20,9 @@
  *       Coin / Collector / Replicator / Heart / Mult / Blank
  *     Card edges: Coin on full tower → Collector; empty tower → Heart=0 &
  *     Replicator=0 (and Replicator-on-empty would become Heart).
- *   - Coin cash: proto COIN_VALUES(); Mult: proto MULT_VALUES().
+ *   - Coin cash: Config::fs1CoinValues (starts as COIN_VALUES()).
+ *   - Mult: Config::fs1MultValues (starts as MULT_VALUES()).
+ *   - Coin landing weight: Config::fs1CoinLandW (starts as fs1RollW Coin slot).
  *   - End: all reels dead → leftover tower coins forfeited (no closing collect).
  */
 
@@ -302,7 +304,7 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
       const int r = open[static_cast<size_t>(i)].second;
       Cell& cell = out.board[static_cast<size_t>(c)][static_cast<size_t>(r)];
       cell.sym = SymId::CN;
-      cell.coinValue = pickRespinCoinCashValue(rng);
+      cell.coinValue = pickRespinCoinCashValue(rng, cfg);
       cell.multHits = 0;
       cell.rolledMult = 0;
       cell.held = true;
@@ -338,6 +340,7 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
  */
 inline Fs1Roll pickFs1Roll(Rng& rng, const Config& cfg, bool towerEmpty, bool towerFull) {
   std::array<double, 6> w = cfg.fs1RollW;
+  w[static_cast<size_t>(Fs1Roll::Coin)] = cfg.fs1CoinLandW;
   if (towerEmpty) {
     w[static_cast<size_t>(Fs1Roll::Heart)] = 0.0;
     w[static_cast<size_t>(Fs1Roll::Replicator)] = 0.0;
@@ -400,7 +403,7 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
       case Fs1Roll::Coin: {
         if (static_cast<int>(tower.size()) < towerCapacity(c)) {
           Coin co;
-          co.value = pickCoinValue(rng);
+          co.value = pickFs1CoinValue(rng, cfg);
           co.hits = 0;
           tower.push_back(co);
         }
@@ -455,7 +458,7 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
         break;
       }
       case Fs1Roll::Mult: {
-        const int mult = pickMultValue(rng);
+        const int mult = pickFs1MultValue(rng, cfg);
         Coin* coin = boostFs1TowerCoin(rng, tower, maxHits);
         if (coin) {
           coin->value = round2(coin->value * static_cast<double>(mult));

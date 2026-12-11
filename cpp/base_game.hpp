@@ -5,7 +5,7 @@
  *
  * Base board-gen order (user-specified):
  *   1. Empty board
- *   2. Roll collector land (Config::pCollectorLand — not a reel weight table)
+ *   2. Roll collector land (cfg.pack.pCollector — not a reel weight table)
  *   3. If yes, place one collector on a random empty cell
  *   4. Roll coin count 0..6 (Config::coinCountW)
  *   5. Place that many coins on empty cells only; cash from BOARD_COIN_VALUE_W()
@@ -167,8 +167,8 @@ inline void fillOpenCells(Board& g, Rng& rng, const Config& cfg) {
       cell.coinValue = 0.0;
       cell.multHits = 0;
       cell.rolledMult = 0;
-      if (isCoin(cell.sym)) cell.coinValue = pickCoinValue(rng);
-      if (isMult(cell.sym)) cell.rolledMult = pickMultValue(rng);
+      if (isCoin(cell.sym)) cell.coinValue = pickBaseCoinCashValue(rng, cfg);
+      if (isMult(cell.sym)) cell.rolledMult = pickBaseMultValue(rng, cfg);
     }
   }
 }
@@ -184,7 +184,7 @@ inline BoardGenResult genBaseBoard(Rng& rng, const Config& cfg) {
   out.board = blankBoard(SymId::EM);
 
   // 2–3. Collector land?
-  out.collectorLanded = rng.chance(cfg.pCollectorLand);
+  out.collectorLanded = rng.chance(cfg.pack.pCollector);
   if (out.collectorLanded) {
     auto free = emptyCells(out.board);
     if (!free.empty()) {
@@ -218,7 +218,7 @@ inline BoardGenResult genBaseBoard(Rng& rng, const Config& cfg) {
     const int r = free[static_cast<size_t>(i)].second;
     Cell& cell = out.board[static_cast<size_t>(c)][static_cast<size_t>(r)];
     cell.sym = SymId::CN;
-    cell.coinValue = pickBoardCoinCashValue(rng);
+    cell.coinValue = pickBaseCoinCashValue(rng, cfg);
     cell.multHits = 0;
     cell.rolledMult = 0;
     cell.held = false;

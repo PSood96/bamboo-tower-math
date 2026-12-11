@@ -49,13 +49,13 @@ Main1/Main2 column weights are authored (wild-descent paste for H1–H3 / L1–L
 ## Base board-gen order
 
 1. Empty board  
-2. Roll collector via `Config::pCollectorLand` (not a reel weight table)  
+2. Roll collector via `cfg.pack.pCollector` (not a reel weight table)  
 3. Place one collector on a random empty cell  
 4. Roll coin count 0–6 via `Config::coinCountW` (clamp/cap at 6; never place more)  
-5. Place coins on **empty cells only** (never replace occupied symbols); cash from `BOARD_COIN_VALUE_W()`; `requireBaseBoardCoinCap` after place  
+5. Place coins on **empty cells only** (never replace occupied symbols); cash from `baseCoinValueW` (starts as `BOARD_COIN_VALUE_W()`); `requireBaseBoardCoinCap` after place. fs1 uses `fs1CoinLandW`, `fs1CoinValues`, and `fs1MultValues`. Respin uses `respinCoinCountW`, `respinCoinValueW`, and `respinMultValues`.  
 6. Fill remaining EM with **pays + wild** from reelsets (`pickNormalFromReel`)
 
-Defaults: `pCollectorLand=0.2`, `coinCountW={50,25,15,10,5,4,1}` (×100 of target probs), discrete coin cash table (0.2…100 with odds 1000/500/10s/1/1). Main fill uses authored Main1/Main2 weights; **`pickScaffoldNormal`** (proto BASE_POOL) only when the active column has no positive normal weights. Do not retune `REELSETS()` unless asked.
+Defaults: Main and Respin `pack.pCollector=0.2`, `coinCountW={600,260,110,69,50,10,1}`. Board gen reads `cfg.pack.pCollector`. CashFall and BB1 leave the collector chance at 0. Base, coin-respin, and fs1 coin tables live on `weightPackForMode` and are copied by `Config::forMode`. Main and Respin packs carry base + respin + fs1 tables. CashFall and BB1 packs carry the fs1 tables. Discrete coin cash table (0.2…100 with odds 1000/500/10s/1/1). Main fill uses authored Main1/Main2 weights; **`pickScaffoldNormal`** (proto BASE_POOL) only when the active column has no positive normal weights. Do not retune `REELSETS()` unless asked.
 
 ## Implemented vs stubbed
 

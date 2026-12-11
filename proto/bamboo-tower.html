@@ -774,22 +774,66 @@ const SYM_LABEL={'10':'10','J':'J','Q':'Q','K':'K','A':'A','BELL':'BEL','CHR':'C
 /* paytableTotalBet — × total bet for oak 5 / 4 / 3 */
 const PAY={ FIRE7:[10,5,3], BELL:[8,4,2], CHR:[6,3,1.5],
   A:[3,2,1], K:[3,2,1], Q:[2,1,0.5], J:[2,1,0.5], '10':[2,1,0.5] };
-/* Legacy helper tables (Cash-Fall visual / older paths) — same as config.hpp */
+/* Previously shared lists. Base, respin, and fs1 now each keep their own copy,
+   initialised to these same values. */
 const COIN_VALUES=[0.25,0.25,0.25,0.5,0.5,0.5,1,1,1,2,2,5];
 const MULT_VALUES=[2,2,2,2,3,3,3,4,5,8];
-
 /* Base board-gen knobs — Config defaults (NOT reel weight tables) */
-const P_COLLECTOR_LAND=0.2;
-const COIN_COUNT_W=[600,260,110,69,50,10,1]; // counts 0..6
-const RESPIN_COIN_COUNT_W=[85,10,4,1];       // new coins per respin step 0..3
 const BASE_RESPIN_START=3;
 const HELD_BONUS_TRIGGER=6;
-/* fs1 / Cash-Fall roll weights — card Blueprint D placeholder (43/4/3/3/3/44).
-   Order: Coin, Collector, Replicator, Heart, Mult, Blank. Matches Config::fs1RollW. */
-const FS1_ROLL_W=[43,4,3,3,3,44];
+/* fs1 / Cash-Fall roll order: Coin, Collector, Replicator, Heart, Mult, Blank. */
 const FS1_ROLL=['COIN','COLL','REPL','HEART','MULT','BLANK'];
+
+/* Mode packs — proto equivalent of weightPackForMode.
+   Main and respin packs carry base + coin-respin + fs1 tables, because a base
+   round can enter either feature. Cash-Fall and BB1 packs carry the fs1 tables. */
+function weightPackForMode(mode){
+  const p={reelsetW:[], pCollector:0, hasBaseWeights:false, hasRespinWeights:false, hasFs1Weights:false};
+  if(mode==='main'){
+    p.reelsetW=[['Main1',100],['Main2',100],['Bad1',60],['Bad2',60]];
+  }
+  if(mode==='main' || mode==='respin'){
+    p.pCollector=0.2;
+    p.hasBaseWeights=true;
+    p.coinCountW=[600,260,110,69,50,10,1];
+    p.baseCoinValueW=[
+      [0.2,1000],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
+      [10,10],[20,10],[30,10],[40,10],[50,10],[75,1],[100,1]
+    ];
+    p.baseMultValues=MULT_VALUES.slice();
+    p.hasRespinWeights=true;
+    p.respinCoinCountW=[85,10,4,1];
+    p.respinCoinValueW=[
+      [0.2,5000],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
+      [10,10],[20,10],[30,10],[40,10],[50,10],[75,1],[100,1]
+    ];
+    p.respinMultValues=MULT_VALUES.slice();
+  }
+  if(mode==='main' || mode==='respin' || mode==='cashfall' || mode==='bb1'){
+    p.hasFs1Weights=true;
+    p.fs1RollW=[43,4,3,3,3,44];
+    p.fs1CoinLandW=p.fs1RollW[0];
+    p.fs1CoinValues=COIN_VALUES.slice();
+    p.fs1MultValues=MULT_VALUES.slice();
+  }
+  return p;
+}
+const MODE_PACK=weightPackForMode('main');
+const COIN_COUNT_W=MODE_PACK.coinCountW; // counts 0..6
+const RESPIN_COIN_COUNT_W=MODE_PACK.respinCoinCountW; // new coins per respin step 0..3
+const FS1_ROLL_W=MODE_PACK.fs1RollW;
+const FS1_COIN_LAND_W=MODE_PACK.fs1CoinLandW;
+const BASE_MULT_VALUES=MODE_PACK.baseMultValues;
+const RESPIN_MULT_VALUES=MODE_PACK.respinMultValues;
+const FS1_COIN_VALUES=MODE_PACK.fs1CoinValues;
+const FS1_MULT_VALUES=MODE_PACK.fs1MultValues;
+const BASE_COIN_VALUE_W=MODE_PACK.baseCoinValueW;
+const BOARD_COIN_VALUE_W=BASE_COIN_VALUE_W;
+const RESPIN_COIN_VALUE_W=MODE_PACK.respinCoinValueW;
+const REELSET_W=MODE_PACK.reelsetW;
 function pickFs1Roll(towerEmpty, towerFull){
   const w=FS1_ROLL_W.slice();
+  w[0]=FS1_COIN_LAND_W;
   if(towerEmpty){ w[2]=0; w[3]=0; } // Replicator=0, Heart=0 on empty (card)
   let idx=weightedIndex(w);
   if(idx<0) idx=5;
@@ -799,18 +843,7 @@ function pickFs1Roll(towerEmpty, towerFull){
   return roll;
 }
 
-/* BOARD_COIN_VALUE_W / RESPIN_COIN_VALUE_W — [value×bet, odds] */
-const BOARD_COIN_VALUE_W=[
-  [0.2,1000],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
-  [10,10],[20,10],[30,10],[40,10],[50,10],[75,1],[100,1]
-];
-const RESPIN_COIN_VALUE_W=[
-  [0.2,5000],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
-  [10,10],[20,10],[30,10],[40,10],[50,10],[75,1],[100,1]
-];
-
-/* Main pack reelsetW — weightPackForMode(Main) */
-const REELSET_W=[['Main1',100],['Main2',100],['Bad1',60],['Bad2',60]];
+/* BOARD_COIN_VALUE_W / RESPIN_COIN_VALUE_W live on the mode pack above. */
 
 /* Column weights w[sym][col] from makeReelsetMain1/2 + Bad1/2 (pays+wild only) */
 const REELSETS={
@@ -858,8 +891,10 @@ function shuffleInPlace(arr){
   }
   return arr;
 }
-function pickBoardCoinCashValue(){ return pickWeightedPairs(BOARD_COIN_VALUE_W); }
+function pickBoardCoinCashValue(){ return pickWeightedPairs(BASE_COIN_VALUE_W); }
 function pickRespinCoinCashValue(){ return pickWeightedPairs(RESPIN_COIN_VALUE_W); }
+function pickFs1CoinValue(){ return rnd(FS1_COIN_VALUES); }
+function pickFs1MultValue(){ return rnd(FS1_MULT_VALUES); }
 function pickCoinCount(){
   const i=weightedIndex(COIN_COUNT_W);
   return i<0 ? 0 : i;
@@ -901,7 +936,7 @@ function genBaseBoard(){
   };
 
   let collectorLanded=false;
-  if(Math.random()<P_COLLECTOR_LAND){
+  if(Math.random()<MODE_PACK.pCollector){
     const free=empties();
     if(free.length){
       const pos=free[Math.floor(Math.random()*free.length)];
@@ -1451,7 +1486,7 @@ function resolveMultipliers(){
     const key=c+'-'+r;
     if(held[key]!==undefined) continue;
     if(board[c][r]==='MULT'){
-      const v=rnd(MULT_VALUES);
+      const v=rnd(RESPIN_MULT_VALUES);
       multDisplay[key]=v;
       landed=true;
       const coin=boostRandomCoin(Object.values(held));
@@ -2075,7 +2110,7 @@ async function bonusStep(){
     // guarantee a revivable target: reel 1 becomes a dead tower holding a coin,
     // so the forced heart on another reel has something to bring back
     if(!(reelDead[0] && towers[0].length>0)){
-      if(towers[0].length===0) towers[0].push(rnd(COIN_VALUES));
+      if(towers[0].length===0) towers[0].push(pickFs1CoinValue());
       reelDead[0]=true; reelSpinsLeft[0]=0;
     }
   }
@@ -2086,7 +2121,7 @@ async function bonusStep(){
     let noted='BLANK';
     if(forced==='towerfill'){
       // force this reel's tower to fill completely this step
-      while(towers[c].length<TOWER_H[c]) towers[c].push({value:rnd(COIN_VALUES),hits:0});
+      while(towers[c].length<TOWER_H[c]) towers[c].push({value:pickFs1CoinValue(),hits:0});
       landed=true;
       noted='COIN';
     } else if(forced==='bonuscollector' && c===2){
@@ -2099,18 +2134,18 @@ async function bonusStep(){
     } else if(forced==='bonusheart' && c!==0 && !heartUsed){
       special='HEART'; heartUsed=true; noted='HEART';
     } else if(forced==='bonusmult' && c===1){
-      special='MULT'; multRolled=rnd(MULT_VALUES); noted='MULT';
+      special='MULT'; multRolled=pickFs1MultValue(); noted='MULT';
     } else {
       // Card Blueprint D / Config::fs1RollW — weighted pick (placeholder odds).
       const towerEmpty=towers[c].length===0;
       const towerFull=towers[c].length>=TOWER_H[c];
       const roll=pickFs1Roll(towerEmpty, towerFull);
       noted=roll;
-      if(roll==='COIN'){ towers[c].push({value:rnd(COIN_VALUES),hits:0}); landed=true; }
+      if(roll==='COIN'){ towers[c].push({value:pickFs1CoinValue(),hits:0}); landed=true; }
       else if(roll==='COLL'){ special='COLL'; }
       else if(roll==='REPL'){ special='REPL'; }
       else if(roll==='HEART'){ special='HEART'; }
-      else if(roll==='MULT'){ special='MULT'; multRolled=rnd(MULT_VALUES); }
+      else if(roll==='MULT'){ special='MULT'; multRolled=pickFs1MultValue(); }
       // BLANK → landed false, special null → counter -1
     }
     noteFs1Roll(c, noted);
@@ -2467,12 +2502,12 @@ function renderCard(){
   <div class="two">
     <div class="card blueprint"><h3>Base → features</h3>
       <div class="bp"><h4>1. Base spin</h4>
-        <div class="flow"><span class="chip">CL p=${P_COLLECTOR_LAND}</span><span class="arrow">→</span><span class="chip">coins 0–6</span><span class="arrow">→</span><span class="chip">Main/Bad fill</span></div>
-        <p>genBaseBoard order. Pays+wild from Main1/Main2/Bad1/Bad2. Coin cash = BOARD_COIN_VALUE_W. Lone collector or &lt;6 coins without collector clear; exactly 6 coins → Cash-Fall (hard cap ≤6; &gt;6 error).</p>
+        <div class="flow"><span class="chip">CL p=${MODE_PACK.pCollector}</span><span class="arrow">→</span><span class="chip">coins 0–6</span><span class="arrow">→</span><span class="chip">Main/Bad fill</span></div>
+        <p>genBaseBoard order. Pays+wild from Main1/Main2/Bad1/Bad2. Collector land = mode pack pCollector (Main and Respin 0.2). Coin count = COIN_COUNT_W. Coin cash = BASE_COIN_VALUE_W. Base multiplier values = BASE_MULT_VALUES. Lone collector or &lt;6 coins without collector clear; exactly 6 coins → Cash-Fall (hard cap ≤6; &gt;6 error).</p>
       </div>
       <div class="bp"><h4>2. Coin Respin</h4>
         <div class="flow"><span class="chip">CL + ≥1 coin + &lt;6</span><span class="arrow">→</span><span class="chip">${BASE_RESPIN_START} respins</span><span class="arrow">→</span><span class="chip">Collect</span></div>
-        <p>On entry: strip pays/wild — held CL+CN only; open cells BL or procedural CN (respinCoinCountW 0–3 + RESPIN_COIN_VALUE_W). Reset on new coin. Never upgrades to Cash-Fall. Full board → double × max(1, collectors). Mid-respin MULT/CL not in live C++.</p>
+        <p>On entry: strip pays/wild — held CL+CN only; open cells BL or procedural CN (RESPIN_COIN_COUNT_W 0–3 + RESPIN_COIN_VALUE_W). Respin multiplier values = RESPIN_MULT_VALUES. Reset on new coin. Never upgrades to Cash-Fall. Full board → double × max(1, collectors). Mid-respin MULT/CL not in live C++.</p>
       </div>
       <div class="bp"><h4>3. fs1 · Cash-Fall</h4>
         <div class="flow"><span class="chip">Exactly ${HELD_BONUS_TRIGGER} coins (base)</span><span class="arrow">→</span><span class="chip">Same-reel drop</span><span class="arrow">→</span><span class="chip">Towers ${TOWER_H.join('/')}</span></div>
@@ -2500,14 +2535,14 @@ function renderCard(){
       <p>One roll per live reel per step. Weights are the live <b>FS1_ROLL_W</b> table (same order as <b>Config::fs1RollW</b>). On an empty tower, Heart and Replicator weights are 0.</p>
       <table class="spec">
         <tr><td><b>Symbol</b></td><td><b>Weight</b></td><td><b>Effect</b></td><td><b>Counter</b></td></tr>
-        <tr><td>Coin</td><td>${FS1_ROLL_W[0]}</td><td>Lands in the next empty slot (${Math.min(...COIN_VALUES)}×–${Math.max(...COIN_VALUES)}×). On a full tower, this roll becomes a Collector.</td><td>reset to 3</td></tr>
+        <tr><td>Coin</td><td>${FS1_COIN_LAND_W}</td><td>Lands in the next empty slot (${Math.min(...FS1_COIN_VALUES)}×–${Math.max(...FS1_COIN_VALUES)}×, FS1_COIN_VALUES). On a full tower, this roll becomes a Collector.</td><td>reset to 3</td></tr>
         <tr><td>Collector</td><td>${FS1_ROLL_W[1]}</td><td>Pays its tower × bet and empties it. On an empty tower it arms and fires on the reel’s next coin.</td><td>reset to 3</td></tr>
         <tr><td>Replicator</td><td>${FS1_ROLL_W[2]}</td><td>Needs a coin in its tower. Copies the bottom N coins (N random, 1 to all) into every other tower, dead ones included. On an empty tower this roll becomes a Heart.</td><td>unchanged</td></tr>
         <tr><td>Heart</td><td>${FS1_ROLL_W[3]}</td><td>Revives one random dead reel that still holds coins, with 3 spins. A dead reel with an empty tower never comes back.</td><td>reset to 3</td></tr>
-        <tr><td>Multiplier</td><td>${FS1_ROLL_W[4]}</td><td>${Math.min(...MULT_VALUES)}×–${Math.max(...MULT_VALUES)}×. Boosts one random eligible coin in its own tower (max ${MAX_MULT_HITS} hits per coin). Still resets with nothing to boost.</td><td>reset to 3</td></tr>
+        <tr><td>Multiplier</td><td>${FS1_ROLL_W[4]}</td><td>${Math.min(...FS1_MULT_VALUES)}×–${Math.max(...FS1_MULT_VALUES)}× (FS1_MULT_VALUES). Boosts one random eligible coin in its own tower (max ${MAX_MULT_HITS} hits per coin). Still resets with nothing to boost.</td><td>reset to 3</td></tr>
         <tr><td>Blank</td><td>${FS1_ROLL_W[5]}</td><td>Nothing lands. At 0 spins the reel dies and its tower freezes as it is.</td><td>−1</td></tr>
       </table>
-      <p>Empty-tower weights: Coin ${FS1_ROLL_W[0]}, Collector ${FS1_ROLL_W[1]}, Replicator 0, Heart 0, Multiplier ${FS1_ROLL_W[4]}, Blank ${FS1_ROLL_W[5]}.</p>
+      <p>Empty-tower weights: Coin ${FS1_COIN_LAND_W}, Collector ${FS1_ROLL_W[1]}, Replicator 0, Heart 0, Multiplier ${FS1_ROLL_W[4]}, Blank ${FS1_ROLL_W[5]}.</p>
     </div>
     <div class="bp"><h4>One bonus step</h4>
       <p>1. Live reels spin: every reel with spins left draws one result. Dead reels stay frozen.</p>

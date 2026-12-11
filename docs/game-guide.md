@@ -132,7 +132,7 @@ playSpin(BB1)          → playBb1Buy     → playFs1 (empty carry; stake 75×)
 | Step | Action | Code |
 |------|--------|------|
 | 1 | Create empty board (all `EM`) | `blankBoard(SymId::EM)` |
-| 2 | Decide collector land | `rng.chance(cfg.pCollectorLand)` |
+| 2 | Decide collector land | `rng.chance(cfg.pack.pCollector)` |
 | 3 | If yes, place one `CL` on a random empty cell | `emptyCells` + `rng.nextInt` |
 | 4 | Decide coin count **0–6** | `pickCoinCount(rng, cfg.coinCountW)` |
 | 5 | Place that many `CN` on **empty** cells only; assign cash | shuffle empties + `pickBoardCoinCashValue` → `BOARD_COIN_VALUE_W()` |
@@ -150,11 +150,16 @@ On `Config` (`cpp/config.hpp`):
 
 | Knob | Default | Meaning |
 |------|---------|---------|
-| `pCollectorLand` | `0.2` | P(place one collector this spin) |
+| `pack.pCollector` | `0.2` on Main and Respin | P(place one collector this spin). CashFall and BB1 leave this at `0`. |
 | `coinCountW[7]` | `{50,25,15,10,5,4,1}` | Integer weights for counts **0..6** (index = count; ×100 of target probs `{0.5,0.25,0.15,0.10,0.05,0.04,0.01}`, sum 110) |
-| `BOARD_COIN_VALUE_W()` | see below | Discrete weighted ×bet cash per **base-gen** coin |
-| `respinCoinCountW[4]` | `{50,25,20,15}` | Integer weights for **new coins per respin step** counts **0..3** (stated probs `{0.5,0.25,0.20,0.15}` sum **1.10** → weights sum 110; `weightedIndex` normalizes) |
-| `RESPIN_COIN_VALUE_W()` | see §6.2 | Discrete weighted ×bet cash per **respin** new coin |
+| `baseCoinValueW` | `BOARD_COIN_VALUE_W()` | Discrete weighted ×bet cash per **base-gen** coin. Separate from respin and fs1. |
+| `baseMultValues` | `MULT_VALUES()` | Base multiplier values. Own copy; live base does not roll multipliers. |
+| `respinCoinCountW[4]` | `{85,10,4,1}` | Integer weights for **new coins per respin step** counts **0..3** |
+| `respinCoinValueW` | `RESPIN_COIN_VALUE_W()` | Discrete weighted ×bet cash per **respin** new coin. Separate from base and fs1. |
+| `respinMultValues` | `MULT_VALUES()` | Respin multiplier values. Own copy; mid-respin MULT is not in live C++. |
+| `fs1CoinLandW` | `43` | fs1 coin landing weight. Starts as the Coin slot of `fs1RollW`. |
+| `fs1CoinValues` | `COIN_VALUES()` | fs1 coin values, uniform pick. Separate from base and respin cash tables. |
+| `fs1MultValues` | `MULT_VALUES()` | fs1 multiplier values. Own copy of the previously shared list. |
 
 **Board coin cash table** (`BOARD_COIN_VALUE_W()` — not a reel weight table):
 
@@ -175,7 +180,17 @@ On `Config` (`cpp/config.hpp`):
 | 75 | 1 |
 | 100 | 1 |
 
-`ModeWeightPack.pCollector` exists for later pack wiring but is **unused** by board gen today (`Config::pCollectorLand` is authoritative).
+`ModeWeightPack.pCollector` is the live base collector-land chance. Main and Respin packs set it to `0.2`. `genBaseBoard` reads `cfg.pack.pCollector`. CashFall and BB1 leave it at `0` and do not generate a base board.
+
+`weightPackForMode` now also holds the mode tables. `Config::forMode` copies them onto the live Config fields. Play still reads those fields, so a test override after `forMode` still applies.
+
+| Mode | Pack contents |
+|------|----------------|
+| Main | `reelsetW` Main1/Main2/Bad1/Bad2, `pCollector` 0.2, plus base, coin-respin, and fs1 tables |
+| Respin | empty `reelsetW`, `pCollector` 0.2, plus the same base, coin-respin, and fs1 tables (this mode still plays a base round) |
+| CashFall / BB1 | empty `reelsetW`, `pCollector` left at 0, plus `fs1RollW`, `fs1CoinLandW`, `fs1CoinValues`, `fs1MultValues` |
+
+Base tables on the pack: `coinCountW`, `baseCoinValueW`, `baseMultValues`. Coin-respin tables: `respinCoinCountW`, `respinCoinValueW`, `respinMultValues`. fs1 tables: `fs1RollW`, `fs1CoinLandW`, `fs1CoinValues`, `fs1MultValues`. Values are the same as the previous Config defaults.
 
 ### 4.4 Base reelsets (Main1 / Main2)
 
@@ -250,7 +265,7 @@ Below is the **draw order** for one `genBaseBoard` call. “Consume” means one
 
 ### 5.1 Collector
 
-1. **`rng.chance(cfg.pCollectorLand)`**  
+1. **`rng.chance(cfg.pack.pCollector)`**  
    - `p ≤ 0` → false, **no draw**  
    - `p ≥ 1` → true, **no draw**  
    - else → one `nextDouble()`, true if `< p`
@@ -288,7 +303,7 @@ Below is the **draw order** for one `genBaseBoard` call. “Consume” means one
 
 ### 5.6 Default-config note
 
-With stock defaults (`pCollectorLand=0.2`, `coinCountW={50,25,15,10,5,4,1}`, Main `reelsetW` Main1+Main2 @ 100):
+With stock defaults (`pack.pCollector=0.2`, `coinCountW={600,260,110,69,50,10,1}`, Main `reelsetW` Main1+Main2 @ 100):
 
 - Step 1 always draws for the collector chance.  
 - Steps 3–6 draw for count, shuffle, and each coin’s cash value when coins land.  
@@ -374,7 +389,8 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 - Each live reel starts with **3** spins (`bonusReelSpins`).
 - Per-step (L→R): roll → resolve; then armed collectors; then full-tower pays.
 - Roll table `Config::fs1RollW` (card placeholder **43/4/3/3/3/44** — Coin/Coll/Repl/Heart/Mult/Blank). Empty tower: Heart=0 & Replicator=0; Coin on full → Collector.
-- Coin cash: proto `COIN_VALUES()`; Mult: `MULT_VALUES()`; max **3** hits/coin.
+- Coin landing weight: `fs1CoinLandW` (starts at 43, the Coin slot of `fs1RollW`).
+- Coin cash: `fs1CoinValues` (starts as proto `COIN_VALUES()`); Mult: `fs1MultValues` (starts as `MULT_VALUES()`); max **3** hits/coin. These are separate from base `baseCoinValueW` / `baseMultValues` and respin `respinCoinValueW` / `respinMultValues`.
 - End: all reels dead → **leftover tower coins forfeited** (no closing collect).
 - **BB1:** buys straight into fs1 with empty carry; `bb1CostX = **75**` (stake = 75 × total bet). BB1 RTP/HF/variance use that stake as the denominator.
 
@@ -487,5 +503,5 @@ open proto/coin-collector-cashfall-proto7-visual.html
 1. Keep **`genBaseBoard` RNG order** stable (section 5) or update this guide + tests together.  
 2. Do **not** retune `REELSETS()` weights unless explicitly asked; Main1/Main2 are user-fed WD paste (H4 omitted — bamboo symbols only).  
 3. Coin Respin / Cash-Fall hook after `evaluateLines` in `playBaseRound` and mirror proto branch rules (section 6).  
-4. Base-gen coin cash uses **`BOARD_COIN_VALUE_W()`**; respin new-coin cash uses **`RESPIN_COIN_VALUE_W()`** — both separate from proto `COIN_VALUES()` / helper `COIN_VALUES()`.  
+4. Base-gen coin cash uses **`baseCoinValueW`** (starts as `BOARD_COIN_VALUE_W()`); respin new-coin cash uses **`respinCoinValueW`** (starts as `RESPIN_COIN_VALUE_W()`); fs1 coin cash uses **`fs1CoinValues`** (starts as `COIN_VALUES()`). Multiplier lists are `baseMultValues`, `respinMultValues`, and `fs1MultValues`, each starting as `MULT_VALUES()`.  
 5. Prefer absolute entry-point names above when discussing parity with the HTML proto.

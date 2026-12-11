@@ -47,11 +47,29 @@ struct ModeWeightPack {
    * Proto used hand-tuned roll thresholds — leave unused until authored.
    */
   double pCoinLand = 0.0;
+  /** Base collector-land chance. Main and Respin packs set this to 0.2. */
   double pCollector = 0.0;
   double pReplicator = 0.0;
   double pHeart = 0.0;
   double pMult = 0.0;
+
+  /** Set by weightPackForMode. Values match the tables that were on Config. */
+  bool hasBaseWeights = false;
+  bool hasRespinWeights = false;
+  bool hasFs1Weights = false;
+  std::array<double, 7> coinCountW{};
+  std::vector<std::pair<double, double>> baseCoinValueW;
+  std::vector<int> baseMultValues;
+  std::array<double, 4> respinCoinCountW{};
+  std::vector<std::pair<double, double>> respinCoinValueW;
+  std::vector<int> respinMultValues;
+  std::array<double, 6> fs1RollW{};
+  double fs1CoinLandW = 0.0;
+  std::vector<double> fs1CoinValues;
+  std::vector<int> fs1MultValues;
 };
+
+inline void fillModeCoinWeights(ModeWeightPack& p, SimMode mode);
 
 inline ModeWeightPack weightPackForMode(SimMode mode) {
   ModeWeightPack p;
@@ -67,6 +85,7 @@ inline ModeWeightPack weightPackForMode(SimMode mode) {
       // Empty until respin / fs1 packs are authored. Do not invent weights.
       break;
   }
+  fillModeCoinWeights(p, mode);
   return p;
 }
 
@@ -335,6 +354,33 @@ inline std::array<double, 6> defaultFs1RollW() {
 }
 
 /** Indices into Config::fs1RollW / defaultFs1RollW(). */
+enum class Fs1Roll;
+
+inline void fillModeCoinWeights(ModeWeightPack& p, SimMode mode) {
+  const bool baseRound = mode == SimMode::Main || mode == SimMode::Respin;
+  const bool fs1Mode = baseRound || mode == SimMode::CashFall || mode == SimMode::BB1;
+  if (baseRound) {
+    p.pCollector = 0.1;
+    p.hasBaseWeights = true;
+    p.coinCountW = {{400.0, 260.0, 110.0, 69.0, 50.0, 10.0, 1.0}};
+    p.baseCoinValueW = {{0.2, 600.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
+    {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
+    {40.0, 10.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0}};
+    p.baseMultValues = MULT_VALUES();
+    p.hasRespinWeights = true;
+    p.respinCoinCountW = {{50.0, 10.0, 4.0, 1.0}};
+    p.respinCoinValueW = RESPIN_COIN_VALUE_W();
+    p.respinMultValues = MULT_VALUES();
+  }
+  if (fs1Mode) {
+    p.hasFs1Weights = true;
+    p.fs1RollW = defaultFs1RollW();
+    p.fs1CoinLandW = defaultFs1RollW()[0];
+    p.fs1CoinValues = COIN_VALUES();
+    p.fs1MultValues = MULT_VALUES();
+  }
+}
+
 enum class Fs1Roll {
   Coin = 0,
   Collector = 1,
@@ -459,15 +505,22 @@ struct Config {
    * Coin cash uses BOARD_COIN_VALUE_W() (discrete weighted ×bet table).
    * Override in tests or when tuning. Do not edit REELSETS() for these.
    */
-  double pCollectorLand = 0.2;                 // P(place one collector)
   std::array<double, 7> coinCountW = defaultCoinCountW(); // weights for 0..6
+  /** Base-gen coin cash odds. Starts as BOARD_COIN_VALUE_W(). */
+  std::vector<std::pair<double, double>> baseCoinValueW = BOARD_COIN_VALUE_W();
+  /** Base multiplier values. Starts as the previously shared MULT_VALUES(). */
+  std::vector<int> baseMultValues = MULT_VALUES();
 
   /**
    * Coin Respin knobs (procedural — NOT reel weight tables).
-   * New coins per respin step use respinCoinCountW + RESPIN_COIN_VALUE_W().
+   * New coins per respin step use respinCoinCountW + respinCoinValueW.
    * Do not edit REELSETS() for these.
    */
   std::array<double, 4> respinCoinCountW = defaultRespinCoinCountW(); // 0..3
+  /** Respin new-coin cash odds. Starts as RESPIN_COIN_VALUE_W(). */
+  std::vector<std::pair<double, double>> respinCoinValueW = RESPIN_COIN_VALUE_W();
+  /** Respin multiplier values. Starts as the previously shared MULT_VALUES(). */
+  std::vector<int> respinMultValues = MULT_VALUES();
 
   /**
    * BB1 buy-bonus cost × total bet (1 unit = 1× total bet).
@@ -483,6 +536,12 @@ struct Config {
    * NOT reel-strip weight tables. Do not retune unless asked.
    */
   std::array<double, 6> fs1RollW = defaultFs1RollW();
+  /** fs1 coin landing weight. Starts as the Coin slot of fs1RollW (43). */
+  double fs1CoinLandW = defaultFs1RollW()[static_cast<size_t>(Fs1Roll::Coin)];
+  /** fs1 coin value list. Starts as the previously shared COIN_VALUES(). */
+  std::vector<double> fs1CoinValues = COIN_VALUES();
+  /** fs1 multiplier values. Starts as the previously shared MULT_VALUES(). */
+  std::vector<int> fs1MultValues = MULT_VALUES();
 
   /** True when BB1 cost has been explicitly set (> 0). */
   bool bb1CostIsSet() const { return bb1CostX > 0.0; }
@@ -492,15 +551,56 @@ struct Config {
   static Config forMode(SimMode mode) {
     Config c;
     c.pack = weightPackForMode(mode);
-    // ModeWeightPack.pCollector is reserved for later pack wiring; board gen
-    // uses Config::pCollectorLand so we do not invent reel weights.
-    (void)c.pack.pCollector;
+    applyModeWeightPack(c);
     return c;
   }
+
+  static void applyModeWeightPack(Config& c);
 };
+
+inline void Config::applyModeWeightPack(Config& c) {
+  const ModeWeightPack& p = c.pack;
+  if (p.hasBaseWeights) {
+    c.coinCountW = p.coinCountW;
+    c.baseCoinValueW = p.baseCoinValueW;
+    c.baseMultValues = p.baseMultValues;
+  }
+  if (p.hasRespinWeights) {
+    c.respinCoinCountW = p.respinCoinCountW;
+    c.respinCoinValueW = p.respinCoinValueW;
+    c.respinMultValues = p.respinMultValues;
+  }
+  if (p.hasFs1Weights) {
+    c.fs1RollW = p.fs1RollW;
+    c.fs1CoinLandW = p.fs1CoinLandW;
+    c.fs1CoinValues = p.fs1CoinValues;
+    c.fs1MultValues = p.fs1MultValues;
+  }
+}
+
+inline double pickBaseCoinCashValue(Rng& rng, const Config& cfg) {
+  return rng.pickWeighted(cfg.baseCoinValueW);
+}
+
+inline double pickRespinCoinCashValue(Rng& rng, const Config& cfg) {
+  return rng.pickWeighted(cfg.respinCoinValueW);
+}
+
+inline double pickFs1CoinValue(Rng& rng, const Config& cfg) {
+  return rng.pick(cfg.fs1CoinValues);
+}
+
+inline int pickFs1MultValue(Rng& rng, const Config& cfg) {
+  return rng.pick(cfg.fs1MultValues);
+}
+
+inline int pickBaseMultValue(Rng& rng, const Config& cfg) {
+  return rng.pick(cfg.baseMultValues);
+}
 
 inline Config withWeightPack(Config cfg, SimMode mode) {
   cfg.pack = weightPackForMode(mode);
+  Config::applyModeWeightPack(cfg);
   return cfg;
 }
 
