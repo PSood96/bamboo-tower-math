@@ -68,7 +68,7 @@ inline ModeWeightPack weightPackForMode(SimMode mode) {
   switch (mode) {
     case SimMode::Main:
       // Equal Main1/Main2 pick (wild-descent base pair both at 100).
-      p.reelsetW = {{"Main1", 100.0}, {"Main2", 100.0},{"Bad1", 60.0}, {"Bad2", 60.0}};
+      p.reelsetW = {{"Main1", 100.0}, {"Main2", 100.0},{"Bad1", 22.0}, {"Bad2", 22.0}};
       break;
     case SimMode::Respin:
     case SimMode::CashFall: // fs1 force/isolate — Bonus1 pack empty until authored
@@ -92,11 +92,11 @@ inline Reelset makeReelsetMain1() {
   Reelset rs;
   rs.id = "Main1";
   // WW: no wilds on reel 1
-  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 10, 10, 10, 10}};
+  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 8, 10, 10, 10}};
   rs.w[static_cast<size_t>(ReelDraw::H1)] = {{5, 50, 5, 50, 5}};
   rs.w[static_cast<size_t>(ReelDraw::H2)] = {{50, 5, 50, 5, 50}};
   rs.w[static_cast<size_t>(ReelDraw::H3)] = {{20, 50, 20, 50, 20}};
-  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{50, 20, 50, 20, 50}};
+  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{50, 5, 50, 5, 50}};
   rs.w[static_cast<size_t>(ReelDraw::L2)] = {{20, 50, 20, 50, 20}};
   rs.w[static_cast<size_t>(ReelDraw::L3)] = {{100, 80, 100, 80, 100}};
   rs.w[static_cast<size_t>(ReelDraw::L4)] = {{80, 100, 80, 100, 80}};
@@ -107,11 +107,11 @@ inline Reelset makeReelsetMain2() {
   Reelset rs;
   rs.id = "Main2";
   // WW: no wilds on reel 1
-  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 10, 10, 10, 10}};
+  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 8, 10, 10, 10}};
   rs.w[static_cast<size_t>(ReelDraw::H1)] = {{50, 5, 50, 5, 50}};
   rs.w[static_cast<size_t>(ReelDraw::H2)] = {{5, 50, 5, 50, 5}};
   rs.w[static_cast<size_t>(ReelDraw::H3)] = {{50, 20, 50, 20, 50}};
-  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{20, 50, 20, 50, 20}};
+  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{5, 50, 5, 50, 5}};
   rs.w[static_cast<size_t>(ReelDraw::L2)] = {{50, 20, 50, 20, 50}};
   rs.w[static_cast<size_t>(ReelDraw::L3)] = {{80, 100, 80, 100, 80}};
   rs.w[static_cast<size_t>(ReelDraw::L4)] = {{100, 80, 100, 80, 100}};
@@ -379,10 +379,10 @@ inline double paytableTotalBet(SymId sym, int oak) {
     case SymId::H2: return row(8.0, 4.0, 2.0); // BELL
     case SymId::H3: return row(6.0, 3.0, 1.5); // CHR
     case SymId::L1: return row(3.0, 2.0, 1.0); // A
-    case SymId::L2: return row(3.0, 2.0, 1.0); // K
+    case SymId::L2: return row(2.0, 1.0, 0.5); // K
     case SymId::L3: return row(2.0, 1.0, 0.5); // Q
-    case SymId::L4: return row(2.0, 1.0, 0.5); // J
-    case SymId::L5: return row(2.0, 1.0, 0.5); // 10
+    case SymId::L4: return row(1.5, 0.6, 0.3); // J
+    case SymId::L5: return row(1.5, 0.6, 0.3); // 10
     default: return 0.0;
   }
 }

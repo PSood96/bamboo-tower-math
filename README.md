@@ -1,6 +1,6 @@
 # Bamboo Tower — math
 
-Proto version: v0.0.1.
+Proto version: v0.0.1. The visual proto keeps one live session for manual spins, auto spins, BB1 buys, and browser sims. Reset Session clears it. Certified C++ results stay separate.
 
 Coin Collector · Cash-Fall Towers math pack: modular C++ simulator (wild-descent layout), HTML proto reference, and design notes.
 

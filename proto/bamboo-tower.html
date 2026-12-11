@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="version" content="v0.0.1">
+<link rel="icon" href="data:,">
 <title>Bamboo Tower v0.0.1 — Cash-Fall (5×3 / 30 Lines)</title>
 <style>
 
@@ -199,6 +200,7 @@ table{border-collapse:collapse;width:100%}
 .lineCard{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px}
 .lineCard .lbl{font-size:11px;color:var(--mute);margin-bottom:4px}
 .lineCard svg{width:100%;height:auto;display:block}
+.sim-result{width:100%;margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--txt);font-size:12px;line-height:1.4}
 .simctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .simctl select{font:inherit;background:var(--panel2);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px}
 .prog{height:6px;background:#0a0f20;border-radius:4px;overflow:hidden;margin-top:10px}
@@ -626,7 +628,6 @@ table.stab td.avg{color:var(--amber)}
         <button type="button" data-n="10000">10k</button>
         <button type="button" data-n="100000">100k</button>
       </div>
-      <div id="simNote" style="font-size:11px;color:var(--mute);margin-top:6px"></div>
       <button id="ssReset" style="width:100%;font-size:12px;margin-top:8px" type="button">Reset Session</button>
     </div>
     <div class="card">
@@ -3007,7 +3008,17 @@ function sessionStatsHtml(){
 
 function renderStatsTab(){
   const body=document.getElementById('statsBody'); if(!body) return;
-  body.innerHTML=`<div class="card"><h3>Bamboo Tower <span class="ver">${PROTO_VERSION}</span></h3></div>`+certifiedStatsHtml()+`
+  body.innerHTML=`<div class="card"><h3>Bamboo Tower <span class="ver">${PROTO_VERSION}</span></h3></div>`+`
+  <div class="card">
+    <h3>Quick browser simulation <span class="placeholder-tag">visual · live C++ knobs</span></h3>
+    <p>Adds Main or BB1 rounds to the live session stats. Certified C++ results stay separate. Only Reset Session clears the live session.</p>
+    <div class="simctl">
+      <select id="simMode"><option value="main"${browserSimMode!=='bb1'?' selected':''}>Main</option><option value="bb1"${browserSimMode==='bb1'?' selected':''}>BB1</option></select>
+      <select id="simN"><option value="1000"${simCountSel==='1000'?' selected':''}>1k</option><option value="5000"${simCountSel==='5000'?' selected':''}>5k</option><option value="10000"${simCountSel==='10000'?' selected':''}>10k</option><option value="100000"${simCountSel==='100000'?' selected':''}>100k</option></select>
+      <button type="button" id="simGo">${browserSimRunning?'Running…':'Run simulation'}</button>
+    </div>
+    <div class="prog"><i id="simProg" style="width:${lastSimProgress}"></i></div>
+  </div>`+certifiedStatsHtml()+`
   <div class="card">
     <h3>Load results CSV</h3>
     <p class="cert-note">Load a cpp/results file (section,label,hits,odds_pct,avg_x,rtp_pct). When the page is served over HTTP, the tab also tries ../cpp/results/bamboo_tower_main_stats.txt and bamboo_tower_bb1_stats.txt.</p>
@@ -3017,22 +3028,26 @@ function renderStatsTab(){
     </div>
     <div id="statsLoadNote" class="cert-note" style="margin-top:8px"></div>
   </div>
-  <div class="card">
-    <h3>Quick browser simulation <span class="placeholder-tag">visual · live C++ knobs</span></h3>
-    <p>Headless genBaseBoard + line eval + Coin Respin trigger branch (collect approximated). Not a certified C++ sim substitute.</p>
-    <div class="simctl">
-      <select id="simN"><option value="1000">1k</option><option value="5000">5k</option><option value="10000" selected>10k</option><option value="100000">100k</option></select>
-      <button type="button" id="simGo">Run simulation</button>
-    </div>
-    <div class="prog"><i id="simProg"></i></div>
-    <div id="simOut" style="margin-top:10px;font-size:13px;color:var(--dim)"></div>
-  </div>`
-  + sessionStatsHtml();
+  `+ sessionStatsHtml();
+  setSimProgress(null);
   const go=document.getElementById('simGo');
-  if(go) go.onclick=()=>runVisualSim(+document.getElementById('simN').value);
+  if(go){
+    go.disabled=browserSimRunning;
+    go.onclick=()=>{
+      const modeEl=document.getElementById('simMode');
+      const nEl=document.getElementById('simN');
+      if(modeEl) browserSimMode=modeEl.value==='bb1'?'bb1':'main';
+      if(nEl) simCountSel=nEl.value;
+      runVisualSim(+(nEl?nEl.value:simCountSel), browserSimMode);
+    };
+  }
   const modes=document.getElementById('certModes');
   if(modes) modes.querySelectorAll('.smode').forEach(btn=>{
-    btn.onclick=()=>{ certStatsMode=btn.dataset.mode; renderStatsTab(); };
+    btn.onclick=()=>{
+      certStatsMode=btn.dataset.mode;
+      if(certStatsMode==='bb1' || certStatsMode==='main') browserSimMode=certStatsMode;
+      renderStatsTab();
+    };
   });
   const file=document.getElementById('statsFile');
   if(file) file.onchange=()=>{
@@ -3056,6 +3071,8 @@ function renderStatsTab(){
   };
   const reload=document.getElementById('statsReload');
   if(reload) reload.onclick=()=>{ liveSimStats=null; renderStatsTab(); };
+  const modeEl=document.getElementById('simMode');
+  if(modeEl) modeEl.onchange=()=>{ browserSimMode=modeEl.value==='bb1'?'bb1':'main'; };
 }
 
 function tryFetchResults(){
@@ -3072,49 +3089,291 @@ function tryFetchResults(){
 }
 tryFetchResults();
 
-function runVisualSim(n){
-  const note=document.getElementById('simNote');
-  const out=document.getElementById('simOut');
+const MAX_WIN_X=10000;
+let browserSimMode='main';
+let browserSimRunning=false;
+let lastSimProgress='0%';
+let simCountSel='10000';
+
+function setSimProgress(progress){
+  if(progress!=null) lastSimProgress=progress;
   const prog=document.getElementById('simProg');
-  if(note) note.textContent='Running visual sim '+n+'…';
-  let wag=0, won=0, overall=0, lineHits=0, coinHits=0, bonuses=0;
-  const chunk=Math.max(1, Math.floor(n/20));
-  let i=0;
-  function step(){
-    const end=Math.min(n, i+chunk);
-    for(;i<end;i++){
-      wag+=bet;
-      const gen=genBaseBoard();
-      const b=gen.board;
-      let coins=0;
-      for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++) if(b[c][r]==='COIN') coins++;
-      const saved=board; board=b;
-      const lr=evaluateLines();
-      board=saved;
-      won+=lr.total;
-      let collectApprox=0;
-      if(coins>HELD_BONUS_TRIGGER) throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
-      if(coins===HELD_BONUS_TRIGGER){ bonuses++; }
-      else if(gen.collectorLanded && coins>=1){
-        // Approximate collect: sum of board coin cash already in cellCoinVal from gen
-        // (genBaseBoard filled cellCoinVal; reuse then clear for next iter)
-        let sum=0;
-        for(const k of Object.keys(cellCoinVal)) sum+=cellCoinVal[k];
-        collectApprox=sum*bet; // one collector sweep
-        won+=collectApprox;
-        if(collectApprox>0) coinHits++;
-      }
-      cellCoinVal={};
-      if(lr.total>0) lineHits++;
-      if(lr.total>0 || collectApprox>0) overall++;
+  if(prog) prog.style.width=lastSimProgress;
+}
+
+function refreshLiveSession(){
+  updateSessionUI();
+  renderStatsTab();
+}
+
+function noteSessionWin(credits, stake){
+  if(credits>sess.maxWin) sess.maxWin=credits;
+  sess.lastWin=credits;
+  if(credits>sess.hiBase) sess.hiBase=credits;
+}
+
+function recordSimMain(round){
+  const lineCredits=round.lineX*bet;
+  const collectCredits=round.collectX*bet;
+  const featCredits=round.featX*bet;
+  const total=lineCredits+collectCredits+featCredits;
+  sess.spins++;
+  sess.baseSpins++;
+  sess.wagered+=bet;
+  if(!sess.startedAt) sess.startedAt=Date.now();
+  sess.modes.main=true;
+  sess.spinBet=bet;
+  sess.spinStake=bet;
+  sess.lineWon+=lineCredits;
+  sess.respinWon+=collectCredits;
+  sess.won+=total;
+  if(round.lineX>0) sess.lineHits++;
+  if(round.collectX>0) sess.collectHits++;
+  if(round.lineX>0 || round.collectX>0) sess.overallHits++;
+  const respin=round.collectors>=1 && round.coins>=1 && round.coins<HELD_BONUS_TRIGGER;
+  if(respin){
+    sess.coinRespinTrig=(sess.coinRespinTrig||0)+1;
+    sess.collectTrig=(sess.collectTrig||0)+1;
+  }
+  if(round.coins===HELD_BONUS_TRIGGER){
+    sess.naturalBonuses++;
+    sess.cashFallTrig=(sess.cashFallTrig||0)+1;
+    sess.bonuses++;
+    sess.featureWon=(sess.featureWon||0)+featCredits;
+    sess.bonusWin+=featCredits;
+    if(featCredits>0) sess.fs1Hits=(sess.fs1Hits||0)+1;
+    sess.lastBonus=featCredits;
+    if(featCredits>sess.hiBonus) sess.hiBonus=featCredits;
+  }
+  noteSessionWin(total, bet);
+  if(collectCredits>sess.hiBase) sess.hiBase=collectCredits;
+  recordPaidSpin(lineCredits, collectCredits, featCredits, 0, false);
+  balance-=bet;
+  balance+=total;
+}
+
+function recordSimBb1(round){
+  const credits=round.featX*bet;
+  const stake=bet*BB1_COST_X;
+  sess.spins++;
+  sess.wagered+=stake;
+  if(!sess.startedAt) sess.startedAt=Date.now();
+  sess.modes.bb1=true;
+  sess.spinBet=bet;
+  sess.spinStake=stake;
+  sess.bb1Buys=(sess.bb1Buys||0)+1;
+  sess.bb1Won=(sess.bb1Won||0)+credits;
+  if(credits>0) sess.bb1Hits=(sess.bb1Hits||0)+1;
+  sess.won+=credits;
+  sess.bonusWin+=credits;
+  sess.bonuses++;
+  sess.lastBonus=credits;
+  if(credits>sess.hiBonus) sess.hiBonus=credits;
+  if(credits>sess.maxWin) sess.maxWin=credits;
+  recordPaidSpin(0, 0, 0, credits, true);
+  balance-=stake;
+  balance+=credits;
+}
+
+function simPlayCoinRespin(b, values){
+  const heldMap={};
+  const locked={};
+  let collectors=0;
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    const key=c+'-'+r;
+    if(b[c][r]==='COLL'){ locked[key]=true; collectors++; }
+    if(b[c][r]==='COIN') heldMap[key]={value:values[key]||0, hits:0};
+  }
+  if(collectors<1) collectors=1;
+  const openCells=()=>{
+    const out=[];
+    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+      const key=c+'-'+r;
+      if(heldMap[key]===undefined && !locked[key]) out.push(key);
     }
-    if(prog) prog.style.width=((i/n)*100)+'%';
-    if(i<n){ setTimeout(step, 0); }
-    else {
-      const msg=`Visual ${n}: RTP ${(won/wag*100).toFixed(2)}% · HF ${(overall/n*100).toFixed(1)}% · LineHF ${(lineHits/n*100).toFixed(1)}% · CoinHF ${(coinHits/n*100).toFixed(1)}% · CashFall trig ${(bonuses/n*100).toFixed(2)}% — browser approx of C++ knobs, not certified.`;
-      if(note) note.textContent=msg;
-      if(out) out.textContent=msg;
-      log('<b>Sim</b> '+msg);
+    return out;
+  };
+  const sumHeld=()=>Object.values(heldMap).reduce((a,coin)=>a+coin.value,0);
+  let respinsLeft=BASE_RESPIN_START;
+  while(respinsLeft>0){
+    const open=openCells();
+    let toPlace=pickRespinCoinCount();
+    if(toPlace>open.length) toPlace=open.length;
+    shuffleInPlace(open);
+    for(let i=0;i<toPlace;i++) heldMap[open[i]]={value:pickRespinCoinCashValue(), hits:0};
+    if(openCells().length===0) return sumHeld()*2*Math.max(1, collectors);
+    if(toPlace>0) respinsLeft=BASE_RESPIN_START;
+    else respinsLeft--;
+  }
+  return sumHeld()*collectors;
+}
+
+function simCarryFromBoard(b, values){
+  const carry=[];
+  for(let c=0;c<REELS;c++){
+    for(let r=ROWS-1;r>=0;r--){
+      const key=c+'-'+r;
+      if(b[c][r]==='COIN') carry.push({c, value:values[key]!==undefined?values[key]:0, hits:0});
+    }
+  }
+  return carry;
+}
+
+function simPlayFs1(carry, capX){
+  const towers=Array.from({length:REELS},()=>[]);
+  carry.forEach(cc=>{
+    if(cc.c<0 || cc.c>=REELS) return;
+    if(towers[cc.c].length<TOWER_H[cc.c]) towers[cc.c].push({value:cc.value, hits:cc.hits||0});
+  });
+  const spinsLeft=[3,3,3,3,3];
+  const dead=[false,false,false,false,false];
+  const pending=[false,false,false,false,false];
+  const sumTower=t=>t.reduce((a,coin)=>a+coin.value,0);
+  const payTower=c=>{
+    const x=sumTower(towers[c]);
+    towers[c]=[];
+    pending[c]=false;
+    return x;
+  };
+  let paid=0;
+  let steps=0;
+  while(dead.some(d=>!d) && steps<100000){
+    steps++;
+    for(let c=0;c<REELS;c++){
+      if(dead[c]) continue;
+      const towerEmpty=towers[c].length===0;
+      const towerFull=towers[c].length>=TOWER_H[c];
+      const roll=pickFs1Roll(towerEmpty, towerFull);
+      let landed=false, special=null, multRolled=null;
+      if(roll==='COIN'){
+        if(towers[c].length<TOWER_H[c]) towers[c].push({value:pickFs1CoinValue(), hits:0});
+        landed=true;
+      } else if(roll==='COLL') special='COLL';
+      else if(roll==='REPL') special='REPL';
+      else if(roll==='HEART') special='HEART';
+      else if(roll==='MULT'){ special='MULT'; multRolled=pickFs1MultValue(); }
+      if(special==='COLL'){
+        if(towers[c].length===0) pending[c]=true;
+        else paid+=payTower(c);
+        spinsLeft[c]=3; landed=true;
+      } else if(special==='REPL'){
+        const src=towers[c];
+        if(src.length){
+          const n=1+Math.floor(Math.random()*src.length);
+          const bottom=src.slice(0,n);
+          for(let o=0;o<REELS;o++){
+            if(o===c) continue;
+            for(const coin of bottom){
+              if(towers[o].length<TOWER_H[o]) towers[o].push({value:coin.value, hits:coin.hits||0});
+            }
+          }
+        }
+      } else if(special==='HEART'){
+        const candidates=[];
+        for(let o=0;o<REELS;o++) if(o!==c && dead[o] && towers[o].length>0) candidates.push(o);
+        if(candidates.length){
+          const revive=rnd(candidates);
+          dead[revive]=false; spinsLeft[revive]=3;
+        }
+        landed=true;
+      } else if(special==='MULT'){
+        const coin=boostRandomCoin(towers[c]);
+        if(coin){ coin.value=R2N(coin.value*multRolled); coin.hits++; }
+        landed=true;
+      }
+      if(landed) spinsLeft[c]=3;
+      else if(!special) spinsLeft[c]--;
+      if(spinsLeft[c]<=0) dead[c]=true;
+    }
+    for(let c=0;c<REELS;c++){
+      if(!dead[c] && pending[c] && towers[c].length>0){
+        paid+=payTower(c);
+        spinsLeft[c]=3;
+      }
+    }
+    for(let c=0;c<REELS;c++){
+      if(!dead[c] && towers[c].length>=TOWER_H[c]) paid+=payTower(c);
+    }
+    if(capX>0 && paid>=capX){ paid=capX; break; }
+  }
+  if(capX>0 && paid>capX) paid=capX;
+  return paid;
+}
+
+function simMainRound(){
+  const gen=genBaseBoard();
+  const values=Object.assign({}, cellCoinVal);
+  const saved=board;
+  board=gen.board;
+  const lineX=evaluateLines().total/(bet||1);
+  board=saved;
+  let coins=0, collectors=0;
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    if(gen.board[c][r]==='COIN') coins++;
+    if(gen.board[c][r]==='COLL') collectors++;
+  }
+  if(coins>HELD_BONUS_TRIGGER) throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
+  let collectX=0, featX=0;
+  if(coins===HELD_BONUS_TRIGGER){
+    featX=simPlayFs1(simCarryFromBoard(gen.board, values), Math.max(0, MAX_WIN_X-lineX));
+  } else if(collectors>=1 && coins>=1 && coins<HELD_BONUS_TRIGGER){
+    collectX=simPlayCoinRespin(gen.board, values);
+  }
+  let totalX=lineX+collectX+featX;
+  if(totalX>MAX_WIN_X) totalX=MAX_WIN_X;
+  return {lineX, collectX, featX, totalX, coins, collectors};
+}
+
+function simBb1Round(){
+  const featX=simPlayFs1([], MAX_WIN_X);
+  return {lineX:0, collectX:0, featX, totalX:featX};
+}
+
+function runVisualSim(n, mode){
+  n=+n;
+  const simMode=(mode||browserSimMode||'main')==='bb1' ? 'bb1' : 'main';
+  if(!isFinite(n) || n<1) return;
+  n=Math.floor(n);
+  if(browserSimRunning || busy || inBonus || inBaseRespin) return;
+  browserSimRunning=true;
+  window.__lastSim=null;
+  setSimProgress('0%');
+  const savedVals=cellCoinVal;
+  const savedBoard=board;
+  const chunk=simMode==='bb1' ? 40 : 120;
+  let i=0;
+  const t0=Date.now();
+  log('<b>Bulk '+n+'</b> · '+(simMode==='bb1'?'BB1':'Main'));
+  function finish(err){
+    browserSimRunning=false;
+    cellCoinVal=savedVals;
+    board=savedBoard;
+    setSimProgress(err ? lastSimProgress : '100%');
+    refreshLiveSession();
+    setMeters(0);
+    if(err){
+      const msg='Sim failed: '+(err && err.message ? err.message : err);
+      window.__lastSim={ok:false, error:msg, mode:simMode, spins:i, sessionSpins:sess.spins};
+      log('<b>Sim failed</b> '+msg);
+      return;
+    }
+    const rtp=sess.wagered? (sess.won/sess.wagered*100) : 0;
+    window.__lastSim={ok:true, mode:simMode, spins:n, sessionSpins:sess.spins, sessionRtp:rtp, sessionWagered:sess.wagered, sessionWon:sess.won};
+    log('<b>Done</b> '+n+' '+(simMode==='bb1'?'BB1':'Main')+' in '+((Date.now()-t0)/1000).toFixed(2)+'s · session RTP '+rtp.toFixed(2)+'% · spins '+sess.spins);
+  }
+  function step(){
+    try{
+      const end=Math.min(n, i+chunk);
+      for(;i<end;i++){
+        if(simMode==='bb1') recordSimBb1(simBb1Round());
+        else recordSimMain(simMainRound());
+      }
+      setSimProgress(((i/n)*100)+'%');
+      updateSessionUI();
+      if(i<n) setTimeout(step, 0);
+      else finish();
+    }catch(err){
+      finish(err);
     }
   }
   step();
@@ -3183,7 +3442,9 @@ document.querySelectorAll('#simsBox button, #simRunsProto button').forEach(btn=>
   btn.onclick=()=>{
     const n = +(btn.dataset.n || btn.id.replace('run','').replace('k','000').replace('5','5'));
     const map={run1k:1000,run5k:5000,run10k:10000,run100k:100000};
-    runVisualSim(map[btn.id] || n || 1000);
+    const modeEl=document.getElementById('simMode');
+    if(modeEl) browserSimMode=modeEl.value==='bb1'?'bb1':'main';
+    runVisualSim(map[btn.id] || n || 1000, browserSimMode);
   };
 });
 document.addEventListener('keydown',e=>{

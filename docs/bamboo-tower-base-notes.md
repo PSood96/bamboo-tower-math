@@ -63,7 +63,7 @@ Defaults: Main and Respin `pack.pCollector=0.1`, `coinCountW={600,260,110,69,50,
 
 | Piece | Status |
 |-------|--------|
-| types / RNG / config shape / CLI / stats CSV | Ported (HF + Var: total / base / line / base-coin). Proto Stats tab shows every results-file section, embedded from cpp/results and recomputed for the session. |
+| types / RNG / config shape / CLI / stats CSV | Ported (HF + Var: total / base / line / base-coin). Proto Stats tab shows every results-file section, embedded from cpp/results and recomputed for the session. Live session stats accumulate manual spins, auto spins, BB1 buys, and browser sims until Reset Session. Certified C++ results stay separate. |
 | 30 paylines + line eval + proto paytable | Implemented |
 | Reelset registration / odd-token hygiene | Implemented |
 | Base board gen (collector → coins → normal fill) | **Implemented** (knobs + Main1/Main2 fill) |
