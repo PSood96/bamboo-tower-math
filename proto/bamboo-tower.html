@@ -589,7 +589,7 @@ table.stab td.avg{color:var(--amber)}
     <div class="card">
       <h3>Demo Forcing / Cheats</h3>
       <div class="forcebox" id="forceBox"></div>
-      <div class="fnote" id="forceNote">Arm a cheat, then spin. C++ trigger cheats + Cash-Fall demos; PLACEHOLDER jackpot/rarest entries still awaiting math.</div>
+      <div class="fnote" id="forceNote">Arm a cheat, then spin (or advance fs1). Every cheat rejection-samples real genBaseBoard / fs1RollW — same weights as play — until the condition hits (cap 200k). No scripted boards.</div>
     </div>
     <div class="card">
       <h3>Paytable <span style="font-weight:400;color:var(--mute);font-size:11px">cpp paytableTotalBet · 5 / 4 / 3 × bet</span></h3>
@@ -748,15 +748,8 @@ async function jackpotRewardFX(which){
   el.classList.remove('land','reward');
   void el.offsetWidth;
   el.classList.add('reward');
-  log('Jackpot VFX scaffold: <b>'+which+'</b> (trigger math awaiting).');
+  log('Jackpot VFX: <b>'+which+'</b>.');
   await wait(700);
-}
-async function expandSymbolDemo(c,r){
-  const el=cellEls.get(r+'-'+c);
-  if(!el) return;
-  el.classList.add('expanding');
-  await wait(550);
-  el.classList.remove('expanding');
 }
 
 /* ============================================================
@@ -773,6 +766,7 @@ let pendingCollector=[]; // reel index -> a Collector landed there with nothing 
 let bonusTotal=0;
 let force=null;        // active cheat key
 let inBaseRespin=false; // true while the base-game coin respin feature is running
+let baseRespinLeft=0; // UI mirror of playCoinRespin respinsLeft (BASE_RESPIN_START=1)
 let basePendingCollectorCount=0; // how many Collectors have armed during this base respin session — each sweeps the full held total independently when respins end
 let lockedCollectorCells={}; // "col-row" -> true — cells showing an armed Collector, fixed in place (like a coin) until the respin session ends
 
@@ -802,7 +796,8 @@ const BB1_COST_X=75;
 function bb1CostIsSet(){ return BB1_COST_X>0; }
 function stakeBb1(){ return bet*(bb1CostIsSet()?BB1_COST_X:1); }
 /* Hold & Win jackpot cash ×bet — matches cpp/types.hpp JP_*_X and the HUD.
-   Base: baseJackpotChance + jpTierW. fs1: fs1JackpotChance + fs1JpTierW. Respin cash-only. */
+   Base: baseJackpotChance + jpTierW. Respin: baseRespinJackpotChance + jpTierW.
+   fs1: fs1JackpotChance + fs1JpTierW. */
 const JACKPOTS={mini:100, minor:500, major:1000, grand:5000};
 const JP_TIERS=[['mini',95],['minor',12],['major',3],['grand',1]];
 function renderJackpotHud(){
@@ -837,7 +832,7 @@ const AUTH_FS1_COIN_VALUE_W=[
   [5,25],[8,10],[15,5],[25,2],[50,1]
 ];
 /* Base board-gen knobs — Config defaults (NOT reel weight tables) */
-const BASE_RESPIN_START=3;
+const BASE_RESPIN_START=1;
 const HELD_BONUS_TRIGGER=6;
 /* fs1 / Cash-Fall roll order: Coin, Collector, Replicator, Heart, Mult, Blank. */
 const FS1_ROLL=['COIN','COLL','REPL','HEART','MULT','BLANK'];
@@ -846,13 +841,14 @@ const FS1_ROLL=['COIN','COLL','REPL','HEART','MULT','BLANK'];
    Main and respin packs carry base + coin-respin + fs1 tables, because a base
    round can enter either feature. Cash-Fall and BB1 packs carry the fs1 tables. */
 function weightPackForMode(mode){
-  const p={reelsetW:[], pCollector:0, baseJackpotChance:0, fs1JackpotChance:0, hasBaseWeights:false, hasRespinWeights:false, hasFs1Weights:false};
+  const p={reelsetW:[], pCollector:0, baseJackpotChance:0, baseRespinJackpotChance:0, fs1JackpotChance:0, hasBaseWeights:false, hasRespinWeights:false, hasFs1Weights:false};
   if(mode==='main'){
     p.reelsetW=[['Main1',100],['Main2',100],['Bad1',22],['Bad2',22]];
   }
   if(mode==='main' || mode==='respin'){
     p.pCollector=0.075;
     p.baseJackpotChance=0.015;
+    p.baseRespinJackpotChance=0.015;
     p.hasBaseWeights=true;
     p.coinCountW=[700,250,100,25,15,10,4];
     p.baseCoinValueW=AUTH_COIN_VALUE_W.map(row=>row.slice());
@@ -887,6 +883,7 @@ const FS1_MULT_VALUES=MODE_PACK.fs1MultValues;
 const BASE_COIN_VALUE_W=MODE_PACK.baseCoinValueW;
 const RESPIN_COIN_VALUE_W=MODE_PACK.respinCoinValueW;
 const BASE_JACKPOT_CHANCE=MODE_PACK.baseJackpotChance;
+const BASE_RESPIN_JACKPOT_CHANCE=MODE_PACK.baseRespinJackpotChance;
 const FS1_JACKPOT_CHANCE=MODE_PACK.fs1JackpotChance;
 const JP_TIER_W=MODE_PACK.jpTierW;
 const FS1_JP_TIER_W=MODE_PACK.fs1JpTierW;
@@ -964,6 +961,14 @@ function pickBaseCoinToken(){
     return {value:JACKPOTS[tier], isJackpot:true, jpTier:tier};
   }
   return {value:pickBoardCoinCashValue(), isJackpot:false, jpTier:null};
+}
+/** Coin-Respin new coin: baseRespinJackpotChance → jpTierW, else cash table. */
+function pickRespinCoinToken(){
+  if(BASE_RESPIN_JACKPOT_CHANCE>0 && Math.random()<BASE_RESPIN_JACKPOT_CHANCE){
+    const tier=pickJpTier();
+    return {value:JACKPOTS[tier], isJackpot:true, jpTier:tier};
+  }
+  return {value:pickRespinCoinCashValue(), isJackpot:false, jpTier:null};
 }
 /** fs1 landed coin: fs1JackpotChance → jackpot tier value, else FS1_COIN_VALUE_W. */
 function pickFs1CoinValue(){
@@ -1476,9 +1481,12 @@ function setMode(){
   const lab=document.getElementById('modeLab');
   const lab2=document.getElementById('modeLab2');
   const heldN=Object.keys(held).length;
-  const mode = inBonus ? 'Cash-Fall' : (inBaseRespin ? 'Coin Respin' : 'Base');
+  const respinLabel = inBaseRespin
+    ? ('Coin Respin · '+Math.max(0, baseRespinLeft))
+    : 'Coin Respin';
+  const mode = inBonus ? 'Cash-Fall' : (inBaseRespin ? respinLabel : 'Base');
   if(lab) lab.textContent=mode;
-  if(lab2) lab2.textContent = inBonus ? 'Cash-Fall Bonus' : (inBaseRespin ? 'Coin Respin' : 'Base Game');
+  if(lab2) lab2.textContent = inBonus ? 'Cash-Fall Bonus' : (inBaseRespin ? respinLabel : 'Base Game');
   if(mb) mb.classList.toggle('bonus', inBonus);
   const hn=document.getElementById('heldNum');
   const hn2=document.getElementById('heldNum2');
@@ -1487,7 +1495,7 @@ function setMode(){
   const tag=document.getElementById('roundTag');
   if(tag){
     if(inBonus){ tag.textContent='Cash-Fall Bonus'; tag.classList.add('on'); }
-    else if(inBaseRespin){ tag.textContent='Coin Respin'; tag.classList.add('on'); }
+    else if(inBaseRespin){ tag.textContent=respinLabel; tag.classList.add('on'); }
     else { tag.classList.remove('on'); tag.textContent=''; }
   }
 }
@@ -1499,8 +1507,9 @@ function setMode(){
    error (gen caps at 6). Else <6: collector + ≥1 coin → Coin Respin; no
    collector → end. On Coin Respin entry, pays/wild stripped — held CL+CN only;
    open BLANK or procedural new coins. Mid-respin MULT / extra CL are demo-only.
-   Respins reset on a new coin; Collector arms and sweeps when the feature ends
-   (or full-board double collect). Cash-Fall never triggers during/after Coin Respin.
+   Counter starts at 1: new coin continues; blank step ends. Collector arms and
+   sweeps when the feature ends (or full-board double collect). Cash-Fall never
+   triggers during/after Coin Respin.
    ============================================================ */
 let multDisplay={}; // key -> rolled value, only for cells currently showing a Multiplier
 
@@ -1546,36 +1555,13 @@ function placeRespinCoins(){
     const c=open[i][0], r=open[i][1];
     const key=c+'-'+r;
     board[c][r]='COIN';
-    const v=pickRespinCoinCashValue();
-    cellCoinVal[key]=v;
-    held[key]={value:v,hits:0};
+    const tok=pickRespinCoinToken();
+    cellCoinVal[key]=tok.value;
+    held[key]={value:tok.value, hits:0, isJackpot:!!tok.isJackpot, jpTier:tok.jpTier||null};
     delete cellCoinVal[key];
     n++;
   }
   return n;
-}
-function resolveMultipliers(){
-  // each Multiplier landed this draw boosts one random eligible held coin
-  // (not yet at the per-coin cap); with several landing at once, each picks
-  // independently, so the same coin could still be picked more than once
-  let landed=false;
-  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
-    const key=c+'-'+r;
-    if(held[key]!==undefined) continue;
-    if(board[c][r]==='MULT'){
-      const v=rnd(RESPIN_MULT_VALUES);
-      multDisplay[key]=v;
-      landed=true;
-      const coin=boostRandomCoin(Object.values(held));
-      if(coin){
-        coin.value=R2N(coin.value*v); coin.hits++;
-        log(`<b>${v}× Multiplier</b> boosted a held coin to ${coin.value}× (hit ${coin.hits}/${MAX_MULT_HITS}).`);
-      } else {
-        log(`<b>${v}× Multiplier</b> landed — no eligible coin to boost.`);
-      }
-    }
-  }
-  return landed;
 }
 function collectorsOnBoard(){
   let n=0;
@@ -1660,12 +1646,22 @@ async function doSpin(){
   vfxSpinStart();
 
   // Dropping settle budget: <1s at 1× — L→R columns, top→bottom cell feel via --rd
-  // Pre-roll board via C++ genBaseBoard order (collector → coins → reelset fill)
+  // Pre-roll board via C++ genBaseBoard order (collector → coins → reelset fill).
+  // Armed base cheats rejection-sample real genBaseBoard until their condition hits.
   multDisplay={};
   sess.spinLineWin=0;
-  const gen=genBaseBoard();
+  const armedBase=force;
+  let gen;
+  let jpLandFx=null; // tier name when jackpot-land cheat sampled a real JP coin
+  if(armedBase && BASE_SAMPLE_CHEATS[armedBase]){
+    document.getElementById('msg').textContent='Sampling cheat\u2026';
+    const sampled=await sampleBaseForCheat(armedBase);
+    gen=sampled && sampled.gen ? sampled.gen : genBaseBoard();
+    if(armedBase==='ph_jp_land' && sampled && sampled.ok) jpLandFx='mini';
+  } else {
+    gen=genBaseBoard();
+  }
   board=gen.board;
-  applyForceBase();
 
   // Optional anticipation: if N-1 feature symbols already on settled prefix — scaffold after force
   // Count coins+coll on board for anticipation hook on last reel
@@ -1691,9 +1687,12 @@ async function doSpin(){
     if(antic && c===REELS-2) await wait(120); // brief hold before last reel
   }
   const newCoins=lockNewCoins();
-  resolveMultipliers();
   if(newCoins) log(`${newCoins} new coin${newCoins>1?'s':''} landed and held.`);
   renderBoard();
+  if(jpLandFx){
+    await jackpotLandFX(jpLandFx);
+    await jackpotRewardFX(jpLandFx);
+  }
   // ensure reveal delays reapplied after render
   for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
     const el=cellEls.get(r+'-'+c);
@@ -1794,6 +1793,7 @@ async function runBaseRespins(){
   sess.coinRespinTrig=(sess.coinRespinTrig||0)+1;
   sess.collectTrig=(sess.collectTrig||0)+1;
   let respinsLeft=BASE_RESPIN_START;
+  baseRespinLeft=respinsLeft;
   // C++ playCoinRespin entry: strip pays/wild from open cells — board view is
   // held CL+CN only, open cells BL (then procedural CN). ≥1 collector armed.
   blankOpenRespinCells();
@@ -1801,11 +1801,14 @@ async function runBaseRespins(){
     throw new Error('bamboo-tower: Coin Respin board lost its Collector symbol');
   }
   renderBoard();
-  document.getElementById('msg').textContent = basePendingCollectorCount>0
-    ? `Coin Respin \u2014 ${basePendingCollectorCount} Collector${basePendingCollectorCount>1?'s':''} armed, will collect when respins end.`
-    : 'Coin Respin \u2014 locked coins stay; open cells get procedural coins.';
+  setMode();
+  const armedEntry = basePendingCollectorCount>0
+    ? ` ${basePendingCollectorCount} Collector${basePendingCollectorCount>1?'s':''} armed.`
+    : '';
+  document.getElementById('msg').textContent =
+    `Coin Respin \u2014 counter ${BASE_RESPIN_START}; new coin continues, blank ends.${armedEntry}`;
   document.getElementById('msg').classList.add('hot');
-  log('<b>Coin Respin triggered.</b> Normals cleared — board shows CL+CN held; open cells blank or new coins. Reset on new coin.');
+  log('<b>Coin Respin triggered.</b> Normals cleared — board shows CL+CN held; open cells blank or new coins. New coin continues; blank step ends.');
   await wait(400);
 
   while(respinsLeft>0){
@@ -1813,20 +1816,9 @@ async function runBaseRespins(){
     await wait(360);
 
     multDisplay={};
-    // C++ playCoinRespin: blank open → place 0..3 new coins (no mid-respin MULT/CL in live math)
+    // C++ playCoinRespin: blank open → place 0..3 new coins (jackpot chance + cash table)
+    // Mid-respin MULT is not in live C++ — no demo inject.
     let newCoins=placeRespinCoins();
-    let multLanded=false;
-    if(force==='basemult'){
-      // Demo-only MULT (not in live C++ respin knobs this pass)
-      const open=openRespinCells();
-      if(open.length){
-        const c=open[0][0], r=open[0][1];
-        board[c][r]='MULT';
-        multLanded=resolveMultipliers();
-      }
-      force=null;
-      document.querySelectorAll('#forceBox button').forEach(b=>b.classList.remove('on'));
-    }
     renderBoard();
     await wait(300);
 
@@ -1842,9 +1834,11 @@ async function runBaseRespins(){
       basePendingCollectorCount=0;
       lockedCollectorCells={};
       held={};
-      renderBoard();
-      document.getElementById('msg').textContent='Board full — double pay, respins ended!';
+      baseRespinLeft=0;
       inBaseRespin=false;
+      renderBoard();
+      setMode();
+      document.getElementById('msg').textContent='Board full — double pay, Coin Respin ended!';
       recordPaidSpin(sess.spinLineWin||0, sess.spinCollectWin||0, 0, 0, false);
       renderStats();
       busy=false; document.getElementById('spin').disabled=false;
@@ -1852,16 +1846,22 @@ async function runBaseRespins(){
       return;
     }
 
-    if(newCoins>0 || multLanded){
+    if(newCoins>0){
       respinsLeft=BASE_RESPIN_START;
-      if(newCoins) log(`${newCoins} new coin${newCoins>1?'s':''} locked — respins reset to ${BASE_RESPIN_START}.`);
-      else if(multLanded) log('Respins reset (demo MULT — not in live C++ respin knobs).');
+      baseRespinLeft=respinsLeft;
+      setMode();
+      const armedNote = basePendingCollectorCount>0 ? ` (${basePendingCollectorCount} Collector${basePendingCollectorCount>1?'s':''} armed)` : '';
+      document.getElementById('msg').textContent =
+        `Coin Respin — new coin; counter ${BASE_RESPIN_START} (continues).${armedNote}`;
+      log(`${newCoins} new coin${newCoins>1?'s':''} locked — feature continues (counter ${BASE_RESPIN_START}).`);
     } else {
       respinsLeft--;
+      baseRespinLeft=respinsLeft;
+      setMode();
       const armedNote = basePendingCollectorCount>0 ? ` (${basePendingCollectorCount} Collector${basePendingCollectorCount>1?'s':''} armed)` : '';
       document.getElementById('msg').textContent = respinsLeft>0
-        ? `Coin Respin — ${respinsLeft} respin${respinsLeft>1?'s':''} left.${armedNote}`
-        : `Coin Respin ended.${armedNote}`;
+        ? `Coin Respin — blank step; counter ${respinsLeft}.${armedNote}`
+        : `Coin Respin ended (blank step).${armedNote}`;
     }
   }
 
@@ -1876,74 +1876,109 @@ async function runBaseRespins(){
     lockedCollectorCells={};
     held={};
     renderBoard();
-    document.getElementById('msg').textContent='Respins ended \u2014 Collector(s) swept the held coins.';
+    document.getElementById('msg').textContent='Coin Respin ended \u2014 Collector(s) swept the held coins.';
     document.getElementById('msg').classList.remove('hot');
   } else {
     lockedCollectorCells={};
     held={};
-    document.getElementById('msg').textContent='Respins ended.';
+    document.getElementById('msg').textContent='Coin Respin ended.';
     document.getElementById('msg').classList.remove('hot');
     if(sess.spinLineWin>0) sess.overallHits++;
   }
 
+  baseRespinLeft=0;
   inBaseRespin=false;
+  setMode();
   recordPaidSpin(sess.spinLineWin||0, sess.spinCollectWin||0, 0, 0, false);
   renderStats();
   busy=false; document.getElementById('spin').disabled=false;
   maybeAutoContinue();
 }
 
-function applyForceBase(){
-  if(!force) return;
-  if(force==='collector'){
-    // C++ needs collector + ≥1 coin — place both on empty-ish center cells
-    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
-      if(board[c][r]==='COLL'||board[c][r]==='COIN') board[c][r]='10';
-    }
-    board[2][1]='COLL';
-    board[1][1]='COIN';
-    cellCoinVal['1-1']=pickBoardCoinCashValue();
-  } else if(force==='lonecollector'){
-    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
-      if(board[c][r]==='COLL'||board[c][r]==='COIN') board[c][r]='10';
-    }
-    board[2][1]='COLL';
-  } else if(force==='basecoinrespin'){
-    // 1 coin, no Collector — must NOT trigger Coin Respin
-    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
-      if(board[c][r]==='COLL') board[c][r]='10';
-      if(board[c][r]==='COIN') board[c][r]='10';
-    }
-    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
-      const key=c+'-'+r;
-      if(held[key]===undefined){
-        board[c][r]='COIN';
-        cellCoinVal[key]=pickBoardCoinCashValue();
-        force=null;
-        document.querySelectorAll('#forceBox button').forEach(b=>b.classList.remove('on'));
-        return;
-      }
-    }
-  } else if(force==='sixcoins'){
-    // 6 held coins → Cash-Fall (CL optional; force still seeds CL for demo)
-    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
-      if(board[c][r]==='COLL'||board[c][r]==='COIN') board[c][r]='10';
-      delete cellCoinVal[c+'-'+r];
-    }
-    board[0][0]='COLL';
-    let placed=0;
-    for(let r=0;r<ROWS && placed<6;r++) for(let c=0;c<REELS && placed<6;c++){
-      const key=c+'-'+r;
-      if(c===0 && r===0) continue;
-      if(held[key]===undefined){
-        board[c][r]='COIN';
-        cellCoinVal[key]=pickBoardCoinCashValue();
-        placed++;
+/* ============================================================
+   CHEAT REJECTION SAMPLING — real genBaseBoard / fs1 rolls only
+   ============================================================ */
+const CHEAT_SAMPLE_CAP=200000;
+const BIG_LINE_WIN_X=20; // maxwin / big-win cheat threshold (× bet)
+
+function cheatLab(k){
+  const hit=CHEATS.find(c=>c.k===k);
+  return hit && hit.lab ? hit.lab : k;
+}
+function clearArmedCheat(){
+  force=null;
+  document.querySelectorAll('#forceBox button').forEach(b=>b.classList.remove('on'));
+}
+function logCheatSample(k, attempts, ok){
+  if(ok) log(`Cheat <b>${cheatLab(k)}</b> — found in <b>${attempts.toLocaleString('en-US')}</b> attempt${attempts===1?'':'s'}.`);
+  else log(`Cheat <b>${cheatLab(k)}</b> — not found in ${attempts.toLocaleString('en-US')} attempts (cap). Falling back.`);
+}
+
+function boardFeatureCounts(b){
+  let coins=0, coll=0;
+  const jp={mini:0, minor:0, major:0, grand:0};
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+    const s=b[c][r];
+    if(s==='COLL') coll++;
+    if(s==='COIN'){
+      coins++;
+      const v=cellCoinVal[c+'-'+r];
+      for(const t of Object.keys(JACKPOTS)){
+        if(v===JACKPOTS[t]) jp[t]++;
       }
     }
   }
-  force=null;
-  document.querySelectorAll('#forceBox button').forEach(b=>b.classList.remove('on'));
+  return {coins, coll, jp};
+}
+
+/** Base-spin cheats that rejection-sample genBaseBoard (same weights as play). */
+const BASE_SAMPLE_CHEATS={
+  collector: ({feat})=>feat.coll>=1 && feat.coins>=1 && feat.coins<HELD_BONUS_TRIGGER,
+  lonecollector: ({feat})=>feat.coll>=1 && feat.coins===0,
+  basecoinrespin: ({feat})=>feat.coll===0 && feat.coins>=1 && feat.coins<HELD_BONUS_TRIGGER,
+  sixcoins: ({feat})=>feat.coins===HELD_BONUS_TRIGGER,
+  maxwin: ({line})=>line.total>=bet*BIG_LINE_WIN_X,
+  ph_rare_mini: ({feat})=>feat.jp.mini>=1,
+  ph_rare_minor: ({feat})=>feat.jp.minor>=1,
+  ph_rare_major: ({feat})=>feat.jp.major>=1,
+  ph_rare_grand: ({feat})=>feat.jp.grand>=1,
+  // Real Mini JP coin + land/reward VFX (same sample as ph_rare_mini)
+  ph_jp_land: ({feat})=>feat.jp.mini>=1,
+};
+
+async function sampleBaseForCheat(k){
+  const pred=BASE_SAMPLE_CHEATS[k];
+  if(!pred) return null;
+  let lastGen=null;
+  for(let i=1;i<=CHEAT_SAMPLE_CAP;i++){
+    const gen=genBaseBoard();
+    lastGen=gen;
+    const feat=boardFeatureCounts(gen.board);
+    // evaluateLines reads global board; held is empty at spin start
+    const prevBoard=board;
+    board=gen.board;
+    const line=evaluateLines();
+    board=prevBoard;
+    if(pred({gen, feat, line})){
+      cellCoinVal=Object.assign({}, cellCoinVal); // already from genBaseBoard
+      logCheatSample(k, i, true);
+      clearArmedCheat();
+      return {ok:true, attempts:i, gen, feat, line};
+    }
+    if(i%10000===0) await new Promise(r=>setTimeout(r,0));
+  }
+  logCheatSample(k, CHEAT_SAMPLE_CAP, false);
+  clearArmedCheat();
+  return {ok:false, attempts:CHEAT_SAMPLE_CAP, gen:lastGen};
+}
+
+/** Sample pickFs1Roll until `want` (post card transforms). */
+function sampleFs1RollWanted(want, towerEmpty, towerFull){
+  for(let i=1;i<=CHEAT_SAMPLE_CAP;i++){
+    const roll=pickFs1Roll(towerEmpty, towerFull);
+    if(roll===want) return {ok:true, attempts:i, roll};
+  }
+  return {ok:false, attempts:CHEAT_SAMPLE_CAP, roll:'BLANK'};
 }
 
 /* ============================================================
@@ -2195,39 +2230,87 @@ async function bonusStep(){
   await wait(360);
   const forced=force;
   let heartUsed=false;
-  if(forced==='bonusheart'){
-    // guarantee a revivable target: reel 1 becomes a dead tower holding a coin,
-    // so the forced heart on another reel has something to bring back
-    if(!(reelDead[0] && towers[0].length>0)){
-      if(towers[0].length===0) towers[0].push(pickFs1CoinValue());
-      reelDead[0]=true; reelSpinsLeft[0]=0;
-    }
+  let cheatConsumed=false;
+  let firstLive=-1;
+  for(let i=0;i<REELS;i++) if(!reelDead[i]){ firstLive=i; break; }
+  // Prefer natural targets for sample cheats (no scripted board edits).
+  let collTarget=-1, holdTarget=-1, replTarget=-1, heartTarget=-1, multTarget=-1;
+  if(forced==='bonuscollector'){
+    for(let i=0;i<REELS;i++) if(!reelDead[i] && towers[i].length>0){ collTarget=i; break; }
+    if(collTarget<0) collTarget=firstLive;
   }
+  if(forced==='bonuscollectorhold'){
+    for(let i=0;i<REELS;i++) if(!reelDead[i] && towers[i].length===0){ holdTarget=i; break; }
+  }
+  if(forced==='bonusreplicator'){
+    for(let i=0;i<REELS;i++) if(!reelDead[i] && towers[i].length>0){ replTarget=i; break; }
+  }
+  if(forced==='bonusheart'){
+    for(let i=0;i<REELS;i++) if(!reelDead[i]){ heartTarget=i; break; }
+  }
+  if(forced==='bonusmult'){
+    for(let i=0;i<REELS;i++) if(!reelDead[i] && towers[i].length>0){ multTarget=i; break; }
+    if(multTarget<0) multTarget=firstLive;
+  }
+  if(forced==='towerfill' && firstLive<0) log(`Cheat <b>${cheatLab(forced)}</b> — no live reel this step.`);
+  if(forced==='bonuscollectorhold' && holdTarget<0) log(`Cheat <b>${cheatLab(forced)}</b> — no empty live reel this step.`);
+  if(forced==='bonusreplicator' && replTarget<0) log(`Cheat <b>${cheatLab(forced)}</b> — no live reel with coins this step.`);
+
   for(let c=0;c<REELS;c++){
     if(reelDead[c]) continue;
     let landed=false, special=null, multRolled=null;
 
     let noted='BLANK';
-    if(forced==='towerfill'){
-      // force this reel's tower to fill completely this step
-      while(towers[c].length<TOWER_H[c]) towers[c].push({value:pickFs1CoinValue(),hits:0});
-      landed=true;
-      noted='COIN';
-    } else if(forced==='bonuscollector' && c===2){
-      special='COLL'; noted='COLL';
-    } else if(forced==='bonuscollectorhold' && c===3){
-      towers[3]=[]; // make sure it's empty so this arms the hold instead of collecting immediately
-      special='COLL'; noted='COLL';
-    } else if(forced==='bonusreplicator' && c===0 && towers[0].length){
-      special='REPL'; noted='REPL';
-    } else if(forced==='bonusheart' && c!==0 && !heartUsed){
-      special='HEART'; heartUsed=true; noted='HEART';
-    } else if(forced==='bonusmult' && c===1){
-      special='MULT'; multRolled=pickFs1MultValue(); noted='MULT';
-    } else {
-      // Card Blueprint D / Config::fs1RollW — weighted pick (placeholder odds).
-      const towerEmpty=towers[c].length===0;
-      const towerFull=towers[c].length>=TOWER_H[c];
+    const towerEmpty=towers[c].length===0;
+    const towerFull=towers[c].length>=TOWER_H[c];
+    let usedCheat=false;
+
+    if(forced==='towerfill' && !cheatConsumed && c===firstLive){
+      // Sample real COIN rolls (same fs1RollW) until this reel's tower is full.
+      let attempts=0, coins=0;
+      while(towers[c].length<TOWER_H[c] && attempts<CHEAT_SAMPLE_CAP){
+        const s=sampleFs1RollWanted('COIN', towers[c].length===0, towers[c].length>=TOWER_H[c]);
+        attempts+=s.attempts;
+        if(!s.ok) break;
+        towers[c].push({value:pickFs1CoinValue(),hits:0});
+        coins++;
+      }
+      logCheatSample(forced, attempts, coins>0);
+      landed=coins>0; noted='COIN'; usedCheat=true; cheatConsumed=true;
+    } else if(forced==='bonuscollector' && !cheatConsumed && c===collTarget && collTarget>=0){
+      const s=sampleFs1RollWanted('COLL', towerEmpty, towerFull);
+      logCheatSample(forced, s.attempts, s.ok);
+      if(s.ok){ special='COLL'; noted='COLL'; }
+      else { noted='BLANK'; }
+      usedCheat=true; cheatConsumed=true;
+    } else if(forced==='bonuscollectorhold' && !cheatConsumed && c===holdTarget && holdTarget>=0){
+      const s=sampleFs1RollWanted('COLL', true, false);
+      logCheatSample(forced, s.attempts, s.ok);
+      if(s.ok){ special='COLL'; noted='COLL'; }
+      else { noted='BLANK'; }
+      usedCheat=true; cheatConsumed=true;
+    } else if(forced==='bonusreplicator' && !cheatConsumed && c===replTarget && replTarget>=0){
+      const s=sampleFs1RollWanted('REPL', false, towerFull);
+      logCheatSample(forced, s.attempts, s.ok);
+      if(s.ok){ special='REPL'; noted='REPL'; }
+      else { noted='BLANK'; }
+      usedCheat=true; cheatConsumed=true;
+    } else if(forced==='bonusheart' && !cheatConsumed && c===heartTarget && heartTarget>=0 && !heartUsed){
+      const s=sampleFs1RollWanted('HEART', towerEmpty, towerFull);
+      logCheatSample(forced, s.attempts, s.ok);
+      if(s.ok){ special='HEART'; heartUsed=true; noted='HEART'; }
+      else { noted='BLANK'; }
+      usedCheat=true; cheatConsumed=true;
+    } else if(forced==='bonusmult' && !cheatConsumed && c===multTarget && multTarget>=0){
+      const s=sampleFs1RollWanted('MULT', towerEmpty, towerFull);
+      logCheatSample(forced, s.attempts, s.ok);
+      if(s.ok){ special='MULT'; multRolled=pickFs1MultValue(); noted='MULT'; }
+      else { noted='BLANK'; }
+      usedCheat=true; cheatConsumed=true;
+    }
+
+    if(!usedCheat){
+      // Card Blueprint D / Config::fs1RollW — weighted pick.
       const roll=pickFs1Roll(towerEmpty, towerFull);
       noted=roll;
       if(roll==='COIN'){ towers[c].push({value:pickFs1CoinValue(),hits:0}); landed=true; }
@@ -2362,27 +2445,24 @@ async function bonusStep(){
    CHEATS
    ============================================================ */
 const CHEATS=[
-  {grp:'Feature interactions (C++ trigger)'},
-  {k:'collector', lab:'Force Collector + coin', tip:'COLL + ≥1 coin (&lt;6) → Coin Respin (C++ trigger).'},
-  {k:'basecoinrespin', lab:'Force lone coin (no respin)', tip:'1 coin, no Collector — does NOT trigger.'},
-  {k:'lonecollector', lab:'Force lone Collector', tip:'Collector, 0 coins — does NOT trigger (C++).'},
-  {k:'basemult', lab:'Force Mult (demo respin)', tip:'Demo only — mid-respin MULT not in live C++ knobs.'},
-  {k:'sixcoins', lab:'Force 6-coin Cash-Fall', tip:'Seeds 6 held coins (+ Collector demo) → Cash-Fall.'},
-  {k:'towerfill', lab:'Force tower fill (bonus)', tip:'Fills & auto-collects next active reel.'},
-  {k:'bonuscollector', lab:'Force bonus Collector', tip:'Lands Collector on reel 3.'},
-  {k:'bonuscollectorhold', lab:'Force held Collector', tip:'Arms Collector on empty reel 4.'},
-  {k:'bonusreplicator', lab:'Force bonus Replicator', tip:'Replicator on reel 1.'},
-  {k:'bonusheart', lab:'Force bonus Heart', tip:'Heart revive scenario.'},
-  {k:'bonusmult', lab:'Force bonus Multiplier', tip:'MULT on reel 2 in bonus.'},
-  {k:'maxwin', lab:'Force max win UI', tip:'Placeholder max-win presentation.', cls:'max'},
-  {grp:'PLACEHOLDER — awaiting math'},
-  {k:'ph_rare_mini', lab:'Rarest · Mini path', tip:'PLACEHOLDER — awaiting math', ph:1},
-  {k:'ph_rare_minor', lab:'Rarest · Minor path', tip:'PLACEHOLDER — awaiting math', ph:1},
-  {k:'ph_rare_major', lab:'Rarest · Major path', tip:'PLACEHOLDER — awaiting math', ph:1},
-  {k:'ph_rare_grand', lab:'Rarest · Grand path', tip:'PLACEHOLDER — awaiting math', ph:1},
-  {k:'ph_pay_series', lab:'Payout series catalog', tip:'PLACEHOLDER — awaiting math (all tiers)', ph:1},
-  {k:'ph_expand', lab:'Expanding symbol demo', tip:'Visual expand-from-cell hook (no math).'},
-  {k:'ph_jp_land', lab:'Jackpot land VFX', tip:'Scaffold Mini land + reward FX (no trigger math).'},
+  {grp:'Base — sample real genBaseBoard'},
+  {k:'collector', lab:'Coin Respin trigger', tip:'Sample until COLL + ≥1 coin (&lt;6).'},
+  {k:'basecoinrespin', lab:'Lone coin (no respin)', tip:'Sample until ≥1 coin, no Collector.'},
+  {k:'lonecollector', lab:'Lone Collector', tip:'Sample until Collector with 0 coins.'},
+  {k:'sixcoins', lab:'6-coin Cash-Fall', tip:'Sample until exactly 6 coins → fs1.'},
+  {k:'maxwin', lab:'Big line win', tip:`Sample until line win ≥ ${BIG_LINE_WIN_X}× bet.`, cls:'max'},
+  {k:'ph_rare_mini', lab:'Jackpot coin · Mini', tip:'Sample until a Mini jackpot coin lands.'},
+  {k:'ph_rare_minor', lab:'Jackpot coin · Minor', tip:'Sample until a Minor jackpot coin lands.'},
+  {k:'ph_rare_major', lab:'Jackpot coin · Major', tip:'Sample until a Major jackpot coin lands.'},
+  {k:'ph_rare_grand', lab:'Jackpot coin · Grand', tip:'Sample until a Grand jackpot coin lands.'},
+  {k:'ph_jp_land', lab:'Jackpot land (Mini + VFX)', tip:'Sample Mini JP coin, then play land/reward VFX.'},
+  {grp:'fs1 — sample real fs1RollW'},
+  {k:'towerfill', lab:'Tower fill (bonus)', tip:'Sample COIN rolls until first live reel fills.'},
+  {k:'bonuscollector', lab:'Bonus Collector', tip:'Sample until COLL on a live reel.'},
+  {k:'bonuscollectorhold', lab:'Held Collector', tip:'Sample until COLL on an empty live reel.'},
+  {k:'bonusreplicator', lab:'Bonus Replicator', tip:'Sample until REPL on a reel that holds coins.'},
+  {k:'bonusheart', lab:'Bonus Heart', tip:'Sample until HEART on a live reel.'},
+  {k:'bonusmult', lab:'Bonus Multiplier', tip:'Sample until MULT on a live reel.'},
 ];
 function renderCheats(){
   const g=document.getElementById('forceBox'); if(!g) return;
@@ -2395,32 +2475,23 @@ function renderCheats(){
     b.type='button';
     b.className=c.cls||'';
     b.innerHTML=c.lab+'<small>'+c.tip+'</small>';
-    b.onclick=async ()=>{
-      if(c.k==='maxwin'){ forceMaxWin(); return; }
-      if(c.k==='ph_expand'){ await expandSymbolDemo(2,1); log('Expanding-symbol anim hook (demo).'); return; }
-      if(c.k==='ph_jp_land'){ await jackpotLandFX('mini'); await jackpotRewardFX('mini'); return; }
-      if(c.ph){ log('<b>PLACEHOLDER</b> cheat — awaiting math: '+c.lab); return; }
+    b.onclick=()=>{
       document.querySelectorAll('#forceBox button').forEach(x=>x.classList.remove('on'));
       force=(force===c.k)?null:c.k;
-      if(force){ b.classList.add('on'); log('Cheat armed: <b>'+c.lab+'</b>'); }
+      if(force){
+        b.classList.add('on');
+        const how=BASE_SAMPLE_CHEATS[force]
+          ? ' — spin to rejection-sample genBaseBoard'
+          : ' — use during fs1 (samples fs1RollW)';
+        log('Cheat armed: <b>'+c.lab+'</b>'+how+'.');
+      }
     };
     g.appendChild(b);
   });
   const clear=document.createElement('button');
   clear.type='button'; clear.className='clr'; clear.textContent='Clear armed cheat';
-  clear.onclick=()=>{ force=null; document.querySelectorAll('#forceBox button').forEach(x=>x.classList.remove('on')); log('Cheat cleared.'); };
+  clear.onclick=()=>{ clearArmedCheat(); log('Cheat cleared.'); };
   g.appendChild(clear);
-}
-
-async function forceMaxWin(){
-  if(busy||inBonus) return;
-  log('<b>Cheat:</b> forcing a placeholder max-win outcome.');
-  const cap=bet*5000; // arbitrary placeholder cap, not derived from any real math
-  balance+=cap; sess.won+=cap; if(cap>sess.maxWin) sess.maxWin=cap;
-  setMeters(cap);
-  document.getElementById('msg').textContent='MAX WIN (placeholder, capped)';
-  const wp=document.getElementById('winPop'); if(wp){ wp.innerHTML='<b>MAX</b><small>placeholder</small>'; wp.classList.add('on','max'); }
-  renderStats();
 }
 
 /* ============================================================
@@ -2440,7 +2511,7 @@ function renderPaytable(){
     body.appendChild(tr);
   });
   const tr=document.createElement('tr');
-  tr.innerHTML='<td colspan="4" style="color:var(--mute);font-size:11px">Wild / Coin / Collector / Replicator / Heart / Mult — feature only. Pays = cpp paytableTotalBet × current bet. Jackpots HUD: Mini '+JACKPOTS.mini+' / Minor '+JACKPOTS.minor+' / Major '+JACKPOTS.major+' / Grand '+JACKPOTS.grand+' ×bet (named cash; coin-table odds awaiting).</td>';
+  tr.innerHTML='<td colspan="4" style="color:var(--mute);font-size:11px">Wild / Coin / Collector / Replicator / Heart / Mult — feature only. Pays = cpp paytableTotalBet × current bet. Jackpots HUD: Mini '+JACKPOTS.mini+' / Minor '+JACKPOTS.minor+' / Major '+JACKPOTS.major+' / Grand '+JACKPOTS.grand+' ×bet. Coin JP chance: base '+BASE_JACKPOT_CHANCE+' · respin '+BASE_RESPIN_JACKPOT_CHANCE+' · fs1 '+FS1_JACKPOT_CHANCE+' (tiers BASE_JP_TIER_W / FS1_JP_TIER_W).</td>';
   body.appendChild(tr);
 }
 
@@ -2583,11 +2654,11 @@ function renderCard(){
   <div class="card"><h3>Core specification</h3>
     <table class="spec">
       <tr><td>Version</td><td><b>${PROTO_VERSION}</b></td></tr>
-      <tr><td>Product</td><td><b>Bamboo Tower/td></tr>
+      <tr><td>Product</td><td><b>Bamboo Tower</b></td></tr>
       <tr><td>Base grid</td><td>5 × 3 · 30 fixed paylines (L→R)</td></tr>
       <tr><td>Reel motion</td><td>Dropping — top→bottom feel, left→right settle (&lt;1s at 1×)</td></tr>
-      <tr><td>Jackpots (HUD)</td><td>Mini ${JACKPOTS.mini} · Minor ${JACKPOTS.minor} · Major ${JACKPOTS.major} · Grand ${JACKPOTS.grand} ×bet — named cash; coin-table odds awaiting</td></tr>
-      <tr><td>Math status</td><td>Synced to <b>cpp/config.hpp</b> board-gen, Coin Respin, and fs1 Cash-Fall knobs</td></tr>
+      <tr><td>Jackpots (HUD)</td><td>Mini ${JACKPOTS.mini} · Minor ${JACKPOTS.minor} · Major ${JACKPOTS.major} · Grand ${JACKPOTS.grand} ×bet — live coin chances base ${BASE_JACKPOT_CHANCE} / respin ${BASE_RESPIN_JACKPOT_CHANCE} / fs1 ${FS1_JACKPOT_CHANCE}; tiers BASE_JP_TIER_W / FS1_JP_TIER_W</td></tr>
+      <tr><td>Math status</td><td>Synced to <b>cpp/config.hpp</b> board-gen, Coin Respin (start ${BASE_RESPIN_START}), and fs1 Cash-Fall knobs</td></tr>
     </table>
   </div>
   <div class="two">
@@ -2597,8 +2668,8 @@ function renderCard(){
         <p>genBaseBoard order. Pays+wild from Main1/Main2/Bad1/Bad2. Collector land = mode pack pCollector (Main and Respin 0.075). Coin count = COIN_COUNT_W. Coin cash = BASE_COIN_VALUE_W. Base multiplier values = BASE_MULT_VALUES. Lone collector or &lt;6 coins without collector clear; exactly 6 coins → Cash-Fall (hard cap ≤6; &gt;6 error).</p>
       </div>
       <div class="bp"><h4>2. Coin Respin</h4>
-        <div class="flow"><span class="chip">CL + ≥1 coin + &lt;6</span><span class="arrow">→</span><span class="chip">${BASE_RESPIN_START} respins</span><span class="arrow">→</span><span class="chip">Collect</span></div>
-        <p>On entry: strip pays/wild — held CL+CN only; open cells BL or procedural CN (RESPIN_COIN_COUNT_W 0–3 + RESPIN_COIN_VALUE_W). Respin multiplier values = RESPIN_MULT_VALUES. Reset on new coin. Never upgrades to Cash-Fall. Full board → double × max(1, collectors). Mid-respin MULT/CL not in live C++.</p>
+        <div class="flow"><span class="chip">CL + ≥1 coin + &lt;6</span><span class="arrow">→</span><span class="chip">counter ${BASE_RESPIN_START}</span><span class="arrow">→</span><span class="chip">Collect</span></div>
+        <p>On entry: strip pays/wild — held CL+CN only; open cells BL or procedural CN (RESPIN_COIN_COUNT_W 0–3; cash/jackpot via baseRespinJackpotChance ${BASE_RESPIN_JACKPOT_CHANCE} + BASE_JP_TIER_W / RESPIN_COIN_VALUE_W). New coin continues; blank step ends. Never upgrades to Cash-Fall. Full board → double × max(1, collectors). Mid-respin MULT/CL not in live C++.</p>
       </div>
       <div class="bp"><h4>3. fs1 · Cash-Fall</h4>
         <div class="flow"><span class="chip">Exactly ${HELD_BONUS_TRIGGER} coins (base)</span><span class="arrow">→</span><span class="chip">Same-reel drop</span><span class="arrow">→</span><span class="chip">Towers ${TOWER_H.join('/')}</span></div>
@@ -3239,7 +3310,7 @@ function simPlayCoinRespin(b, values){
     let toPlace=pickRespinCoinCount();
     if(toPlace>open.length) toPlace=open.length;
     shuffleInPlace(open);
-    for(let i=0;i<toPlace;i++) heldMap[open[i]]={value:pickRespinCoinCashValue(), hits:0};
+    for(let i=0;i<toPlace;i++) heldMap[open[i]]={value:pickRespinCoinToken().value, hits:0};
     if(openCells().length===0) return sumHeld()*2*Math.max(1, collectors);
     if(toPlace>0) respinsLeft=BASE_RESPIN_START;
     else respinsLeft--;

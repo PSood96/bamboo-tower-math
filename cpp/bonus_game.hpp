@@ -133,6 +133,8 @@ inline void clearHeldFeatureCells(Board& g) {
       if (isCoin(cell.sym) || isCollector(cell.sym)) {
         cell.sym = SymId::BL;
         cell.coinValue = 0.0;
+        cell.isJackpot = false;
+        cell.jpTier = JpTier::MINI;
         cell.multHits = 0;
         cell.rolledMult = 0;
         cell.held = false;
@@ -147,6 +149,8 @@ inline void blankOpenRespinCells(Board& g) {
       if (cell.held) continue;
       cell.sym = SymId::BL;
       cell.coinValue = 0.0;
+      cell.isJackpot = false;
+      cell.jpTier = JpTier::MINI;
       cell.multHits = 0;
       cell.rolledMult = 0;
     }
@@ -305,7 +309,10 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
       const int r = open[static_cast<size_t>(i)].second;
       Cell& cell = out.board[static_cast<size_t>(c)][static_cast<size_t>(r)];
       cell.sym = SymId::CN;
-      cell.coinValue = pickRespinCoinCashValue(rng, cfg);
+      const BaseCoinToken tok = pickRespinCoinToken(rng, cfg);
+      cell.coinValue = tok.value;
+      cell.isJackpot = tok.isJackpot;
+      cell.jpTier = tok.jpTier;
       cell.multHits = 0;
       cell.rolledMult = 0;
       cell.held = true;
@@ -319,6 +326,7 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
       return out;
     }
 
+    // baseRespinStart=1: any new coin continues (reset to 1); blank step ends.
     if (toPlace > 0) {
       respinsLeft = cfg.baseRespinStart;
       if (respinsLeft < 1) respinsLeft = BASE_RESPIN_START;

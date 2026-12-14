@@ -206,13 +206,15 @@ static void test_mode_weight_pack_structure() {
     if (m == SimMode::Respin || m == SimMode::CashFall || m == SimMode::BB1)
       CHECK(pack.reelsetW.empty(), "respin/fs1/bb1 reelsetW empty until authored");
     if (m == SimMode::Main || m == SimMode::Respin)
-      CHECK(pack.pCollector == 0.1, "main/respin pack pCollector is 0.1");
+      CHECK(pack.pCollector == 0.075, "main/respin pack pCollector is 0.075");
     else
       CHECK(pack.pCollector == 0.0, "cashfall/bb1 pack has no collector chance");
     if (m == SimMode::Main || m == SimMode::Respin) {
       CHECK(pack.hasBaseWeights && pack.hasRespinWeights && pack.hasFs1Weights,
             "main/respin pack carries base, respin, and fs1 tables");
-      CHECK(pack.baseJackpotChance == 0.03, "main/respin pack baseJackpotChance is 0.03");
+      CHECK(pack.baseJackpotChance == 0.015, "main/respin pack baseJackpotChance is 0.015");
+      CHECK(pack.baseRespinJackpotChance == 0.015,
+            "main/respin pack baseRespinJackpotChance is 0.015");
       const std::array<double, 7> expectPackCoin = BASE_COIN_COUNT_W();
       CHECK(pack.coinCountW == expectPackCoin, "pack coinCountW matches current config");
       CHECK(pack.baseCoinValueW == BASE_COIN_VALUE_W(), "pack baseCoinValueW matches current config");
@@ -227,11 +229,12 @@ static void test_mode_weight_pack_structure() {
             "fs1/bb1 pack does not carry base or respin tables");
       CHECK(pack.hasFs1Weights, "fs1/bb1 pack carries fs1 tables");
       CHECK(pack.baseJackpotChance == 0.0, "fs1/bb1 pack has no baseJackpotChance");
+      CHECK(pack.baseRespinJackpotChance == 0.0, "fs1/bb1 pack has no baseRespinJackpotChance");
     }
     CHECK(pack.fs1RollW == defaultFs1RollW(), "pack fs1RollW unchanged");
     CHECK(pack.fs1CoinLandW == defaultFs1RollW()[static_cast<size_t>(Fs1Roll::Coin)],
           "pack fs1CoinLandW unchanged");
-    CHECK(pack.fs1JackpotChance == 0.03, "pack fs1JackpotChance is 0.03");
+    CHECK(pack.fs1JackpotChance == 0.015, "pack fs1JackpotChance is 0.015");
     CHECK(pack.fs1CoinValueW == FS1_COIN_VALUE_W(), "pack fs1CoinValueW matches FS1_COIN_VALUE_W");
     CHECK(pack.fs1MultValues == MULT_VALUES(), "pack fs1MultValues unchanged");
     CHECK(pack.fs1JpTierW == FS1_JP_TIER_W(), "pack fs1JpTierW matches FS1_JP_TIER_W");
@@ -248,6 +251,8 @@ static void test_mode_weight_pack_structure() {
       CHECK(modeCfg.respinCoinCountW == pack.respinCoinCountW, "forMode copies respinCoinCountW");
       CHECK(modeCfg.respinCoinValueW == pack.respinCoinValueW, "forMode copies respinCoinValueW");
       CHECK(modeCfg.respinMultValues == pack.respinMultValues, "forMode copies respinMultValues");
+      CHECK(modeCfg.baseRespinJackpotChance == pack.baseRespinJackpotChance,
+            "forMode copies baseRespinJackpotChance");
     }
     CHECK(modeCfg.fs1RollW == pack.fs1RollW, "forMode copies fs1RollW from pack");
     CHECK(modeCfg.fs1CoinLandW == pack.fs1CoinLandW, "forMode copies fs1CoinLandW");
@@ -294,14 +299,15 @@ static void test_config_defaults() {
   CHECK(cfg.pack.reelsetW[0].first == "Main1" && cfg.pack.reelsetW[1].first == "Main2",
         "defaults reelsetW ids Main1/Main2");
   CHECK(cfg.heldBonusTrigger == 6, "held trigger 6");
-  CHECK(cfg.baseRespinStart == 3, "base respin start 3");
+  CHECK(cfg.baseRespinStart == 1, "base respin start 1");
   CHECK(cfg.bonusReelSpins == 3, "bonus reel spins 3");
-  CHECK(cfg.pack.pCollector == 0.1, "default pack pCollector 0.1");
+  CHECK(cfg.pack.pCollector == 0.075, "default pack pCollector 0.075");
   const std::array<double, 7> expectW = BASE_COIN_COUNT_W();
   CHECK(cfg.coinCountW == expectW, "default coinCountW matches authored weights");
   CHECK(cfg.coinCountW[0] == expectW[0] && cfg.coinCountW[6] == expectW[6],
         "coinCountW endpoints match current pack weights");
-  CHECK(cfg.baseJackpotChance == 0.03, "default baseJackpotChance is 0.03");
+  CHECK(cfg.baseJackpotChance == 0.015, "default baseJackpotChance is 0.015");
+  CHECK(cfg.baseRespinJackpotChance == 0.015, "default baseRespinJackpotChance is 0.015");
   CHECK(BASE_COIN_VALUE_W().size() == 10, "authored coin value table size 10");
   const std::array<double, 4> expectRW{{50.0, 10.0, 4.0, 1.0}};
   for (int i = 0; i < 4; ++i)
@@ -310,8 +316,8 @@ static void test_config_defaults() {
   CHECK(cfg.respinCoinCountW[0] == expectRW[0] && cfg.respinCoinCountW[3] == expectRW[3],
         "respinCoinCountW endpoints match current pack weights");
   CHECK(RESPIN_COIN_VALUE_W().size() == 10, "respin coin value table size 10");
-  CHECK(RESPIN_COIN_VALUE_W()[0].first == 0.2 && RESPIN_COIN_VALUE_W()[0].second == 750.0,
-        "respin coin 0.2 odds 750");
+  CHECK(RESPIN_COIN_VALUE_W()[0].first == 0.2 && RESPIN_COIN_VALUE_W()[0].second == 800.0,
+        "respin coin 0.2 odds 800");
   CHECK(modeName(SimMode::Main) == std::string("main"), "modeName main");
   CHECK(modeName(SimMode::Respin) == std::string("respin"), "modeName respin");
   CHECK(modeName(SimMode::CashFall) == std::string("cashfall"), "modeName cashfall");
@@ -327,7 +333,7 @@ static void test_config_defaults() {
         "baseCoinValueW matches current pack table");
   CHECK(cfg.respinCoinValueW == BASE_COIN_VALUE_W(),
         "respinCoinValueW matches BASE_COIN_VALUE_W");
-  CHECK(cfg.fs1JackpotChance == 0.03, "default fs1JackpotChance is 0.03");
+  CHECK(cfg.fs1JackpotChance == 0.015, "default fs1JackpotChance is 0.015");
   CHECK(cfg.fs1CoinValueW == FS1_COIN_VALUE_W(),
         "fs1CoinValueW matches FS1_COIN_VALUE_W");
   CHECK(cfg.fs1JpTierW == FS1_JP_TIER_W(), "fs1JpTierW matches FS1_JP_TIER_W");
@@ -422,15 +428,26 @@ static void test_coin_mult_tables() {
       CHECK(isBoardCoinCashValue(tok.value), "cash token is a table value");
     }
   }
-  CHECK(jpHits > 50 && jpHits < 800, "baseJackpotChance ~3% over 10k draws");
+  CHECK(jpHits > 50 && jpHits < 400, "baseJackpotChance ~1.5% over 10k draws");
+  int respinJpHits = 0;
+  for (int i = 0; i < 10000; ++i) {
+    const BaseCoinToken tok = pickRespinCoinToken(rng, live);
+    if (tok.isJackpot) {
+      ++respinJpHits;
+      CHECK(tok.value == jpValue(tok.jpTier), "respin jackpot token value matches tier");
+    } else {
+      CHECK(isRespinCoinCashValue(tok.value), "respin cash token is a table value");
+    }
+  }
+  CHECK(respinJpHits > 50 && respinJpHits < 400, "baseRespinJackpotChance ~1.5% over 10k draws");
   int fs1JpHits = 0;
   for (int i = 0; i < 10000; ++i) {
     const double v = pickFs1CoinValue(rng, live);
     if (isJpCashValue(v)) ++fs1JpHits;
     else CHECK(isFs1CoinCashValue(v), "fs1 cash token is a FS1_COIN_VALUE_W value");
   }
-  CHECK(fs1JpHits > 50 && fs1JpHits < 800, "fs1JackpotChance ~3% over 10k draws");
-  // Relative mass: count 0 weight 695 > count 1 > count 6.
+  CHECK(fs1JpHits > 50 && fs1JpHits < 400, "fs1JackpotChance ~1.5% over 10k draws");
+  // Relative mass: count 0 weight > count 1 > count 6.
   int counts[7] = {};
   for (int i = 0; i < 11000; ++i) {
     const int c = pickCoinCount(rng, Config{}.coinCountW);
@@ -665,12 +682,13 @@ static void test_coin_respin_collect_pays_held_sum() {
   Config cfg = Config::defaults();
   // Force: exactly 1 new coin per respin step so the loop resets, then eventually
   // we need a terminating path — use count-0 weights so respins expire immediately.
-  cfg.respinCoinCountW = {{1.0, 0, 0, 0}}; // always 0 new coins → 3 empty steps → collect
+  cfg.respinCoinCountW = {{1.0, 0, 0, 0}}; // always 0 new coins → 1 blank step → collect
   Board g = forcedCollectorBoard(3, 2.0);
   const int held = lockTriggerCoinsAndCollectors(g);
   CHECK(held == 3, "locked 3 trigger coins");
   CHECK(countArmedCollectors(g) == 1, "collector armed");
   CoinRespinResult cr = playCoinRespin(rng, cfg, g, 1);
+  CHECK(cr.steps == 1, "one blank respin step ends feature");
   CHECK(cr.collectX == 6.0, "1 collector × sum 6.0×");
   CHECK(cr.heldAtEnd == 0, "held cleared after collect");
   CHECK(countHeldCoins(cr.board) == 0, "no held coins remain");
@@ -702,7 +720,7 @@ static void test_coin_respin_strips_normals_on_entry() {
 static void test_play_coin_respin_entry_blanks_before_steps() {
   Rng rng(21);
   Config cfg = Config::defaults();
-  cfg.respinCoinCountW = {{1.0, 0, 0, 0}}; // 0 new coins → 3 blank steps → collect
+  cfg.respinCoinCountW = {{1.0, 0, 0, 0}}; // 0 new coins → 1 blank step → collect
   Board g = forcedCollectorBoard(2, 1.5);
   // Leave a wild on an open cell to prove strip-on-entry.
   g[4][2].sym = SymId::W;
@@ -712,14 +730,14 @@ static void test_play_coin_respin_entry_blanks_before_steps() {
   CoinRespinResult cr = playCoinRespin(rng, cfg, g, 1);
   // Feature completes (board cleared); collect paid from the 2 trigger coins.
   CHECK(cr.collectX == 3.0, "1 collector × sum 3.0× after blanked steps");
-  CHECK(cr.steps == 3, "three empty respin steps");
+  CHECK(cr.steps == 1, "one empty respin step ends feature");
   CHECK(countHeldCoins(cr.board) == 0, "collect cleared board");
 }
 
 static void test_coin_respin_new_coins_only_on_open_cells() {
   Rng rng(9);
   Config cfg = Config::defaults();
-  cfg.baseRespinStart = 3;
+  cfg.baseRespinStart = 1;
   cfg.respinCoinCountW = {{0, 1.0, 0, 0}}; // always 1 new coin
   // Cap by filling almost full board: 1 CL + 13 CN → 1 open; then 1 new coin fills.
   Board g = forcedCollectorBoard(13, 1.0);

@@ -4,7 +4,7 @@ Proto version: v0.0.2. The visual proto keeps one live session for manual spins,
 
 Coin Collector · Cash-Fall Towers math pack: modular C++ simulator (wild-descent layout), HTML proto reference, and design notes.
 
-Base `Main1`/`Main2` reelsets authored (wild-descent paste for H1–H3 / L1–L5 / WW; WD H4 omitted); Main pack picks Main1/Main2 @ 100 and Bad1/Bad2 at 22. Scaffold pay+wild pool remains only for empty columns. Base knobs are live: Main and Respin `pack.pCollector=0.075`, `baseJackpotChance=0.015`, `coinCountW={700,250,100,25,15,10,4}`, `BASE_COIN_VALUE_W` + `BASE_JP_TIER_W`. fs1 knobs: `fs1JackpotChance=0.015`, `fs1RollW={35,3,2,2,2,52.8}`, `FS1_COIN_VALUE_W`, `FS1_JP_TIER_W`. Coin Respin is live (collector + ≥1 coin + &lt;6 held → `playCoinRespin`; `respinCoinCountW={50,10,4,1}`, cash-only until respin jackpot chance authored). Cash-Fall still stubbed (trigger: **exactly 6** held coins on **base only**, collector optional; base hard cap ≤6 with fatal error if exceeded; **never** from Coin Respin; bonus credit 0).
+Base `Main1`/`Main2` reelsets authored (wild-descent paste for H1–H3 / L1–L5 / WW; WD H4 omitted); Main pack picks Main1/Main2 @ 100 and Bad1/Bad2 at 22. Scaffold pay+wild pool remains only for empty columns. Base knobs are live: Main and Respin `pack.pCollector=0.075`, `baseJackpotChance=0.015`, `coinCountW={700,250,100,25,15,10,4}`, `BASE_COIN_VALUE_W` + `BASE_JP_TIER_W`. fs1 knobs: `fs1JackpotChance=0.015`, `fs1RollW={35,3,2,2,2,52.8}`, `FS1_COIN_VALUE_W`, `FS1_JP_TIER_W`. Coin Respin is live (collector + ≥1 coin + &lt;6 held → `playCoinRespin`; `baseRespinStart=1`, `baseRespinJackpotChance=0.015` + `BASE_JP_TIER_W`, `respinCoinCountW={50,10,4,1}`). Cash-Fall still stubbed (trigger: **exactly 6** held coins on **base only**, collector optional; base hard cap ≤6 with fatal error if exceeded; **never** from Coin Respin; bonus credit 0).
 
 ## Layout
 
@@ -43,7 +43,7 @@ open proto/coin-collector-cashfall-proto7-visual.html
 | Board | Base **5×3** · **30** fixed L→R paylines |
 | Pays | H1–H3 / L1–L5 · wild substitutes · feature symbols break runs |
 | Features | Coin, Collector, Replicator, Multiplier, Heart (bonus), Blank (respin) |
-| Coin Respin | Collector + ≥1 coin with **&lt;6** held → 3 respins (reset on coin; **no** Cash-Fall upgrade) |
+| Coin Respin | Collector + ≥1 coin with **&lt;6** held → counter 1 (new coin continues, blank ends; **no** Cash-Fall upgrade) |
 | Cash-Fall | **Exactly 6** held coins on **base** (CL optional; >6 fatal) → per-reel towers heights **3–7** · 3 spins/reel |
 | Modes | `main` · `respin` (coin-range pack) · `cashfall` (bonus path) |
 

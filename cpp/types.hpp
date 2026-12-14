@@ -25,7 +25,7 @@ constexpr double MAX_WIN_X = 10000.0;
 constexpr std::array<int, COLS> TOWER_H = {{3, 4, 5, 6, 7}};
 
 constexpr int HELD_BONUS_TRIGGER = 6; // exactly 6 held base coins → fs1 (never 6+; >6 fatal)
-constexpr int BASE_RESPIN_START = 3;  // Coin Respin counter
+constexpr int BASE_RESPIN_START = 1;  // Coin Respin counter (blank step ends; new coin continues)
 constexpr int BONUS_REEL_SPINS = 3;   // per-reel fs1 / Cash-Fall spins (design-card default; retunable)
 constexpr int MAX_MULT_HITS = 3;      // per-coin multiplier boost cap
 
@@ -40,9 +40,11 @@ constexpr double BB1_COST_X = 75.0;
  * Preference / HUD: Mini 100, Minor 500, Major 1000, Grand 5000.
  * Tier pick weights live on ModeWeightPack::jpTierW (BASE_JP_TIER_W).
  * Base board: each landed coin is a jackpot coin with probability
- * Config::baseJackpotChance (authored 0.03), else cash from baseCoinValueW.
- * fs1 landed coins: Config::fs1JackpotChance (authored 0.03) then fs1JpTierW,
- * else fs1CoinValueW. Respin remains cash-only until a chance is authored.
+ * Config::baseJackpotChance (authored 0.015), else cash from baseCoinValueW.
+ * Coin Respin new coins: Config::baseRespinJackpotChance (authored 0.015)
+ * then jpTierW (BASE_JP_TIER_W), else respinCoinValueW.
+ * fs1 landed coins: Config::fs1JackpotChance (authored 0.015) then fs1JpTierW,
+ * else fs1CoinValueW.
  */
 constexpr double JP_MINI_X = 100.0;
 constexpr double JP_MINOR_X = 500.0;
@@ -130,7 +132,7 @@ inline bool isStripToken(SymId id) {
 struct Cell {
   SymId sym = SymId::EM;
   double coinValue = 0.0; // × bet when CN
-  bool isJackpot = false; // CN drawn via baseJackpotChance + jpTierW
+  bool isJackpot = false; // CN via baseJackpotChance / baseRespinJackpotChance + jpTierW
   JpTier jpTier = JpTier::MINI; // meaningful when isJackpot
   int multHits = 0;       // multiplier boosts applied to this coin
   int rolledMult = 0;     // display value when MU lands

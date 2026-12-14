@@ -429,9 +429,15 @@ struct ModeWeightPack {
   double pCollector = 0.0;
   /**
    * Per base-board coin: chance the coin is a jackpot coin (tier from jpTierW)
-   * instead of cash from baseCoinValueW. Authored 0.03 on Main/Respin packs.
+   * instead of cash from baseCoinValueW. Authored 0.015 on Main/Respin packs.
    */
   double baseJackpotChance = 0.0;
+  /**
+   * Per Coin-Respin new coin: chance the coin is a jackpot coin (tier from
+   * jpTierW / BASE_JP_TIER_W) instead of cash from respinCoinValueW.
+   * Authored 0.015 on Main/Respin packs.
+   */
+  double baseRespinJackpotChance = 0.0;
 
   /** Set by weightPackForMode. Values match the tables that were on Config. */
   bool hasBaseWeights = false;
@@ -465,6 +471,7 @@ inline void fillModeCoinWeights(ModeWeightPack& p, SimMode mode) {
   if (baseRound) {
     p.pCollector = 0.075;
     p.baseJackpotChance = 0.015;
+    p.baseRespinJackpotChance = 0.015;
     p.hasBaseWeights = true;
     p.coinCountW = BASE_COIN_COUNT_W();
     p.baseCoinValueW = BASE_COIN_VALUE_W();
@@ -522,8 +529,8 @@ struct Config {
   ModeWeightPack pack{};
 
   /**
-   * Per base-board coin: jackpot vs cash. Authored 0.03 via Main/Respin pack.
-   * Copied from ModeWeightPack by forMode. Respin/fs1 paths do not use this.
+   * Per base-board coin: jackpot vs cash. Authored 0.015 via Main/Respin pack.
+   * Copied from ModeWeightPack by forMode.
    */
   double baseJackpotChance = 0.0;
 
@@ -540,9 +547,14 @@ struct Config {
 
   /**
    * Coin Respin knobs (procedural — NOT reel weight tables).
-   * New coins per respin step use respinCoinCountW + respinCoinValueW.
-   * Do not edit REELSETS() for these.
+   * New coins per respin step use respinCoinCountW + respinCoinValueW /
+   * baseRespinJackpotChance. Do not edit REELSETS() for these.
    */
+  /**
+   * Per Coin-Respin new coin: jackpot vs cash. Authored 0.015 via Main/Respin pack.
+   * Tier from jpTierW (BASE_JP_TIER_W). Copied from ModeWeightPack by forMode.
+   */
+  double baseRespinJackpotChance = 0.0;
   std::array<double, 4> respinCoinCountW{{50.0, 10.0, 4.0, 1.0}}; // 0..3
   /** Respin new-coin cash odds. Same authored table as base. */
   std::vector<std::pair<double, double>> respinCoinValueW = BASE_COIN_VALUE_W();
@@ -607,6 +619,7 @@ inline void Config::applyModeWeightPack(Config& c) {
     c.respinCoinCountW = p.respinCoinCountW;
     c.respinCoinValueW = p.respinCoinValueW;
     c.respinMultValues = p.respinMultValues;
+    c.baseRespinJackpotChance = p.baseRespinJackpotChance;
   }
   if (p.hasFs1Weights) {
     c.fs1RollW = p.fs1RollW;
@@ -656,8 +669,7 @@ inline JpTier pickJpTier(Rng& rng, const Config& cfg) {
 }
 
 /**
- * Base-board coin token: with baseJackpotChance → jackpot tier + jpValue,
- * else cash from baseCoinValueW. Respin/fs1 keep cash-only picks.
+ * Coin token (base board or Coin Respin): jackpot tier + jpValue, or cash.
  */
 struct BaseCoinToken {
   double value = 0.0;
@@ -665,6 +677,10 @@ struct BaseCoinToken {
   JpTier jpTier = JpTier::MINI;
 };
 
+/**
+ * Base-board coin token: with baseJackpotChance → jackpot tier + jpValue,
+ * else cash from baseCoinValueW.
+ */
 inline BaseCoinToken pickBaseCoinToken(Rng& rng, const Config& cfg) {
   BaseCoinToken t;
   if (cfg.baseJackpotChance > 0.0 && rng.chance(cfg.baseJackpotChance)) {
@@ -674,6 +690,22 @@ inline BaseCoinToken pickBaseCoinToken(Rng& rng, const Config& cfg) {
     return t;
   }
   t.value = pickBaseCoinCashValue(rng, cfg);
+  return t;
+}
+
+/**
+ * Coin-Respin new-coin token: with baseRespinJackpotChance → jackpot tier +
+ * jpValue (tier from jpTierW / BASE_JP_TIER_W), else cash from respinCoinValueW.
+ */
+inline BaseCoinToken pickRespinCoinToken(Rng& rng, const Config& cfg) {
+  BaseCoinToken t;
+  if (cfg.baseRespinJackpotChance > 0.0 && rng.chance(cfg.baseRespinJackpotChance)) {
+    t.isJackpot = true;
+    t.jpTier = pickJpTier(rng, cfg);
+    t.value = jpValue(t.jpTier);
+    return t;
+  }
+  t.value = pickRespinCoinCashValue(rng, cfg);
   return t;
 }
 
