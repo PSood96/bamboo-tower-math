@@ -147,6 +147,8 @@ inline void fillRemainingNormals(Board& g, Rng& rng, const Config& cfg) {
       if (cell.sym != SymId::EM) continue;
       cell.sym = pickNormalFromReel(rng, rs, c);
       cell.coinValue = 0.0;
+      cell.isJackpot = false;
+      cell.jpTier = JpTier::MINI;
       cell.multHits = 0;
       cell.rolledMult = 0;
     }
@@ -198,7 +200,10 @@ inline BoardGenResult genBaseBoard(Rng& rng, const Config& cfg) {
     const int r = free[static_cast<size_t>(i)].second;
     Cell& cell = out.board[static_cast<size_t>(c)][static_cast<size_t>(r)];
     cell.sym = SymId::CN;
-    cell.coinValue = pickBaseCoinCashValue(rng, cfg);
+    const BaseCoinToken tok = pickBaseCoinToken(rng, cfg);
+    cell.coinValue = tok.value;
+    cell.isJackpot = tok.isJackpot;
+    cell.jpTier = tok.jpTier;
     cell.multHits = 0;
     cell.rolledMult = 0;
     cell.held = false;

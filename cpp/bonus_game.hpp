@@ -20,7 +20,8 @@
  *       Coin / Collector / Replicator / Heart / Mult / Blank
  *     Card edges: Coin on full tower → Collector; empty tower → Heart=0 &
  *     Replicator=0 (and Replicator-on-empty would become Heart).
- *   - Coin cash: Config::fs1CoinValues (starts as COIN_VALUES()).
+ *   - Coin cash/jackpot: pickFs1CoinValue (fs1JackpotChance then fs1JpTierW,
+ *     else fs1CoinValueW).
  *   - Mult: Config::fs1MultValues (starts as MULT_VALUES()).
  *   - Coin landing weight: Config::fs1CoinLandW (starts as fs1RollW Coin slot).
  *   - End: all reels dead → leftover tower coins forfeited (no closing collect).

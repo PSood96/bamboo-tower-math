@@ -36,6 +36,42 @@ constexpr int MAX_MULT_HITS = 3;      // per-coin multiplier boost cap
 constexpr double BB1_COST_X = 75.0;
 
 /**
+ * Hold & Win jackpot cash amounts (× total bet). Same units as coin cash.
+ * Preference / HUD: Mini 100, Minor 500, Major 1000, Grand 5000.
+ * Tier pick weights live on ModeWeightPack::jpTierW (BASE_JP_TIER_W).
+ * Base board: each landed coin is a jackpot coin with probability
+ * Config::baseJackpotChance (authored 0.03), else cash from baseCoinValueW.
+ * fs1 landed coins: Config::fs1JackpotChance (authored 0.03) then fs1JpTierW,
+ * else fs1CoinValueW. Respin remains cash-only until a chance is authored.
+ */
+constexpr double JP_MINI_X = 100.0;
+constexpr double JP_MINOR_X = 500.0;
+constexpr double JP_MAJOR_X = 1000.0;
+constexpr double JP_GRAND_X = 5000.0;
+
+enum class JpTier { MINI, MINOR, MAJOR, GRAND };
+
+inline double jpValue(JpTier t) {
+  switch (t) {
+    case JpTier::MINI: return JP_MINI_X;
+    case JpTier::MINOR: return JP_MINOR_X;
+    case JpTier::MAJOR: return JP_MAJOR_X;
+    case JpTier::GRAND: return JP_GRAND_X;
+  }
+  return JP_MINI_X;
+}
+
+inline const char* jpTierName(JpTier t) {
+  switch (t) {
+    case JpTier::MINI: return "MINI";
+    case JpTier::MINOR: return "MINOR";
+    case JpTier::MAJOR: return "MAJOR";
+    case JpTier::GRAND: return "GRAND";
+  }
+  return "MINI";
+}
+
+/**
  * Symbol list (math ids). Proto labels in comments.
  * Strip / landable tokens must stay inside this set ∪ engine specials.
  */
@@ -94,6 +130,8 @@ inline bool isStripToken(SymId id) {
 struct Cell {
   SymId sym = SymId::EM;
   double coinValue = 0.0; // × bet when CN
+  bool isJackpot = false; // CN drawn via baseJackpotChance + jpTierW
+  JpTier jpTier = JpTier::MINI; // meaningful when isJackpot
   int multHits = 0;       // multiplier boosts applied to this coin
   int rolledMult = 0;     // display value when MU lands
   bool held = false;      // locked coin / armed collector cell

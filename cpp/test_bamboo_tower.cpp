@@ -74,6 +74,8 @@ static void test_board_geometry() {
   CHECK(LINE_COUNT == 30, "30 fixed paylines");
   CHECK(TOWER_H[0] == 3 && TOWER_H[4] == 7, "tower heights 3..7");
   CHECK(HELD_BONUS_TRIGGER == 6, "exactly 6 coins on base trigger Cash-Fall");
+  CHECK(JP_MINI_X == 100.0 && JP_MINOR_X == 500.0 && JP_MAJOR_X == 1000.0 && JP_GRAND_X == 5000.0,
+        "Hold & Win jackpot cash ×bet amounts");
 }
 
 static void test_symbol_list_basics() {
@@ -210,36 +212,37 @@ static void test_mode_weight_pack_structure() {
     if (m == SimMode::Main || m == SimMode::Respin) {
       CHECK(pack.hasBaseWeights && pack.hasRespinWeights && pack.hasFs1Weights,
             "main/respin pack carries base, respin, and fs1 tables");
-      const std::array<double, 7> expectPackCoin = weightPackForMode(SimMode::Main).coinCountW;
-      const std::array<double, 7> authoredPackCoin{{600.0, 260.0, 110.0, 69.0, 50.0, 10.0, 4.6}};
-      CHECK(pack.coinCountW == expectPackCoin && expectPackCoin == authoredPackCoin,
-            "pack coinCountW matches current config");
-      const std::vector<std::pair<double, double>> expectBaseCash{
-        {0.2, 600.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
-        {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
-        {40.0, 10.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0}};
-      CHECK(pack.baseCoinValueW == expectBaseCash, "pack baseCoinValueW matches current config");
+      CHECK(pack.baseJackpotChance == 0.03, "main/respin pack baseJackpotChance is 0.03");
+      const std::array<double, 7> expectPackCoin = BASE_COIN_COUNT_W();
+      CHECK(pack.coinCountW == expectPackCoin, "pack coinCountW matches current config");
+      CHECK(pack.baseCoinValueW == BASE_COIN_VALUE_W(), "pack baseCoinValueW matches current config");
       CHECK(pack.baseMultValues == MULT_VALUES(), "pack baseMultValues unchanged");
       const std::array<double, 4> expectPackRespin{{50.0, 10.0, 4.0, 1.0}};
       CHECK(pack.respinCoinCountW == expectPackRespin, "pack respinCoinCountW matches current config");
-      CHECK(pack.respinCoinValueW == RESPIN_COIN_VALUE_W(), "pack respinCoinValueW unchanged");
+      CHECK(pack.respinCoinValueW == BASE_COIN_VALUE_W(), "pack respinCoinValueW matches base cash table");
       CHECK(pack.respinMultValues == MULT_VALUES(), "pack respinMultValues unchanged");
+      CHECK(pack.jpTierW == BASE_JP_TIER_W(), "pack jpTierW matches BASE_JP_TIER_W");
     } else {
       CHECK(!pack.hasBaseWeights && !pack.hasRespinWeights,
             "fs1/bb1 pack does not carry base or respin tables");
       CHECK(pack.hasFs1Weights, "fs1/bb1 pack carries fs1 tables");
+      CHECK(pack.baseJackpotChance == 0.0, "fs1/bb1 pack has no baseJackpotChance");
     }
     CHECK(pack.fs1RollW == defaultFs1RollW(), "pack fs1RollW unchanged");
     CHECK(pack.fs1CoinLandW == defaultFs1RollW()[static_cast<size_t>(Fs1Roll::Coin)],
           "pack fs1CoinLandW unchanged");
-    CHECK(pack.fs1CoinValues == COIN_VALUES(), "pack fs1CoinValues unchanged");
+    CHECK(pack.fs1JackpotChance == 0.03, "pack fs1JackpotChance is 0.03");
+    CHECK(pack.fs1CoinValueW == FS1_COIN_VALUE_W(), "pack fs1CoinValueW matches FS1_COIN_VALUE_W");
     CHECK(pack.fs1MultValues == MULT_VALUES(), "pack fs1MultValues unchanged");
+    CHECK(pack.fs1JpTierW == FS1_JP_TIER_W(), "pack fs1JpTierW matches FS1_JP_TIER_W");
+    CHECK(pack.jpTierW == BASE_JP_TIER_W(), "pack jpTierW present for coin modes");
     const Config modeCfg = Config::forMode(m);
     CHECK(modeCfg.pack.pCollector == pack.pCollector, "forMode keeps pack pCollector");
     if (pack.hasBaseWeights) {
       CHECK(modeCfg.coinCountW == pack.coinCountW, "forMode copies coinCountW from pack");
       CHECK(modeCfg.baseCoinValueW == pack.baseCoinValueW, "forMode copies baseCoinValueW");
       CHECK(modeCfg.baseMultValues == pack.baseMultValues, "forMode copies baseMultValues");
+      CHECK(modeCfg.baseJackpotChance == pack.baseJackpotChance, "forMode copies baseJackpotChance");
     }
     if (pack.hasRespinWeights) {
       CHECK(modeCfg.respinCoinCountW == pack.respinCoinCountW, "forMode copies respinCoinCountW");
@@ -248,8 +251,11 @@ static void test_mode_weight_pack_structure() {
     }
     CHECK(modeCfg.fs1RollW == pack.fs1RollW, "forMode copies fs1RollW from pack");
     CHECK(modeCfg.fs1CoinLandW == pack.fs1CoinLandW, "forMode copies fs1CoinLandW");
-    CHECK(modeCfg.fs1CoinValues == pack.fs1CoinValues, "forMode copies fs1CoinValues");
+    CHECK(modeCfg.fs1JackpotChance == pack.fs1JackpotChance, "forMode copies fs1JackpotChance");
+    CHECK(modeCfg.fs1CoinValueW == pack.fs1CoinValueW, "forMode copies fs1CoinValueW");
     CHECK(modeCfg.fs1MultValues == pack.fs1MultValues, "forMode copies fs1MultValues");
+    CHECK(modeCfg.fs1JpTierW == pack.fs1JpTierW, "forMode copies fs1JpTierW");
+    CHECK(modeCfg.jpTierW == pack.jpTierW, "forMode copies jpTierW");
     for (const auto& p : pack.reelsetW) {
       CHECK(std::isfinite(p.second) && p.second >= 0.0,
             "mode reelsetW weights finite and >= 0");
@@ -291,24 +297,21 @@ static void test_config_defaults() {
   CHECK(cfg.baseRespinStart == 3, "base respin start 3");
   CHECK(cfg.bonusReelSpins == 3, "bonus reel spins 3");
   CHECK(cfg.pack.pCollector == 0.1, "default pack pCollector 0.1");
-  const std::array<double, 7> expectW = weightPackForMode(SimMode::Main).coinCountW;
-  const std::array<double, 7> authoredW{{600.0, 260.0, 110.0, 69.0, 50.0, 10.0, 4.6}};
-  CHECK(expectW == authoredW, "default coinCountW matches authored weights");
-  for (int i = 0; i < 7; ++i)
-    CHECK(cfg.coinCountW[static_cast<size_t>(i)] == expectW[static_cast<size_t>(i)],
-          "default coinCountW matches authored weights");
+  const std::array<double, 7> expectW = BASE_COIN_COUNT_W();
+  CHECK(cfg.coinCountW == expectW, "default coinCountW matches authored weights");
   CHECK(cfg.coinCountW[0] == expectW[0] && cfg.coinCountW[6] == expectW[6],
         "coinCountW endpoints match current pack weights");
-  CHECK(Config{}.baseCoinValueW.size() == 14, "board coin value table size 14");
+  CHECK(cfg.baseJackpotChance == 0.03, "default baseJackpotChance is 0.03");
+  CHECK(BASE_COIN_VALUE_W().size() == 10, "authored coin value table size 10");
   const std::array<double, 4> expectRW{{50.0, 10.0, 4.0, 1.0}};
   for (int i = 0; i < 4; ++i)
     CHECK(cfg.respinCoinCountW[static_cast<size_t>(i)] == expectRW[static_cast<size_t>(i)],
           "default respinCoinCountW matches authored weights");
   CHECK(cfg.respinCoinCountW[0] == expectRW[0] && cfg.respinCoinCountW[3] == expectRW[3],
         "respinCoinCountW endpoints match current pack weights");
-  CHECK(RESPIN_COIN_VALUE_W().size() == 14, "respin coin value table size 14");
-  CHECK(RESPIN_COIN_VALUE_W()[0].first == 0.2 && RESPIN_COIN_VALUE_W()[0].second == 5000.0,
-        "respin coin 0.2 odds 5000");
+  CHECK(RESPIN_COIN_VALUE_W().size() == 10, "respin coin value table size 10");
+  CHECK(RESPIN_COIN_VALUE_W()[0].first == 0.2 && RESPIN_COIN_VALUE_W()[0].second == 750.0,
+        "respin coin 0.2 odds 750");
   CHECK(modeName(SimMode::Main) == std::string("main"), "modeName main");
   CHECK(modeName(SimMode::Respin) == std::string("respin"), "modeName respin");
   CHECK(modeName(SimMode::CashFall) == std::string("cashfall"), "modeName cashfall");
@@ -320,16 +323,18 @@ static void test_config_defaults() {
           "default fs1RollW matches card placeholder weights");
   CHECK(cfg.fs1CoinLandW == cfg.fs1RollW[static_cast<size_t>(Fs1Roll::Coin)],
         "fs1CoinLandW starts as the fs1 Coin roll weight");
-  const std::vector<std::pair<double, double>> expectBaseCash{
-    {0.2, 600.0}, {0.5, 500.0}, {1.0, 10.0}, {2.0, 10.0}, {3.0, 10.0},
-    {4.0, 10.0}, {5.0, 10.0}, {10.0, 10.0}, {20.0, 10.0}, {30.0, 10.0},
-    {40.0, 10.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0}};
-  CHECK(cfg.baseCoinValueW == expectBaseCash,
+  CHECK(cfg.baseCoinValueW == BASE_COIN_VALUE_W(),
         "baseCoinValueW matches current pack table");
-  CHECK(cfg.respinCoinValueW == RESPIN_COIN_VALUE_W(),
-        "respinCoinValueW starts as RESPIN_COIN_VALUE_W");
-  CHECK(cfg.fs1CoinValues == COIN_VALUES(),
-        "fs1CoinValues starts as COIN_VALUES");
+  CHECK(cfg.respinCoinValueW == BASE_COIN_VALUE_W(),
+        "respinCoinValueW matches BASE_COIN_VALUE_W");
+  CHECK(cfg.fs1JackpotChance == 0.03, "default fs1JackpotChance is 0.03");
+  CHECK(cfg.fs1CoinValueW == FS1_COIN_VALUE_W(),
+        "fs1CoinValueW matches FS1_COIN_VALUE_W");
+  CHECK(cfg.fs1JpTierW == FS1_JP_TIER_W(), "fs1JpTierW matches FS1_JP_TIER_W");
+  CHECK(cfg.jpTierW == BASE_JP_TIER_W(), "jpTierW matches BASE_JP_TIER_W");
+  CHECK(jpValue(JpTier::MINI) == 100.0 && jpValue(JpTier::MINOR) == 500.0 &&
+        jpValue(JpTier::MAJOR) == 1000.0 && jpValue(JpTier::GRAND) == 5000.0,
+        "jpValue amounts match JP_*_X");
   CHECK(cfg.baseMultValues == MULT_VALUES(), "baseMultValues starts as MULT_VALUES");
   CHECK(cfg.respinMultValues == MULT_VALUES(), "respinMultValues starts as MULT_VALUES");
   CHECK(cfg.fs1MultValues == MULT_VALUES(), "fs1MultValues starts as MULT_VALUES");
@@ -354,9 +359,7 @@ static void test_rng_unit_range() {
 }
 
 static bool isBoardCoinCashValue(double v) {
-  for (const auto& it : Config{}.baseCoinValueW)
-    if (it.first == v) return true;
-  for (const auto& it : Config::defaults().baseCoinValueW)
+  for (const auto& it : BASE_COIN_VALUE_W())
     if (it.first == v) return true;
   return false;
 }
@@ -367,20 +370,37 @@ static bool isRespinCoinCashValue(double v) {
   return false;
 }
 
+static bool isFs1CoinCashValue(double v) {
+  for (const auto& it : FS1_COIN_VALUE_W())
+    if (it.first == v) return true;
+  return false;
+}
+
+static bool isJpCashValue(double v) {
+  return v == JP_MINI_X || v == JP_MINOR_X || v == JP_MAJOR_X || v == JP_GRAND_X;
+}
+
+static bool isValidBaseLandedCoin(const Cell& cell) {
+  if (!isCoin(cell.sym)) return false;
+  if (cell.isJackpot)
+    return cell.coinValue == jpValue(cell.jpTier);
+  return isBoardCoinCashValue(cell.coinValue);
+}
+
 static void test_coin_mult_tables() {
-  CHECK(COIN_VALUES().size() == 12, "proto coin value table size");
+  CHECK(BASE_COIN_VALUE_W().size() == 10, "authored coin value table size");
+  CHECK(FS1_COIN_VALUE_W().size() == 10, "fs1 coin value table size");
   CHECK(MULT_VALUES().size() == 10, "mult value table size");
-  CHECK(Config{}.baseCoinValueW.size() == 14, "board coin value table size");
-  CHECK(RESPIN_COIN_VALUE_W().size() == 14, "respin coin value table size");
+  CHECK(Config{}.baseCoinValueW.size() == 10, "board coin value table size");
+  CHECK(RESPIN_COIN_VALUE_W().size() == 10, "respin coin value table size");
+  CHECK(BASE_JP_TIER_W().size() == 4, "jackpot tier table size 4");
+  CHECK(FS1_JP_TIER_W().size() == 4, "fs1 jackpot tier table size 4");
   Rng rng(7);
   const Config live = Config::defaults();
-  const double cv = pickFs1CoinValue(rng, live);
-  bool found = false;
-  for (double v : COIN_VALUES())
-    if (v == cv) found = true;
-  CHECK(found, "pickFs1CoinValue returns a table entry");
+  const double cashOnly = pickFs1CoinCashValue(rng, live);
+  CHECK(isFs1CoinCashValue(cashOnly), "pickFs1CoinCashValue returns a table entry");
   const int mv = pickFs1MultValue(rng, live);
-  found = false;
+  bool found = false;
   for (int v : MULT_VALUES())
     if (v == mv) found = true;
   CHECK(found, "pickFs1MultValue returns a table entry");
@@ -392,7 +412,25 @@ static void test_coin_mult_tables() {
     const double cash = pickRespinCoinCashValue(rng);
     CHECK(isRespinCoinCashValue(cash), "respin coin cash is a table value");
   }
-  // Relative mass: count 0 weight 50 / sum 110 — not forced to 0.
+  int jpHits = 0;
+  for (int i = 0; i < 10000; ++i) {
+    const BaseCoinToken tok = pickBaseCoinToken(rng, live);
+    if (tok.isJackpot) {
+      ++jpHits;
+      CHECK(tok.value == jpValue(tok.jpTier), "jackpot token value matches tier");
+    } else {
+      CHECK(isBoardCoinCashValue(tok.value), "cash token is a table value");
+    }
+  }
+  CHECK(jpHits > 50 && jpHits < 800, "baseJackpotChance ~3% over 10k draws");
+  int fs1JpHits = 0;
+  for (int i = 0; i < 10000; ++i) {
+    const double v = pickFs1CoinValue(rng, live);
+    if (isJpCashValue(v)) ++fs1JpHits;
+    else CHECK(isFs1CoinCashValue(v), "fs1 cash token is a FS1_COIN_VALUE_W value");
+  }
+  CHECK(fs1JpHits > 50 && fs1JpHits < 800, "fs1JackpotChance ~3% over 10k draws");
+  // Relative mass: count 0 weight 695 > count 1 > count 6.
   int counts[7] = {};
   for (int i = 0; i < 11000; ++i) {
     const int c = pickCoinCount(rng, Config{}.coinCountW);
@@ -977,8 +1015,8 @@ static void test_gen_base_board_coin_values() {
     for (int r = 0; r < ROWS; ++r) {
       const Cell& cell = gen.board[static_cast<size_t>(c)][static_cast<size_t>(r)];
       if (!isCoin(cell.sym)) continue;
-      CHECK(isBoardCoinCashValue(cell.coinValue),
-            "coin cash value from baseCoinValueW");
+      CHECK(isValidBaseLandedCoin(cell),
+            "base coin is cash from baseCoinValueW or a jackpot tier value");
     }
   }
 }
