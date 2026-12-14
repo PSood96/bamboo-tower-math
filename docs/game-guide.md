@@ -150,16 +150,17 @@ On `Config` (`cpp/config.hpp`):
 
 | Knob | Default | Meaning |
 |------|---------|---------|
-| `pack.pCollector` | `0.1` on Main and Respin | P(place one collector this spin). CashFall and BB1 leave this at `0`. |
-| `baseJackpotChance` | `0.03` on Main and Respin | Per base-board coin: P(jackpot coin). Tier from `jpTierW`. Respin cash-only until authored. |
-| `coinCountW[7]` | `{695,470,100,50,25,15,4}` | Weights for counts **0..6** (index = count) |
+| `pack.pCollector` | `0.075` on Main and Respin | P(place one collector this spin). CashFall and BB1 leave this at `0`. |
+| `baseJackpotChance` | `0.015` on Main and Respin | Per base-board coin: P(jackpot coin). Tier from `jpTierW`. Respin cash-only until authored. |
+| `coinCountW[7]` | `{700,250,100,25,15,10,4}` | Weights for counts **0..6** (index = count) |
 | `baseCoinValueW` | `BASE_COIN_VALUE_W()` | Discrete weighted ×bet cash per **base-gen** coin (same as respin). |
 | `baseMultValues` | `MULT_VALUES()` | Base multiplier values. Own copy; live base does not roll multipliers. |
 | `respinCoinCountW[4]` | `{50,10,4,1}` | Integer weights for **new coins per respin step** counts **0..3** |
 | `respinCoinValueW` | `BASE_COIN_VALUE_W()` | Discrete weighted ×bet cash per **respin** new coin. |
 | `respinMultValues` | `MULT_VALUES()` | Respin multiplier values. Own copy; mid-respin MULT is not in live C++. |
-| `fs1JackpotChance` | `0.03` | Per fs1-landed coin: P(jackpot coin). Tier from `fs1JpTierW`. |
-| `fs1CoinLandW` | `43` | fs1 coin landing weight. Starts as the Coin slot of `fs1RollW`. |
+| `fs1JackpotChance` | `0.015` | Per fs1-landed coin: P(jackpot coin). Tier from `fs1JpTierW`. |
+| `fs1CoinLandW` | `35` | fs1 coin landing weight. Starts as the Coin slot of `fs1RollW`. |
+| `fs1RollW` | `{35,3,2,2,2,52.8}` | Coin/Coll/Repl/Heart/Mult/Blank. |
 | `fs1CoinValueW` | `FS1_COIN_VALUE_W()` | fs1 landed-coin cash, weighted pick. |
 | `fs1MultValues` | `MULT_VALUES()` | fs1 multiplier values. Own copy of the previously shared list. |
 | `jpTierW` | `BASE_JP_TIER_W()` | Base Mini/Minor/Major/Grand tier weights (95/12/3/1). |
@@ -169,45 +170,45 @@ On `Config` (`cpp/config.hpp`):
 
 | Value (×bet) | Odds |
 |-------------:|-----:|
-| 0.2 | 500 |
-| 0.5 | 500 |
-| 1 | 300 |
-| 2 | 180 |
-| 3 | 50 |
-| 5 | 25 |
-| 8 | 10 |
-| 15 | 5 |
-| 25 | 5 |
+| 0.2 | 800 |
+| 0.5 | 250 |
+| 1 | 100 |
+| 2 | 50 |
+| 3 | 10 |
+| 5 | 5 |
+| 8 | 5 |
+| 15 | 3 |
+| 25 | 2 |
 | 50 | 1 |
 
 **Live fs1 coin cash table** (`FS1_COIN_VALUE_W`):
 
 | Value (×bet) | Odds |
 |-------------:|-----:|
-| 0.2 | 693 |
-| 0.5 | 693 |
-| 1 | 300 |
-| 2 | 180 |
+| 0.2 | 750 |
+| 0.5 | 500 |
+| 1 | 150 |
+| 2 | 100 |
 | 3 | 50 |
 | 5 | 25 |
 | 8 | 10 |
 | 15 | 5 |
-| 25 | 5 |
+| 25 | 2 |
 | 50 | 1 |
 
-Hold & Win jackpot cash amounts (×bet): Mini `100`, Minor `500`, Major `1000`, Grand `5000` (`JP_*_X` / proto `JACKPOTS`). Base: `baseJackpotChance=0.03` then `BASE_JP_TIER_W`. fs1 landed coins: `fs1JackpotChance=0.03` then `FS1_JP_TIER_W`. Respin remains cash-only until a jackpot chance is authored.
+Hold & Win jackpot cash amounts (×bet): Mini `100`, Minor `500`, Major `1000`, Grand `5000` (`JP_*_X` / proto `JACKPOTS`). Base: `baseJackpotChance=0.015` then `BASE_JP_TIER_W`. fs1 landed coins: `fs1JackpotChance=0.015` then `FS1_JP_TIER_W`. Respin remains cash-only until a jackpot chance is authored.
 
-`ModeWeightPack.pCollector` is the live base collector-land chance. Main and Respin packs set it to `0.1`. `genBaseBoard` reads `cfg.pack.pCollector`. CashFall and BB1 leave it at `0` and do not generate a base board.
+`ModeWeightPack.pCollector` is the live base collector-land chance. Main and Respin packs set it to `0.075`. `genBaseBoard` reads `cfg.pack.pCollector`. CashFall and BB1 leave it at `0` and do not generate a base board.
 
 `weightPackForMode` now also holds the mode tables. `Config::forMode` copies them onto the live Config fields. Play still reads those fields, so a test override after `forMode` still applies.
 
 | Mode | Pack contents |
 |------|----------------|
-| Main | `reelsetW` Main1/Main2 at 100 and Bad1/Bad2 at 22, `pCollector` 0.1, `baseJackpotChance` 0.03, plus base, coin-respin, and fs1 tables |
-| Respin | empty `reelsetW`, `pCollector` 0.1, `baseJackpotChance` 0.03, plus the same base, coin-respin, and fs1 tables (this mode still plays a base round) |
+| Main | `reelsetW` Main1/Main2 at 100 and Bad1/Bad2 at 22, `pCollector` 0.075, `baseJackpotChance` 0.015, plus base, coin-respin, and fs1 tables |
+| Respin | empty `reelsetW`, `pCollector` 0.075, `baseJackpotChance` 0.015, plus the same base, coin-respin, and fs1 tables (this mode still plays a base round) |
 | CashFall / BB1 | empty `reelsetW`, `pCollector` left at 0, plus fs1 tables (`fs1JackpotChance`, `fs1CoinValueW`, `fs1JpTierW`, …) |
 
-Base tables on the pack: `coinCountW` `{695,470,100,50,25,15,4}`, `baseCoinValueW` / `baseJackpotChance` / `jpTierW`, `baseMultValues`. Coin-respin tables: `respinCoinCountW` `{50,10,4,1}`, `respinCoinValueW`, `respinMultValues`. fs1 tables: `fs1RollW`, `fs1CoinLandW`, `fs1JackpotChance`, `fs1CoinValueW`, `fs1JpTierW`, `fs1MultValues`. Live values come from the mode pack.
+Base tables on the pack: `coinCountW` `{700,250,100,25,15,10,4}`, `baseCoinValueW` / `baseJackpotChance` / `jpTierW`, `baseMultValues`. Coin-respin tables: `respinCoinCountW` `{50,10,4,1}`, `respinCoinValueW`, `respinMultValues`. fs1 tables: `fs1RollW` `{35,3,2,2,2,52.8}`, `fs1CoinLandW`, `fs1JackpotChance`, `fs1CoinValueW`, `fs1JpTierW`, `fs1MultValues`. Live values come from the mode pack.
 
 ### 4.4 Base reelsets (Main1 / Main2)
 
@@ -322,7 +323,7 @@ Below is the **draw order** for one `genBaseBoard` call. “Consume” means one
 
 ### 5.6 Default-config note
 
-With stock defaults (`pack.pCollector=0.1`, `baseJackpotChance=0.03`, `coinCountW={695,470,100,50,25,15,4}`, Main `reelsetW` Main1+Main2 @ 100):
+With stock defaults (`pack.pCollector=0.075`, `baseJackpotChance=0.015`, `coinCountW={700,250,100,25,15,10,4}`, Main `reelsetW` Main1+Main2 @ 100):
 
 - Step 1 always draws for the collector chance.  
 - Steps 3–6 draw for count, shuffle, and each coin’s cash value when coins land.  
@@ -407,8 +408,8 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 - Per-reel tower capacities `TOWER_H = {3,4,5,6,7}`; board grows to 7 rows.
 - Each live reel starts with **3** spins (`bonusReelSpins`).
 - Per-step (L→R): roll → resolve; then armed collectors; then full-tower pays.
-- Roll table `Config::fs1RollW` (card placeholder **43/4/3/3/3/44** — Coin/Coll/Repl/Heart/Mult/Blank). Empty tower: Heart=0 & Replicator=0; Coin on full → Collector.
-- Coin landing weight: `fs1CoinLandW` (starts at 43, the Coin slot of `fs1RollW`).
+- Roll table `Config::fs1RollW` (**35/3/2/2/2/52.8** — Coin/Coll/Repl/Heart/Mult/Blank). Empty tower: Heart=0 & Replicator=0; Coin on full → Collector.
+- Coin landing weight: `fs1CoinLandW` (starts at 35, the Coin slot of `fs1RollW`).
 - Coin cash/jackpot: `pickFs1CoinValue` (`fs1JackpotChance` then `fs1JpTierW`, else `FS1_COIN_VALUE_W`). Mult: `fs1MultValues` (starts as `MULT_VALUES()`); max **3** hits/coin.
 - End: all reels dead → **leftover tower coins forfeited** (no closing collect).
 - **BB1:** buys straight into fs1 with empty carry; `bb1CostX = **75**` (stake = 75 × total bet). BB1 RTP/HF/variance use that stake as the denominator.
@@ -476,7 +477,7 @@ Moments accumulate in `Stats::recordSpin` (`sumX` / `sumBaseX` / `sumLineX` / `s
 
 ## 8c. fs1 bonus-game detail
 
-BB1 is an entry into the same fs1 bonus, so bonus detail is pooled in one place for every entry. `fs1` lists the pooled entry count, then `entries_natural` and `entries_bb1`. Forced `--mode cashfall|fs1` entries are also counted as `entries_force` when that mode is used. `fs1_win` is average ×bet by reel 1–5, then overall. `fs1_odds` is reel 1–5 then overall: `odds_pct` is the share of rolls, `avg_x` is occurrences per bonus, and `rtp_pct` is the share of bonuses where the symbol appeared. `fs1_spins` is reel 1–5 then overall: `avg_x` is average spins and `hits` is the max; overall `hits` is max steps and `avg_x` is average rolls per bonus. The `steps` row stores max steps in `hits` and average steps in `avg_x`. Wins are collector and full-tower payouts attributed to the reel that pays. Symbol counts use the resolved roll (Coin on a full tower counts as Collector). Summary still keeps BB1 RTP, hit frequency, and variance against the 75× stake, and natural fs1 RTP on the main path. The same pooled block prints on stderr after the variance summary. The proto version is v0.0.1 (header, title, file meta, game card, and Stats tab). The proto Stats tab follows the wild-descent / coin-smack layout: mode buttons, KPI cards, an RTP split, win_range and base_win_range charts (odds_pct bars, rtp_pct curve), and section tables whose labels and columns match the CSV (`section`, `label`, `hits`, `odds_pct`, `avg_x`, `rtp_pct`). Sim results from `cpp/results/bamboo_tower_main_stats.txt` and `cpp/results/bamboo_tower_bb1_stats.txt` are embedded by `python3 scripts/sync_proto_stats.py`, and a results CSV can also be loaded from the tab. Below that, the same rows are computed from the proto session spins. Manual spins, auto spins, BB1 buys, and the 1K / 5K / 10K / 100K and Run simulation buttons all add to one live session. Main rounds and BB1 rounds share that session: Main adds base-line, collect, and natural fs1 splits, and BB1 adds buy count, BB1 wins, and BB1 hit frequency. The Live Session Stats panel and the Stats tab session sampler update from that session after each spin and each sim. Running a sim, switching MAIN / BONUS BUY 1, and re-rendering Stats leave the session in place. Reset Session is the only clear. A finished bulk run writes a log line with the run count and the current session RTP. Certified C++ results stay in their own block. `entries_force` stays 0 in the session because the proto has no cashfall/fs1 force mode; it appears when a loaded results file contains it. Session `meta,seconds` is elapsed session time, and session `meta,mode` lists the modes played. Base symbol and coin frequency rows are not written by the current results files.
+BB1 is an entry into the same fs1 bonus, so bonus detail is pooled in one place for every entry. `fs1` lists the pooled entry count, then `entries_natural` and `entries_bb1`. Forced `--mode cashfall|fs1` entries are also counted as `entries_force` when that mode is used. `fs1_win` is average ×bet by reel 1–5, then overall. `fs1_odds` is reel 1–5 then overall: `odds_pct` is the share of rolls, `avg_x` is occurrences per bonus, and `rtp_pct` is the share of bonuses where the symbol appeared. `fs1_spins` is reel 1–5 then overall: `avg_x` is average spins and `hits` is the max; overall `hits` is max steps and `avg_x` is average rolls per bonus. The `steps` row stores max steps in `hits` and average steps in `avg_x`. Wins are collector and full-tower payouts attributed to the reel that pays. Symbol counts use the resolved roll (Coin on a full tower counts as Collector). Summary still keeps BB1 RTP, hit frequency, and variance against the 75× stake, and natural fs1 RTP on the main path. The same pooled block prints on stderr after the variance summary. The proto version is v0.0.2 (header, title, file meta, game card, and Stats tab). The proto Stats tab follows the wild-descent / coin-smack layout: mode buttons, KPI cards, an RTP split, win_range and base_win_range charts (odds_pct bars, rtp_pct curve), and section tables whose labels and columns match the CSV (`section`, `label`, `hits`, `odds_pct`, `avg_x`, `rtp_pct`). Sim results from `cpp/results/bamboo_tower_main_stats.txt` and `cpp/results/bamboo_tower_bb1_stats.txt` are embedded by `python3 scripts/sync_proto_stats.py`, and a results CSV can also be loaded from the tab. Below that, the same rows are computed from the proto session spins. Manual spins, auto spins, BB1 buys, and the 1K / 5K / 10K / 100K and Run simulation buttons all add to one live session. Main rounds and BB1 rounds share that session: Main adds base-line, collect, and natural fs1 splits, and BB1 adds buy count, BB1 wins, and BB1 hit frequency. The Live Session Stats panel and the Stats tab session sampler update from that session after each spin and each sim. Running a sim, switching MAIN / BONUS BUY 1, and re-rendering Stats leave the session in place. Reset Session is the only clear. A finished bulk run writes a log line with the run count and the current session RTP. Certified C++ results stay in their own block. `entries_force` stays 0 in the session because the proto has no cashfall/fs1 force mode; it appears when a loaded results file contains it. Session `meta,seconds` is elapsed session time, and session `meta,mode` lists the modes played. Base symbol and coin frequency rows are not written by the current results files.
 
 ## 9. How to run
 

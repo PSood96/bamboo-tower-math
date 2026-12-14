@@ -1,6 +1,6 @@
 # Bamboo Tower — base notes
 
-Proto version: v0.0.1 (`proto/bamboo-tower.html`).
+Proto version: v0.0.2 (`proto/bamboo-tower.html`).
 
 Design reference: `proto/coin-collector-cashfall-proto7-visual.html`
 (Coin Collector · Cash-Fall Towers — placeholder prototype, not tuned).
@@ -57,9 +57,9 @@ Main1/Main2 column weights are authored (wild-descent paste for H1–H3 / L1–L
 5. Place coins on **empty cells only** (never replace occupied symbols); `pickBaseCoinToken` (`baseJackpotChance` then `jpTierW`, else `baseCoinValueW`); `requireBaseBoardCoinCap` after place. fs1 uses `fs1CoinLandW`, `pickFs1CoinValue` (`fs1JackpotChance` / `fs1JpTierW` / `FS1_COIN_VALUE_W`), and `fs1MultValues`. Respin uses `respinCoinCountW`, `respinCoinValueW`, and `respinMultValues` (cash-only until jackpot chance authored).  
 6. Fill remaining EM with **pays + wild** from reelsets (`pickNormalFromReel`)
 
-Jackpot cash (×bet): Mini 100, Minor 500, Major 1000, Grand 5000. Base: `baseJackpotChance=0.03` then `BASE_JP_TIER_W`. fs1: `fs1JackpotChance=0.03` then `FS1_JP_TIER_W`. Respin cash-only.
+Jackpot cash (×bet): Mini 100, Minor 500, Major 1000, Grand 5000. Base: `baseJackpotChance=0.015` then `BASE_JP_TIER_W`. fs1: `fs1JackpotChance=0.015` then `FS1_JP_TIER_W`. Respin cash-only.
 
-Defaults: Main and Respin `pack.pCollector=0.1`, `baseJackpotChance=0.03`, `coinCountW={695,470,100,50,25,15,4}`, `respinCoinCountW={50,10,4,1}`. fs1 packs carry `fs1JackpotChance=0.03` and `FS1_COIN_VALUE_W` (0.2…50, 0.2/0.5 odds 693). Main fill uses authored Main1/Main2/Bad1/Bad2 weights; **`pickScaffoldNormal`** only when the active column has no positive normal weights. Do not retune `REELSETS()` unless asked.
+Defaults: Main and Respin `pack.pCollector=0.075`, `baseJackpotChance=0.015`, `coinCountW={700,250,100,25,15,10,4}`, `respinCoinCountW={50,10,4,1}`. fs1 packs carry `fs1JackpotChance=0.015`, `fs1RollW={35,3,2,2,2,52.8}`, and `FS1_COIN_VALUE_W` (0.2…50). Main fill uses authored Main1/Main2/Bad1/Bad2 weights; **`pickScaffoldNormal`** only when the active column has no positive normal weights. Do not retune `REELSETS()` unless asked.
 
 ## Implemented vs stubbed
 
