@@ -54,10 +54,12 @@ Main1/Main2 column weights are authored (wild-descent paste for H1–H3 / L1–L
 2. Roll collector via `cfg.pack.pCollector` (not a reel weight table)  
 3. Place one collector on a random empty cell  
 4. Roll coin count 0–6 via `Config::coinCountW` (clamp/cap at 6; never place more)  
-5. Place coins on **empty cells only** (never replace occupied symbols); cash from `baseCoinValueW`; `requireBaseBoardCoinCap` after place. fs1 uses `fs1CoinLandW`, `fs1CoinValues`, and `fs1MultValues`. Respin uses `respinCoinCountW`, `respinCoinValueW`, and `respinMultValues`.  
+5. Place coins on **empty cells only** (never replace occupied symbols); `pickBaseCoinToken` (`baseJackpotChance` then `jpTierW`, else `baseCoinValueW`); `requireBaseBoardCoinCap` after place. fs1 uses `fs1CoinLandW`, `pickFs1CoinValue` (`fs1JackpotChance` / `fs1JpTierW` / `FS1_COIN_VALUE_W`), and `fs1MultValues`. Respin uses `respinCoinCountW`, `respinCoinValueW`, and `respinMultValues` (cash-only until jackpot chance authored).  
 6. Fill remaining EM with **pays + wild** from reelsets (`pickNormalFromReel`)
 
-Defaults: Main and Respin `pack.pCollector=0.1`, `coinCountW={600,260,110,69,50,10,4.6}`, `respinCoinCountW={50,10,4,1}`. Board gen reads `cfg.pack.pCollector`. CashFall and BB1 leave the collector chance at 0. Base, coin-respin, and fs1 coin tables live on `weightPackForMode` and are copied by `Config::forMode`. Main and Respin packs carry base + respin + fs1 tables. CashFall and BB1 packs carry the fs1 tables. Live base coin cash table (0.2…100 with odds 600/500/10s/1/1). Main fill uses authored Main1/Main2/Bad1/Bad2 weights (Main pack Main1/Main2 at 100, Bad1/Bad2 at 22); **`pickScaffoldNormal`** (proto BASE_POOL) only when the active column has no positive normal weights. Do not retune `REELSETS()` unless asked.
+Jackpot cash (×bet): Mini 100, Minor 500, Major 1000, Grand 5000. Base: `baseJackpotChance=0.03` then `BASE_JP_TIER_W`. fs1: `fs1JackpotChance=0.03` then `FS1_JP_TIER_W`. Respin cash-only.
+
+Defaults: Main and Respin `pack.pCollector=0.1`, `baseJackpotChance=0.03`, `coinCountW={695,470,100,50,25,15,4}`, `respinCoinCountW={50,10,4,1}`. fs1 packs carry `fs1JackpotChance=0.03` and `FS1_COIN_VALUE_W` (0.2…50, 0.2/0.5 odds 693). Main fill uses authored Main1/Main2/Bad1/Bad2 weights; **`pickScaffoldNormal`** only when the active column has no positive normal weights. Do not retune `REELSETS()` unless asked.
 
 ## Implemented vs stubbed
 

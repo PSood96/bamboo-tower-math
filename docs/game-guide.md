@@ -151,34 +151,51 @@ On `Config` (`cpp/config.hpp`):
 | Knob | Default | Meaning |
 |------|---------|---------|
 | `pack.pCollector` | `0.1` on Main and Respin | P(place one collector this spin). CashFall and BB1 leave this at `0`. |
-| `coinCountW[7]` | `{600,260,110,69,50,10,4.6}` | Weights for counts **0..6** (index = count) |
-| `baseCoinValueW` | pack table, 0.2 odds `600` | Discrete weighted ×bet cash per **base-gen** coin. Separate from respin and fs1. |
+| `baseJackpotChance` | `0.03` on Main and Respin | Per base-board coin: P(jackpot coin). Tier from `jpTierW`. Respin cash-only until authored. |
+| `coinCountW[7]` | `{695,470,100,50,25,15,4}` | Weights for counts **0..6** (index = count) |
+| `baseCoinValueW` | `BASE_COIN_VALUE_W()` | Discrete weighted ×bet cash per **base-gen** coin (same as respin). |
 | `baseMultValues` | `MULT_VALUES()` | Base multiplier values. Own copy; live base does not roll multipliers. |
 | `respinCoinCountW[4]` | `{50,10,4,1}` | Integer weights for **new coins per respin step** counts **0..3** |
-| `respinCoinValueW` | `RESPIN_COIN_VALUE_W()` | Discrete weighted ×bet cash per **respin** new coin. Separate from base and fs1. |
+| `respinCoinValueW` | `BASE_COIN_VALUE_W()` | Discrete weighted ×bet cash per **respin** new coin. |
 | `respinMultValues` | `MULT_VALUES()` | Respin multiplier values. Own copy; mid-respin MULT is not in live C++. |
+| `fs1JackpotChance` | `0.03` | Per fs1-landed coin: P(jackpot coin). Tier from `fs1JpTierW`. |
 | `fs1CoinLandW` | `43` | fs1 coin landing weight. Starts as the Coin slot of `fs1RollW`. |
-| `fs1CoinValues` | `COIN_VALUES()` | fs1 coin values, uniform pick. Separate from base and respin cash tables. |
+| `fs1CoinValueW` | `FS1_COIN_VALUE_W()` | fs1 landed-coin cash, weighted pick. |
 | `fs1MultValues` | `MULT_VALUES()` | fs1 multiplier values. Own copy of the previously shared list. |
+| `jpTierW` | `BASE_JP_TIER_W()` | Base Mini/Minor/Major/Grand tier weights (95/12/3/1). |
+| `fs1JpTierW` | `FS1_JP_TIER_W()` | fs1 Mini/Minor/Major/Grand tier weights (95/12/3/1). |
 
-**Live base coin cash table** (Main and Respin pack `baseCoinValueW` — not a reel weight table):
+**Live base/respin coin cash table** (`BASE_COIN_VALUE_W`):
 
 | Value (×bet) | Odds |
 |-------------:|-----:|
-| 0.2 | 600 |
+| 0.2 | 500 |
 | 0.5 | 500 |
-| 1 | 10 |
-| 2 | 10 |
-| 3 | 10 |
-| 4 | 10 |
-| 5 | 10 |
-| 10 | 10 |
-| 20 | 10 |
-| 30 | 10 |
-| 40 | 10 |
-| 50 | 10 |
-| 75 | 1 |
-| 100 | 1 |
+| 1 | 300 |
+| 2 | 180 |
+| 3 | 50 |
+| 5 | 25 |
+| 8 | 10 |
+| 15 | 5 |
+| 25 | 5 |
+| 50 | 1 |
+
+**Live fs1 coin cash table** (`FS1_COIN_VALUE_W`):
+
+| Value (×bet) | Odds |
+|-------------:|-----:|
+| 0.2 | 693 |
+| 0.5 | 693 |
+| 1 | 300 |
+| 2 | 180 |
+| 3 | 50 |
+| 5 | 25 |
+| 8 | 10 |
+| 15 | 5 |
+| 25 | 5 |
+| 50 | 1 |
+
+Hold & Win jackpot cash amounts (×bet): Mini `100`, Minor `500`, Major `1000`, Grand `5000` (`JP_*_X` / proto `JACKPOTS`). Base: `baseJackpotChance=0.03` then `BASE_JP_TIER_W`. fs1 landed coins: `fs1JackpotChance=0.03` then `FS1_JP_TIER_W`. Respin remains cash-only until a jackpot chance is authored.
 
 `ModeWeightPack.pCollector` is the live base collector-land chance. Main and Respin packs set it to `0.1`. `genBaseBoard` reads `cfg.pack.pCollector`. CashFall and BB1 leave it at `0` and do not generate a base board.
 
@@ -186,11 +203,11 @@ On `Config` (`cpp/config.hpp`):
 
 | Mode | Pack contents |
 |------|----------------|
-| Main | `reelsetW` Main1/Main2 at 100 and Bad1/Bad2 at 22, `pCollector` 0.1, plus base, coin-respin, and fs1 tables |
-| Respin | empty `reelsetW`, `pCollector` 0.1, plus the same base, coin-respin, and fs1 tables (this mode still plays a base round) |
-| CashFall / BB1 | empty `reelsetW`, `pCollector` left at 0, plus `fs1RollW`, `fs1CoinLandW`, `fs1CoinValues`, `fs1MultValues` |
+| Main | `reelsetW` Main1/Main2 at 100 and Bad1/Bad2 at 22, `pCollector` 0.1, `baseJackpotChance` 0.03, plus base, coin-respin, and fs1 tables |
+| Respin | empty `reelsetW`, `pCollector` 0.1, `baseJackpotChance` 0.03, plus the same base, coin-respin, and fs1 tables (this mode still plays a base round) |
+| CashFall / BB1 | empty `reelsetW`, `pCollector` left at 0, plus fs1 tables (`fs1JackpotChance`, `fs1CoinValueW`, `fs1JpTierW`, …) |
 
-Base tables on the pack: `coinCountW` `{600,260,110,69,50,10,4.6}`, `baseCoinValueW` with `0.2` odds `600`, `baseMultValues`. Coin-respin tables: `respinCoinCountW` `{50,10,4,1}`, `respinCoinValueW`, `respinMultValues`. fs1 tables: `fs1RollW`, `fs1CoinLandW`, `fs1CoinValues`, `fs1MultValues`. Live values come from the mode pack.
+Base tables on the pack: `coinCountW` `{695,470,100,50,25,15,4}`, `baseCoinValueW` / `baseJackpotChance` / `jpTierW`, `baseMultValues`. Coin-respin tables: `respinCoinCountW` `{50,10,4,1}`, `respinCoinValueW`, `respinMultValues`. fs1 tables: `fs1RollW`, `fs1CoinLandW`, `fs1JackpotChance`, `fs1CoinValueW`, `fs1JpTierW`, `fs1MultValues`. Live values come from the mode pack.
 
 ### 4.4 Base reelsets (Main1 / Main2)
 
@@ -305,7 +322,7 @@ Below is the **draw order** for one `genBaseBoard` call. “Consume” means one
 
 ### 5.6 Default-config note
 
-With stock defaults (`pack.pCollector=0.1`, `coinCountW={600,260,110,69,50,10,4.6}`, Main `reelsetW` Main1+Main2 @ 100):
+With stock defaults (`pack.pCollector=0.1`, `baseJackpotChance=0.03`, `coinCountW={695,470,100,50,25,15,4}`, Main `reelsetW` Main1+Main2 @ 100):
 
 - Step 1 always draws for the collector chance.  
 - Steps 3–6 draw for count, shuffle, and each coin’s cash value when coins land.  
@@ -392,7 +409,7 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 - Per-step (L→R): roll → resolve; then armed collectors; then full-tower pays.
 - Roll table `Config::fs1RollW` (card placeholder **43/4/3/3/3/44** — Coin/Coll/Repl/Heart/Mult/Blank). Empty tower: Heart=0 & Replicator=0; Coin on full → Collector.
 - Coin landing weight: `fs1CoinLandW` (starts at 43, the Coin slot of `fs1RollW`).
-- Coin cash: `fs1CoinValues` (starts as proto `COIN_VALUES()`); Mult: `fs1MultValues` (starts as `MULT_VALUES()`); max **3** hits/coin. These are separate from base `baseCoinValueW` / `baseMultValues` and respin `respinCoinValueW` / `respinMultValues`.
+- Coin cash/jackpot: `pickFs1CoinValue` (`fs1JackpotChance` then `fs1JpTierW`, else `FS1_COIN_VALUE_W`). Mult: `fs1MultValues` (starts as `MULT_VALUES()`); max **3** hits/coin.
 - End: all reels dead → **leftover tower coins forfeited** (no closing collect).
 - **BB1:** buys straight into fs1 with empty carry; `bb1CostX = **75**` (stake = 75 × total bet). BB1 RTP/HF/variance use that stake as the denominator.
 
@@ -404,7 +421,7 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 | Bonus RTP aim | ~66% of total | Proto comment historically ~46% bucket |
 | Coin on full tower | → Collector | Older cumulative roll could no-op; **engine follows card** |
 | Empty-tower Heart/Repl | both 0% | Older proto zeroed Repl only; **engine follows card** |
-| Coin / Mult value sets | “0.25x–5x” / “2x–8x” | Discrete proto `COIN_VALUES` / `MULT_VALUES` lists |
+| Coin / Mult value sets | “0.2x–50x” / “2x–8x” | `FS1_COIN_VALUE_W` / `MULT_VALUES` lists |
 | BB1 cost | — | **75×** total bet (user-set) |
 
 ---
@@ -506,5 +523,5 @@ open proto/coin-collector-cashfall-proto7-visual.html
 1. Keep **`genBaseBoard` RNG order** stable (section 5) or update this guide + tests together.  
 2. Do **not** retune `REELSETS()` weights unless explicitly asked; Main1/Main2 are user-fed WD paste (H4 omitted — bamboo symbols only).  
 3. Coin Respin / Cash-Fall hook after `evaluateLines` in `playBaseRound` and mirror proto branch rules (section 6).  
-4. Base-gen coin cash uses **`baseCoinValueW`**; respin new-coin cash uses **`respinCoinValueW`** (starts as `RESPIN_COIN_VALUE_W()`); fs1 coin cash uses **`fs1CoinValues`** (starts as `COIN_VALUES()`). Multiplier lists are `baseMultValues`, `respinMultValues`, and `fs1MultValues`, each starting as `MULT_VALUES()`.  
+4. Base-gen coins use **`pickBaseCoinToken`** (`baseJackpotChance` + `jpTierW`, else `baseCoinValueW`); respin new-coin cash uses **`respinCoinValueW`** (`BASE_COIN_VALUE_W`, cash-only); fs1 landed coins use **`pickFs1CoinValue`** (`fs1JackpotChance` + `fs1JpTierW`, else `FS1_COIN_VALUE_W`). Multiplier lists are `baseMultValues`, `respinMultValues`, and `fs1MultValues`, each starting as `MULT_VALUES()`.  
 5. Prefer absolute entry-point names above when discussing parity with the HTML proto.

@@ -511,10 +511,10 @@ table.stab td.avg{color:var(--amber)}
 <div class="pane wrap on" id="paneGame">
   <div class="main" id="mainCol">
     <div class="jpHud" id="jpHud" aria-label="Jackpot strip">
-      <div class="jp mini" id="jpMini"><span class="k">Mini</span><span class="v">100</span></div>
-      <div class="jp minor" id="jpMinor"><span class="k">Minor</span><span class="v">500</span></div>
-      <div class="jp major" id="jpMajor"><span class="k">Major</span><span class="v">1000</span></div>
-      <div class="jp grand" id="jpGrand"><span class="k">Grand</span><span class="v">5000</span></div>
+      <div class="jp mini" id="jpMini"><span class="k">Mini</span><span class="v" id="jpMiniV">100</span></div>
+      <div class="jp minor" id="jpMinor"><span class="k">Minor</span><span class="v" id="jpMinorV">500</span></div>
+      <div class="jp major" id="jpMajor"><span class="k">Major</span><span class="v" id="jpMajorV">1000</span></div>
+      <div class="jp grand" id="jpGrand"><span class="k">Grand</span><span class="v" id="jpGrandV">5000</span></div>
     </div>
 
     <div class="featHud" id="featHud">
@@ -801,6 +801,17 @@ let sess=freshSession();
 const BB1_COST_X=75;
 function bb1CostIsSet(){ return BB1_COST_X>0; }
 function stakeBb1(){ return bet*(bb1CostIsSet()?BB1_COST_X:1); }
+/* Hold & Win jackpot cash ×bet — matches cpp/types.hpp JP_*_X and the HUD.
+   Base: baseJackpotChance + jpTierW. fs1: fs1JackpotChance + fs1JpTierW. Respin cash-only. */
+const JACKPOTS={mini:100, minor:500, major:1000, grand:5000};
+const JP_TIERS=[['mini',95],['minor',12],['major',3],['grand',1]];
+function renderJackpotHud(){
+  const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.textContent=String(v); };
+  set('jpMiniV', JACKPOTS.mini);
+  set('jpMinorV', JACKPOTS.minor);
+  set('jpMajorV', JACKPOTS.major);
+  set('jpGrandV', JACKPOTS.grand);
+}
 let autoOn=false;
 
 
@@ -813,10 +824,18 @@ const SYM_LABEL={'10':'10','J':'J','Q':'Q','K':'K','A':'A','BELL':'BEL','CHR':'C
 /* paytableTotalBet — × total bet for oak 5 / 4 / 3 */
 const PAY={ FIRE7:[10,5,3], BELL:[8,4,2], CHR:[6,3,1.5],
   A:[3,2,1], K:[2,1,0.5], Q:[2,1,0.5], J:[1.5,0.6,0.3], '10':[1.5,0.6,0.3] };
-/* Previously shared lists. Base, respin, and fs1 now each keep their own copy,
-   initialised to these same values. */
-const COIN_VALUES=[0.25,0.25,0.25,0.5,0.5,0.5,1,1,1,2,2,5];
+/* Shared multiplier list. */
 const MULT_VALUES=[2,2,2,2,3,3,3,4,5,8];
+/* Authored coin cash ×bet — BASE_COIN_VALUE_W (cpp/config.hpp). */
+const AUTH_COIN_VALUE_W=[
+  [0.2,500],[0.5,500],[1,300],[2,180],[3,50],
+  [5,25],[8,10],[15,5],[25,5],[50,1]
+];
+/* Authored fs1 coin cash ×bet — FS1_COIN_VALUE_W. */
+const AUTH_FS1_COIN_VALUE_W=[
+  [0.2,693],[0.5,693],[1,300],[2,180],[3,50],
+  [5,25],[8,10],[15,5],[25,5],[50,1]
+];
 /* Base board-gen knobs — Config defaults (NOT reel weight tables) */
 const BASE_RESPIN_START=3;
 const HELD_BONUS_TRIGGER=6;
@@ -827,33 +846,32 @@ const FS1_ROLL=['COIN','COLL','REPL','HEART','MULT','BLANK'];
    Main and respin packs carry base + coin-respin + fs1 tables, because a base
    round can enter either feature. Cash-Fall and BB1 packs carry the fs1 tables. */
 function weightPackForMode(mode){
-  const p={reelsetW:[], pCollector:0, hasBaseWeights:false, hasRespinWeights:false, hasFs1Weights:false};
+  const p={reelsetW:[], pCollector:0, baseJackpotChance:0, fs1JackpotChance:0, hasBaseWeights:false, hasRespinWeights:false, hasFs1Weights:false};
   if(mode==='main'){
     p.reelsetW=[['Main1',100],['Main2',100],['Bad1',22],['Bad2',22]];
   }
   if(mode==='main' || mode==='respin'){
     p.pCollector=0.1;
+    p.baseJackpotChance=0.03;
     p.hasBaseWeights=true;
-    p.coinCountW=[600,260,110,69,50,10,4.6];
-    p.baseCoinValueW=[
-      [0.2,600],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
-      [10,10],[20,10],[30,10],[40,10],[50,10],[75,1],[100,1]
-    ];
+    p.coinCountW=[695,470,100,50,25,15,4];
+    p.baseCoinValueW=AUTH_COIN_VALUE_W.map(row=>row.slice());
     p.baseMultValues=MULT_VALUES.slice();
     p.hasRespinWeights=true;
     p.respinCoinCountW=[50,10,4,1];
-    p.respinCoinValueW=[
-      [0.2,5000],[0.5,500],[1,10],[2,10],[3,10],[4,10],[5,10],
-      [10,10],[20,10],[30,10],[40,10],[50,10],[75,1],[100,1]
-    ];
+    p.respinCoinValueW=AUTH_COIN_VALUE_W.map(row=>row.slice());
     p.respinMultValues=MULT_VALUES.slice();
+    p.jpTierW=JP_TIERS.map(row=>row.slice());
   }
   if(mode==='main' || mode==='respin' || mode==='cashfall' || mode==='bb1'){
     p.hasFs1Weights=true;
+    p.fs1JackpotChance=0.03;
     p.fs1RollW=[43,4,3,3,3,44];
     p.fs1CoinLandW=p.fs1RollW[0];
-    p.fs1CoinValues=COIN_VALUES.slice();
+    p.fs1CoinValueW=AUTH_FS1_COIN_VALUE_W.map(row=>row.slice());
     p.fs1MultValues=MULT_VALUES.slice();
+    p.fs1JpTierW=JP_TIERS.map(row=>row.slice());
+    if(!p.jpTierW) p.jpTierW=JP_TIERS.map(row=>row.slice());
   }
   return p;
 }
@@ -864,10 +882,14 @@ const FS1_ROLL_W=MODE_PACK.fs1RollW;
 const FS1_COIN_LAND_W=MODE_PACK.fs1CoinLandW;
 const BASE_MULT_VALUES=MODE_PACK.baseMultValues;
 const RESPIN_MULT_VALUES=MODE_PACK.respinMultValues;
-const FS1_COIN_VALUES=MODE_PACK.fs1CoinValues;
+const FS1_COIN_VALUE_W=MODE_PACK.fs1CoinValueW;
 const FS1_MULT_VALUES=MODE_PACK.fs1MultValues;
 const BASE_COIN_VALUE_W=MODE_PACK.baseCoinValueW;
 const RESPIN_COIN_VALUE_W=MODE_PACK.respinCoinValueW;
+const BASE_JACKPOT_CHANCE=MODE_PACK.baseJackpotChance;
+const FS1_JACKPOT_CHANCE=MODE_PACK.fs1JackpotChance;
+const JP_TIER_W=MODE_PACK.jpTierW;
+const FS1_JP_TIER_W=MODE_PACK.fs1JpTierW;
 const REELSET_W=MODE_PACK.reelsetW;
 function pickFs1Roll(towerEmpty, towerFull){
   const w=FS1_ROLL_W.slice();
@@ -931,8 +953,25 @@ function shuffleInPlace(arr){
 }
 function pickBoardCoinCashValue(){ return pickWeightedPairs(BASE_COIN_VALUE_W); }
 function pickRespinCoinCashValue(){ return pickWeightedPairs(RESPIN_COIN_VALUE_W); }
-function pickFs1CoinValue(){ return rnd(FS1_COIN_VALUES); }
+function pickFs1CoinCashValue(){ return pickWeightedPairs(FS1_COIN_VALUE_W); }
 function pickFs1MultValue(){ return rnd(FS1_MULT_VALUES); }
+function pickJpTier(){ return pickWeightedPairs(JP_TIER_W); }
+function pickFs1JpTier(){ return pickWeightedPairs(FS1_JP_TIER_W); }
+/** Base-board coin: baseJackpotChance → jackpot tier value, else cash table. */
+function pickBaseCoinToken(){
+  if(BASE_JACKPOT_CHANCE>0 && Math.random()<BASE_JACKPOT_CHANCE){
+    const tier=pickJpTier();
+    return {value:JACKPOTS[tier], isJackpot:true, jpTier:tier};
+  }
+  return {value:pickBoardCoinCashValue(), isJackpot:false, jpTier:null};
+}
+/** fs1 landed coin: fs1JackpotChance → jackpot tier value, else FS1_COIN_VALUE_W. */
+function pickFs1CoinValue(){
+  if(FS1_JACKPOT_CHANCE>0 && Math.random()<FS1_JACKPOT_CHANCE){
+    return JACKPOTS[pickFs1JpTier()];
+  }
+  return pickFs1CoinCashValue();
+}
 function pickCoinCount(){
   const i=weightedIndex(COIN_COUNT_W);
   return i<0 ? 0 : i;
@@ -992,7 +1031,7 @@ function genBaseBoard(){
   for(let i=0;i<toPlace;i++){
     const c=free[i][0], r=free[i][1];
     b[c][r]='COIN';
-    cellCoinVal[c+'-'+r]=pickBoardCoinCashValue();
+    cellCoinVal[c+'-'+r]=pickBaseCoinToken().value;
   }
   if(toPlace>HELD_BONUS_TRIGGER){
     throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
@@ -2401,7 +2440,7 @@ function renderPaytable(){
     body.appendChild(tr);
   });
   const tr=document.createElement('tr');
-  tr.innerHTML='<td colspan="4" style="color:var(--mute);font-size:11px">Wild / Coin / Collector / Replicator / Heart / Mult — feature only. Pays = cpp paytableTotalBet × current bet. Jackpots HUD: Mini 100 / Minor 500 / Major 1000 / Grand 5000 (VFX scaffold).</td>';
+  tr.innerHTML='<td colspan="4" style="color:var(--mute);font-size:11px">Wild / Coin / Collector / Replicator / Heart / Mult — feature only. Pays = cpp paytableTotalBet × current bet. Jackpots HUD: Mini '+JACKPOTS.mini+' / Minor '+JACKPOTS.minor+' / Major '+JACKPOTS.major+' / Grand '+JACKPOTS.grand+' ×bet (named cash; coin-table odds awaiting).</td>';
   body.appendChild(tr);
 }
 
@@ -2547,7 +2586,7 @@ function renderCard(){
       <tr><td>Product</td><td><b>Bamboo Tower/td></tr>
       <tr><td>Base grid</td><td>5 × 3 · 30 fixed paylines (L→R)</td></tr>
       <tr><td>Reel motion</td><td>Dropping — top→bottom feel, left→right settle (&lt;1s at 1×)</td></tr>
-      <tr><td>Jackpots (HUD)</td><td>Mini 100 · Minor 500 · Major 1000 · Grand 5000 — VFX scaffold</td></tr>
+      <tr><td>Jackpots (HUD)</td><td>Mini ${JACKPOTS.mini} · Minor ${JACKPOTS.minor} · Major ${JACKPOTS.major} · Grand ${JACKPOTS.grand} ×bet — named cash; coin-table odds awaiting</td></tr>
       <tr><td>Math status</td><td>Synced to <b>cpp/config.hpp</b> board-gen, Coin Respin, and fs1 Cash-Fall knobs</td></tr>
     </table>
   </div>
@@ -2587,7 +2626,7 @@ function renderCard(){
       <p>One roll per live reel per step. Weights are the live <b>FS1_ROLL_W</b> table (same order as <b>Config::fs1RollW</b>). On an empty tower, Heart and Replicator weights are 0.</p>
       <table class="spec">
         <tr><td><b>Symbol</b></td><td><b>Weight</b></td><td><b>Effect</b></td><td><b>Counter</b></td></tr>
-        <tr><td>Coin</td><td>${FS1_COIN_LAND_W}</td><td>Lands in the next empty slot (${Math.min(...FS1_COIN_VALUES)}×–${Math.max(...FS1_COIN_VALUES)}×, FS1_COIN_VALUES). On a full tower, this roll becomes a Collector.</td><td>reset to 3</td></tr>
+        <tr><td>Coin</td><td>${FS1_COIN_LAND_W}</td><td>Lands in the next empty slot (${Math.min(...FS1_COIN_VALUE_W.map(r=>r[0]))}×–${Math.max(...FS1_COIN_VALUE_W.map(r=>r[0]))}×, FS1_COIN_VALUE_W). On a full tower, this roll becomes a Collector.</td><td>reset to 3</td></tr>
         <tr><td>Collector</td><td>${FS1_ROLL_W[1]}</td><td>Pays its tower × bet and empties it. On an empty tower it arms and fires on the reel’s next coin.</td><td>reset to 3</td></tr>
         <tr><td>Replicator</td><td>${FS1_ROLL_W[2]}</td><td>Needs a coin in its tower. Copies the bottom N coins (N random, 1 to all) into every other tower, dead ones included. On an empty tower this roll becomes a Heart.</td><td>unchanged</td></tr>
         <tr><td>Heart</td><td>${FS1_ROLL_W[3]}</td><td>Revives one random dead reel that still holds coins, with 3 spins. A dead reel with an empty tower never comes back.</td><td>reset to 3</td></tr>
@@ -3458,6 +3497,7 @@ const protoVerEl=document.getElementById('protoVer');
 if(protoVerEl) protoVerEl.textContent=PROTO_VERSION;
 renderSpeedRow();
 renderCheats();
+renderJackpotHud();
 renderPaytable();
 renderLines();
 renderStats();
