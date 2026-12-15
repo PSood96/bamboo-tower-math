@@ -311,7 +311,7 @@ inline const std::vector<int>& MULT_VALUES() {
  * Not a reel weight table.
  */
 inline std::array<double, 7> BASE_COIN_COUNT_W() {
-  return {{700.0, 250.0, 100.0, 25.0, 15.0, 10.0, 6.0}};
+  return {{610.0, 250.0, 100.0, 25.0, 15.0, 10.0, 6.0}};
 }
 
 /**
@@ -368,7 +368,7 @@ inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
  */
 inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 150.0}, {0.5, 150.0}, {1.0, 100.0}, {2.0, 100.0}, {3.0, 50.0},
+    {0.2, 170.0}, {0.5, 170.0}, {1.0, 100.0}, {2.0, 100.0}, {3.0, 50.0},
     {5.0, 50.0}, {8.0, 50.0}, {15.0, 25.0}, {25.0, 10.0}, {50.0, 5.0}, {75.0, 2.0}, {100.0, 1.0},
   };
   return v;
@@ -466,9 +466,9 @@ inline Fs1CoinLandRateTable defaultFs1CoinLandRatesForHeight(int height) {
   Fs1CoinLandRateTable t;
   t.reserve(static_cast<size_t>(height + 1));
   for (int k = 1; k <= height; ++k)
-    t.push_back(Fs1CoinLandRateBracket{k, 0.33, 0.30});
+    t.push_back(Fs1CoinLandRateBracket{k, 0.312, 0.285});
   // else bucket (coinsOnReel >= height, i.e. full tower)
-  t.push_back(Fs1CoinLandRateBracket{height + 1, 0.33, 0.30});
+  t.push_back(Fs1CoinLandRateBracket{height + 1, 0.312, 0.285});
   return t;
 }
 

@@ -152,15 +152,15 @@ On `Config` (`cpp/config.hpp`):
 |------|---------|---------|
 | `pack.pCollector` | `0.075` on Main and Respin | P(place one collector this spin). CashFall and BB1 leave this at `0`. |
 | `baseRespinStart` | `1` | Respin counter: new coin continues; blank step ends. |
-| `coinCountW[7]` | `{700,250,100,25,15,10,4}` | Weights for counts **0..6** (index = count) |
+| `coinCountW[7]` | `{700,250,100,25,15,10,6}` | Weights for counts **0..6** (index = count) |
 | `baseCoinValueW` | `BASE_COIN_VALUE_W()` | Discrete weighted ×bet cash per **base-gen** coin (same as respin). |
 | `baseMultValues` | `MULT_VALUES()` | Base multiplier values. Own copy; live base does not roll multipliers. |
 | `respinCoinCountW[4]` | `{50,10,4,1}` | Integer weights for **new coins per respin step** counts **0..3** |
 | `respinCoinValueW` | `BASE_COIN_VALUE_W()` | Discrete weighted ×bet cash per **respin** new coin. |
 | `respinMultValues` | `MULT_VALUES()` | Respin multiplier values. Own copy; mid-respin MULT is not in live C++. |
 | `fs1CoinLandRateW[5]` | brackets × 5 | Per-reel coin-first Bernoulli rates by coins-on-reel (`coinsLessThan` 1..H then H+1) and normal (`spinsLeft≤1`) / reduced (`>1`). |
-| `fs1LowWinThreshold` | `10` | While banked fs1 pays (×bet) are &lt; this, coin-land uses `fs1LowWinCoinLandRate` instead of brackets. `≤0` disables. |
-| `fs1LowWinCoinLandRate` | `0.8` | Coin-land Bernoulli rate while under `fs1LowWinThreshold`. |
+| `fs1LowWinThreshold` | `7.5` | While banked fs1 pays (×bet) are &lt; this, coin-land uses `fs1LowWinCoinLandRate` instead of brackets. `≤0` disables. |
+| `fs1LowWinCoinLandRate` | `0.56` | Coin-land Bernoulli rate while under `fs1LowWinThreshold`. |
 | `fs1CoinLandW[5]` | `35` × 5 | Legacy Coin-slot weight (non-coin rolls force Coin=0). |
 | `fs1RollW[5][6]` | `{35,3,2,2,2,52.8}` × 5 | Per-reel Coll/Repl/Heart/Mult/Blank (Coin slot ignored after Bernoulli miss). Heights 3/4/5/6/7. |
 | `fs1CoinValueW[5]` | `FS1_COIN_VALUE_W()` × 5 | Per-reel fs1 landed-coin cash table. |
@@ -193,7 +193,7 @@ On `Config` (`cpp/config.hpp`):
 | Respin | empty `reelsetW`, `pCollector` 0.075, plus the same base, coin-respin, and fs1 tables (this mode still plays a base round) |
 | CashFall / BB1 | empty `reelsetW`, `pCollector` left at 0, plus fs1 tables (`fs1CoinLandRateW`, `fs1CoinValueW`, …) |
 
-Base tables on the pack: `coinCountW` `{700,250,100,25,15,10,4}`, `baseCoinValueW`, `baseMultValues`. Coin-respin tables: `respinCoinCountW` `{50,10,4,1}`, `respinCoinValueW`, `respinMultValues`. fs1 tables are **per tower reel** (5 copies of the shared defaults initially): `fs1CoinLandRateW[col]`, `fs1RollW[col]`, `fs1CoinLandW[col]` (legacy), `fs1CoinValueW[col]`, `fs1MultValues[col]`. Live values come from the mode pack.
+Base tables on the pack: `coinCountW` `{700,250,100,25,15,10,6}`, `baseCoinValueW`, `baseMultValues`. Coin-respin tables: `respinCoinCountW` `{50,10,4,1}`, `respinCoinValueW`, `respinMultValues`. fs1 tables are **per tower reel** (5 copies of the shared defaults initially): `fs1CoinLandRateW[col]`, `fs1RollW[col]`, `fs1CoinLandW[col]` (legacy), `fs1CoinValueW[col]`, `fs1MultValues[col]`. Live values come from the mode pack.
 
 ### 4.4 Base reelsets (Main1 / Main2)
 
@@ -308,7 +308,7 @@ Below is the **draw order** for one `genBaseBoard` call. “Consume” means one
 
 ### 5.6 Default-config note
 
-With stock defaults (`pack.pCollector=0.075`, `coinCountW={700,250,100,25,15,10,4}`, Main `reelsetW` Main1+Main2 @ 100):
+With stock defaults (`pack.pCollector=0.075`, `coinCountW={700,250,100,25,15,10,6}`, Main `reelsetW` Main1+Main2 @ 100):
 
 - Step 1 always draws for the collector chance.  
 - Steps 3–6 draw for count, shuffle, and each coin’s cash value when coins land.  
@@ -393,7 +393,7 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 - Per-reel tower capacities `TOWER_H = {3,4,5,6,7}`; board grows to 7 rows.
 - Each live reel starts with **3** spins (`bonusReelSpins`).
 - Per-step (L→R): coin-first roll → resolve; then armed collectors; then full-tower pays.
-- **Coin-first:** Bernoulli `featureLandRate(col, coinsOnThatReel, normal=spinsLeft≤1, bankedWinX)`. While banked collector/full-tower pays this bonus (`bankedWinX`, ×bet) are **&lt; `fs1LowWinThreshold` (10)**, rate = **`fs1LowWinCoinLandRate` (0.8)** for every reel. Once banked ≥ 10, use `fs1CoinLandRateW[col]` brackets (`coinsLessThan` 1..H then H+1; authored **0.38** normal / **0.35** reduced). Success + room → Coin; success + full → Collector. Else non-coin from `fs1RollW[col]` with Coin weight 0 (Coll/Repl/Heart/Mult/Blank). Empty tower: Heart=0 & Replicator=0.
+- **Coin-first:** Bernoulli `featureLandRate(col, coinsOnThatReel, normal=spinsLeft≤1, bankedWinX)`. While banked collector/full-tower pays this bonus (`bankedWinX`, ×bet) are **&lt; `fs1LowWinThreshold` (7.5)**, rate = **`fs1LowWinCoinLandRate` (0.56)** for every reel. Once banked ≥ 7.5, use `fs1CoinLandRateW[col]` brackets (`coinsLessThan` 1..H then H+1; authored **0.33** normal / **0.30** reduced). Success + room → Coin; success + full → Collector. Else non-coin from `fs1RollW[col]` with Coin weight 0 (Coll/Repl/Heart/Mult/Blank). Empty tower: Heart=0 & Replicator=0.
 - Coin cash: `pickFs1CoinValue(col)` (that reel’s cash table). Mult: `fs1MultValues[col]`; max **3** hits/coin.
 - End: all reels dead → **leftover tower coins forfeited** (no closing collect).
 - **BB1:** buys into fs1 with the **same 6-coin carry** as a natural base trigger (`makeFs1EntryCarryLikeBaseTrigger`: Main placement + `BASE_COIN_VALUE_W`, count forced to 6); `bb1CostX = **75**` (stake = 75 × total bet). BB1 RTP/HF/variance use that stake as the denominator.

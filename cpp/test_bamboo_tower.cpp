@@ -297,16 +297,16 @@ static void test_config_defaults() {
   CHECK(cfg.coinCountW == expectW, "default coinCountW matches authored weights");
   CHECK(cfg.coinCountW[0] == expectW[0] && cfg.coinCountW[6] == expectW[6],
         "coinCountW endpoints match current pack weights");
-  CHECK(BASE_COIN_VALUE_W().size() == 10, "authored coin value table size 10");
+  CHECK(BASE_COIN_VALUE_W().size() == 12, "authored coin value table size 12");
   const std::array<double, 4> expectRW{{50.0, 10.0, 4.0, 1.0}};
   for (int i = 0; i < 4; ++i)
     CHECK(cfg.respinCoinCountW[static_cast<size_t>(i)] == expectRW[static_cast<size_t>(i)],
           "default respinCoinCountW matches authored weights");
   CHECK(cfg.respinCoinCountW[0] == expectRW[0] && cfg.respinCoinCountW[3] == expectRW[3],
         "respinCoinCountW endpoints match current pack weights");
-  CHECK(RESPIN_COIN_VALUE_W().size() == 10, "respin coin value table size 10");
-  CHECK(RESPIN_COIN_VALUE_W()[0].first == 0.2 && RESPIN_COIN_VALUE_W()[0].second == 800.0,
-        "respin coin 0.2 odds 800");
+  CHECK(RESPIN_COIN_VALUE_W().size() == 12, "respin coin value table size 12");
+  CHECK(RESPIN_COIN_VALUE_W()[0].first == 0.2 && RESPIN_COIN_VALUE_W()[0].second == 175.0,
+        "respin coin 0.2 odds 175");
   CHECK(modeName(SimMode::Main) == std::string("main"), "modeName main");
   CHECK(modeName(SimMode::Respin) == std::string("respin"), "modeName respin");
   CHECK(modeName(SimMode::CashFall) == std::string("cashfall"), "modeName cashfall");
@@ -333,12 +333,12 @@ static void test_config_defaults() {
     for (int k = 0; k < H; ++k) {
       CHECK(rates[static_cast<size_t>(k)].coinsLessThan == k + 1,
             "bracket edges are 1..H");
-      CHECK(rates[static_cast<size_t>(k)].rateNormal == 0.38 &&
-                rates[static_cast<size_t>(k)].rateReduced == 0.35,
+      CHECK(rates[static_cast<size_t>(k)].rateNormal == 0.33 &&
+                rates[static_cast<size_t>(k)].rateReduced == 0.30,
             "default rates match authored normal/reduced");
     }
     CHECK(rates.back().coinsLessThan == H + 1, "else bracket is H+1");
-    CHECK(rates.back().rateNormal == 0.38 && rates.back().rateReduced == 0.35,
+    CHECK(rates.back().rateNormal == 0.33 && rates.back().rateReduced == 0.30,
           "else bracket rates match authored");
   }
   CHECK(cfg.baseCoinValueW == BASE_COIN_VALUE_W(),
@@ -393,11 +393,11 @@ static bool isValidBaseLandedCoin(const Cell& cell) {
 }
 
 static void test_coin_mult_tables() {
-  CHECK(BASE_COIN_VALUE_W().size() == 10, "authored coin value table size");
+  CHECK(BASE_COIN_VALUE_W().size() == 12, "authored coin value table size");
   CHECK(FS1_COIN_VALUE_W().size() == 12, "fs1 coin value table size");
   CHECK(MULT_VALUES().size() == 23, "mult value table size");
-  CHECK(Config{}.baseCoinValueW.size() == 10, "board coin value table size");
-  CHECK(RESPIN_COIN_VALUE_W().size() == 10, "respin coin value table size");
+  CHECK(Config{}.baseCoinValueW.size() == 12, "board coin value table size");
+  CHECK(RESPIN_COIN_VALUE_W().size() == 12, "respin coin value table size");
   Rng rng(7);
   const Config live = Config::defaults();
   const double cashOnly = pickFs1CoinCashValue(rng, live);
@@ -519,14 +519,14 @@ static void test_tower_helpers() {
 static void test_fs1_coin_first_land_rates() {
   Config cfg = Config::defaults();
 
-  // Rates applied: authored defaults (normal 0.38 / reduced 0.35) on every bracket.
+  // Rates applied: authored defaults (normal 0.33 / reduced 0.30) on every bracket.
   for (int c = 0; c < COLS; ++c) {
     const int H = TOWER_H[static_cast<size_t>(c)];
     for (int coins = 0; coins <= H + 1; ++coins) {
-      CHECK(featureLandRate(cfg, c, coins, true) == 0.38,
-            "default featureLandRate normal is authored 0.38");
-      CHECK(featureLandRate(cfg, c, coins, false) == 0.35,
-            "default featureLandRate reduced is authored 0.35");
+      CHECK(featureLandRate(cfg, c, coins, true) == 0.33,
+            "default featureLandRate normal is authored 0.33");
+      CHECK(featureLandRate(cfg, c, coins, false) == 0.30,
+            "default featureLandRate reduced is authored 0.30");
     }
   }
 
@@ -537,9 +537,9 @@ static void test_fs1_coin_first_land_rates() {
         "per-reel rateNormal applied on reel 0");
   CHECK(featureLandRate(cfg, 0, 0, false) == 0.22,
         "per-reel rateReduced applied on reel 0");
-  CHECK(featureLandRate(cfg, 4, 0, true) == 0.38,
+  CHECK(featureLandRate(cfg, 4, 0, true) == 0.33,
         "other reels keep default rateNormal");
-  CHECK(featureLandRate(cfg, 4, 0, false) == 0.35,
+  CHECK(featureLandRate(cfg, 4, 0, false) == 0.30,
         "other reels keep default rateReduced");
 
   // Bracket selection by coins-on-reel (reel height 3 → edges 1,2,3,4).
@@ -608,8 +608,8 @@ static void test_fs1_coin_first_land_rates() {
 
 static void test_fs1_low_win_coin_land_override() {
   Config cfg = Config::defaults();
-  CHECK(cfg.fs1LowWinThreshold == 10.0, "fs1LowWinThreshold default 10×");
-  CHECK(cfg.fs1LowWinCoinLandRate == 0.8, "fs1LowWinCoinLandRate default 0.8");
+  CHECK(cfg.fs1LowWinThreshold == 7.5, "fs1LowWinThreshold default 7.5×");
+  CHECK(cfg.fs1LowWinCoinLandRate == 0.56, "fs1LowWinCoinLandRate default 0.56");
 
   // Brackets forced to 0 so only the low-win layer can return a nonzero rate.
   for (auto& table : cfg.fs1CoinLandRateW)
@@ -618,29 +618,29 @@ static void test_fs1_low_win_coin_land_override() {
       b.rateReduced = 0.0;
     }
 
-  CHECK(featureLandRate(cfg, 0, 0, true, /*banked=*/0.0) == 0.8,
-        "banked 0 < 10 → low-win rate 0.8");
-  CHECK(featureLandRate(cfg, 0, 0, false, 9.99) == 0.8,
-        "banked 9.99 < 10 → low-win rate 0.8 (ignores normal/reduced)");
-  CHECK(featureLandRate(cfg, 0, 0, true, 10.0) == 0.0,
-        "banked 10 >= 10 → bracket rate (0 here)");
-  CHECK(featureLandRate(cfg, 0, 0, true, 10.01) == 0.0,
-        "banked > 10 → bracket rate");
+  CHECK(featureLandRate(cfg, 0, 0, true, /*banked=*/0.0) == 0.56,
+        "banked 0 < 7.5 → low-win rate 0.56");
+  CHECK(featureLandRate(cfg, 0, 0, false, 7.49) == 0.56,
+        "banked 7.49 < 7.5 → low-win rate 0.56 (ignores normal/reduced)");
+  CHECK(featureLandRate(cfg, 0, 0, true, 7.5) == 0.0,
+        "banked 7.5 >= 7.5 → bracket rate (0 here)");
+  CHECK(featureLandRate(cfg, 0, 0, true, 7.51) == 0.0,
+        "banked > 7.5 → bracket rate");
   CHECK(featureLandRate(cfg, 0, 0, true, /*banked=*/-1.0) == 0.0,
         "banked < 0 queries brackets only");
 
   // Authored brackets apply once banked crosses the threshold.
   Config live = Config::defaults();
-  CHECK(featureLandRate(live, 0, 0, true, 0.0) == 0.8,
-        "live defaults: banked 0 → 0.8");
-  CHECK(featureLandRate(live, 0, 0, true, 10.0) == 0.38,
-        "live defaults: banked 10 → rateNormal 0.38");
-  CHECK(featureLandRate(live, 0, 0, false, 10.0) == 0.35,
-        "live defaults: banked 10 → rateReduced 0.35");
+  CHECK(featureLandRate(live, 0, 0, true, 0.0) == 0.56,
+        "live defaults: banked 0 → 0.56");
+  CHECK(featureLandRate(live, 0, 0, true, 7.5) == 0.33,
+        "live defaults: banked 7.5 → rateNormal 0.33");
+  CHECK(featureLandRate(live, 0, 0, false, 7.5) == 0.30,
+        "live defaults: banked 7.5 → rateReduced 0.30");
 
   // Threshold disabled (≤0) → always brackets.
   live.fs1LowWinThreshold = 0.0;
-  CHECK(featureLandRate(live, 0, 0, true, 0.0) == 0.38,
+  CHECK(featureLandRate(live, 0, 0, true, 0.0) == 0.33,
         "threshold 0 disables low-win layer");
 
   // pickFs1StepRoll with banked < threshold and brackets 0 still lands coins
@@ -658,10 +658,10 @@ static void test_fs1_low_win_coin_land_override() {
                         /*bankedWinX=*/0.0) == Fs1Roll::Coin)
       ++below;
     if (pickFs1StepRoll(rng, force, 0, 0, /*spinsLeft=*/2, true, false,
-                        /*bankedWinX=*/10.0) == Fs1Roll::Coin)
+                        /*bankedWinX=*/7.5) == Fs1Roll::Coin)
       ++above;
   }
-  CHECK(below > 100, "banked < threshold: 0.8 override lands many coins");
+  CHECK(below > 50, "banked < threshold: 0.56 override lands many coins");
   CHECK(above == 0, "banked >= threshold: bracket 0 lands no coins");
 }
 
