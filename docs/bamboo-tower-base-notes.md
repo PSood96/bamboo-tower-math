@@ -57,7 +57,7 @@ Main1/Main2 column weights are authored (wild-descent paste for H1–H3 / L1–L
 5. Place coins on **empty cells only** (never replace occupied symbols); `pickBaseCoinToken` (`baseCoinValueW` cash only); `requireBaseBoardCoinCap` after place. fs1 uses **per-reel** coin-first `fs1CoinLandRateW[col]` then non-coin `fs1RollW[col]`, `pickFs1CoinValue(col)` (cash table), and `fs1MultValues[col]` — each of the 5 tower reels starts as a copy of the shared defaults. Respin uses `respinCoinCountW`, `pickRespinCoinToken` (`respinCoinValueW` cash), and `respinMultValues`; counter `baseRespinStart=1` (blank ends, new coin continues). No jackpots.
 6. Fill remaining EM with **pays + wild** from reelsets (`pickNormalFromReel`)
 
-Defaults: Main and Respin `pack.pCollector=0.075`, `coinCountW={700,250,100,25,15,10,6}`, `respinCoinCountW={50,10,4,1}`. fs1 packs carry per-reel `fs1CoinLandRateW` (brackets 1..H then H+1), `fs1RollW={35,3,2,2,2,52.8}` (Coin slot unused after Bernoulli), and `FS1_COIN_VALUE_W`. Main fill uses authored Main1/Main2/Bad1/Bad2 weights; **`pickScaffoldNormal`** only when the active column has no positive normal weights. Do not retune `REELSETS()` unless asked.
+Defaults: Main and Respin `pack.pCollector=0.075`, `coinCountW={610,250,100,25,15,10,6}`, `respinCoinCountW={50,10,4,1}`. fs1 packs carry per-reel `fs1CoinLandRateW` (brackets 1..H then H+1), `fs1RollW={35,3,2,2,2,52.8}` (Coin slot unused after Bernoulli), and `FS1_COIN_VALUE_W`. Main fill uses authored Main1/Main2/Bad1/Bad2 weights; **`pickScaffoldNormal`** only when the active column has no positive normal weights. Do not retune `REELSETS()` unless asked.
 
 ## Implemented vs stubbed
 

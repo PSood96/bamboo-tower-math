@@ -333,12 +333,12 @@ static void test_config_defaults() {
     for (int k = 0; k < H; ++k) {
       CHECK(rates[static_cast<size_t>(k)].coinsLessThan == k + 1,
             "bracket edges are 1..H");
-      CHECK(rates[static_cast<size_t>(k)].rateNormal == 0.33 &&
-                rates[static_cast<size_t>(k)].rateReduced == 0.30,
+      CHECK(rates[static_cast<size_t>(k)].rateNormal == 0.312 &&
+                rates[static_cast<size_t>(k)].rateReduced == 0.285,
             "default rates match authored normal/reduced");
     }
     CHECK(rates.back().coinsLessThan == H + 1, "else bracket is H+1");
-    CHECK(rates.back().rateNormal == 0.33 && rates.back().rateReduced == 0.30,
+    CHECK(rates.back().rateNormal == 0.312 && rates.back().rateReduced == 0.285,
           "else bracket rates match authored");
   }
   CHECK(cfg.baseCoinValueW == BASE_COIN_VALUE_W(),
@@ -519,14 +519,14 @@ static void test_tower_helpers() {
 static void test_fs1_coin_first_land_rates() {
   Config cfg = Config::defaults();
 
-  // Rates applied: authored defaults (normal 0.33 / reduced 0.30) on every bracket.
+  // Rates applied: authored defaults (normal 0.312 / reduced 0.285) on every bracket.
   for (int c = 0; c < COLS; ++c) {
     const int H = TOWER_H[static_cast<size_t>(c)];
     for (int coins = 0; coins <= H + 1; ++coins) {
-      CHECK(featureLandRate(cfg, c, coins, true) == 0.33,
-            "default featureLandRate normal is authored 0.33");
-      CHECK(featureLandRate(cfg, c, coins, false) == 0.30,
-            "default featureLandRate reduced is authored 0.30");
+      CHECK(featureLandRate(cfg, c, coins, true) == 0.312,
+            "default featureLandRate normal is authored 0.312");
+      CHECK(featureLandRate(cfg, c, coins, false) == 0.285,
+            "default featureLandRate reduced is authored 0.285");
     }
   }
 
@@ -537,9 +537,9 @@ static void test_fs1_coin_first_land_rates() {
         "per-reel rateNormal applied on reel 0");
   CHECK(featureLandRate(cfg, 0, 0, false) == 0.22,
         "per-reel rateReduced applied on reel 0");
-  CHECK(featureLandRate(cfg, 4, 0, true) == 0.33,
+  CHECK(featureLandRate(cfg, 4, 0, true) == 0.312,
         "other reels keep default rateNormal");
-  CHECK(featureLandRate(cfg, 4, 0, false) == 0.30,
+  CHECK(featureLandRate(cfg, 4, 0, false) == 0.285,
         "other reels keep default rateReduced");
 
   // Bracket selection by coins-on-reel (reel height 3 → edges 1,2,3,4).
@@ -633,14 +633,14 @@ static void test_fs1_low_win_coin_land_override() {
   Config live = Config::defaults();
   CHECK(featureLandRate(live, 0, 0, true, 0.0) == 0.56,
         "live defaults: banked 0 → 0.56");
-  CHECK(featureLandRate(live, 0, 0, true, 7.5) == 0.33,
-        "live defaults: banked 7.5 → rateNormal 0.33");
-  CHECK(featureLandRate(live, 0, 0, false, 7.5) == 0.30,
-        "live defaults: banked 7.5 → rateReduced 0.30");
+  CHECK(featureLandRate(live, 0, 0, true, 7.5) == 0.312,
+        "live defaults: banked 7.5 → rateNormal 0.312");
+  CHECK(featureLandRate(live, 0, 0, false, 7.5) == 0.285,
+        "live defaults: banked 7.5 → rateReduced 0.285");
 
   // Threshold disabled (≤0) → always brackets.
   live.fs1LowWinThreshold = 0.0;
-  CHECK(featureLandRate(live, 0, 0, true, 0.0) == 0.33,
+  CHECK(featureLandRate(live, 0, 0, true, 0.0) == 0.312,
         "threshold 0 disables low-win layer");
 
   // pickFs1StepRoll with banked < threshold and brackets 0 still lands coins
