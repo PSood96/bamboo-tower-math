@@ -9,21 +9,24 @@
  *   - Natural trigger: exactly 6 held coins on a base spin only (CL optional).
  *     Never "6+" — base >6 is a fatal error; trigger equality is exact.
  *   - Never from Coin Respin.
- *   - BB1 buy: enters fs1 directly with no base spin / empty carry
- *     (Config::bb1CostX default 75× total bet).
+ *   - BB1 buy: enters fs1 with the same 6-coin carry as a natural base trigger
+ *     (base placement + BASE_COIN_VALUE_W; Config::bb1CostX default 75×).
  *   - Towers: heights TOWER_H={3,4,5,6,7}; board grows to 7 rows.
  *   - Carry: the same 6 base coins, same reel, cascade/fall into the lowest
  *     empty tower slots (bottom-up stack). Values + mult hits unchanged.
  *   - Per-reel 3-spin counters (Config::bonusReelSpins).
  *   - Per-step: live reels roll L→R; armed collectors; full-tower pays.
- *   - Roll table (Config::fs1RollW — card placeholder 43/4/3/3/3/44):
- *       Coin / Collector / Replicator / Heart / Mult / Blank
- *     Card edges: Coin on full tower → Collector; empty tower → Heart=0 &
- *     Replicator=0 (and Replicator-on-empty would become Heart).
- *   - Coin cash/jackpot: pickFs1CoinValue (fs1JackpotChance then fs1JpTierW,
- *     else fs1CoinValueW).
- *   - Mult: Config::fs1MultValues (starts as MULT_VALUES()).
- *   - Coin landing weight: Config::fs1CoinLandW (starts as fs1RollW Coin slot).
+ *   - Per live reel step (coin-first):
+ *       1) Bernoulli coin-land via featureLandRate(col, coinsOnThatReel,
+ *          normal=spinsLeft<=1, bankedWinX) — while banked pays (×bet) are
+ *          below fs1LowWinThreshold use fs1LowWinCoinLandRate; else brackets
+ *          from Config::fs1CoinLandRateW[col].
+ *          Success + room → Coin; success + full → Collector.
+ *       2) Else roll non-coin symbols from fs1RollW[col] with Coin weight 0
+ *          (Coll / Repl / Heart / Mult / Blank), renormalized. Empty tower →
+ *          Heart=0 & Replicator=0; Replicator-on-empty → Heart.
+ *   - Coin cash: pickFs1CoinValue(col).
+ *   - Mult: Config::fs1MultValues[col].
  *   - End: all reels dead → leftover tower coins forfeited (no closing collect).
  */
 
@@ -133,8 +136,6 @@ inline void clearHeldFeatureCells(Board& g) {
       if (isCoin(cell.sym) || isCollector(cell.sym)) {
         cell.sym = SymId::BL;
         cell.coinValue = 0.0;
-        cell.isJackpot = false;
-        cell.jpTier = JpTier::MINI;
         cell.multHits = 0;
         cell.rolledMult = 0;
         cell.held = false;
@@ -149,8 +150,6 @@ inline void blankOpenRespinCells(Board& g) {
       if (cell.held) continue;
       cell.sym = SymId::BL;
       cell.coinValue = 0.0;
-      cell.isJackpot = false;
-      cell.jpTier = JpTier::MINI;
       cell.multHits = 0;
       cell.rolledMult = 0;
     }
@@ -311,8 +310,6 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
       cell.sym = SymId::CN;
       const BaseCoinToken tok = pickRespinCoinToken(rng, cfg);
       cell.coinValue = tok.value;
-      cell.isJackpot = tok.isJackpot;
-      cell.jpTier = tok.jpTier;
       cell.multHits = 0;
       cell.rolledMult = 0;
       cell.held = true;
@@ -342,14 +339,16 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
 }
 
 /**
- * Pick one fs1 roll for a live reel (card table via Config::fs1RollW).
+ * Non-coin fs1 roll for column `col`: Coll/Repl/Heart/Mult/Blank from
+ * fs1RollW[col] with Coin weight forced to 0 (renormalized by weightedIndex).
  * Empty tower: Heart and Replicator weights forced to 0 (card).
- * Full tower + Coin → convert to Collector (card).
  * Empty + Replicator (if somehow rolled) → Heart (card safety).
  */
-inline Fs1Roll pickFs1Roll(Rng& rng, const Config& cfg, bool towerEmpty, bool towerFull) {
-  std::array<double, 6> w = cfg.fs1RollW;
-  w[static_cast<size_t>(Fs1Roll::Coin)] = cfg.fs1CoinLandW;
+inline Fs1Roll pickFs1NonCoinRoll(Rng& rng, const Config& cfg, int col,
+                                  bool towerEmpty) {
+  col = clampFs1Col(col);
+  Fs1RollRow w = cfg.fs1RollW[static_cast<size_t>(col)];
+  w[static_cast<size_t>(Fs1Roll::Coin)] = 0.0;
   if (towerEmpty) {
     w[static_cast<size_t>(Fs1Roll::Heart)] = 0.0;
     w[static_cast<size_t>(Fs1Roll::Replicator)] = 0.0;
@@ -359,10 +358,37 @@ inline Fs1Roll pickFs1Roll(Rng& rng, const Config& cfg, bool towerEmpty, bool to
   if (idx < 0) return Fs1Roll::Blank;
   if (idx >= static_cast<int>(Fs1Roll::COUNT)) return Fs1Roll::Blank;
   auto roll = static_cast<Fs1Roll>(idx);
-
-  if (roll == Fs1Roll::Coin && towerFull) roll = Fs1Roll::Collector;
+  if (roll == Fs1Roll::Coin) return Fs1Roll::Blank; // defensive — Coin weight is 0
   if (roll == Fs1Roll::Replicator && towerEmpty) roll = Fs1Roll::Heart;
   return roll;
+}
+
+/**
+ * One live-reel fs1 outcome (coin-first):
+ *   Bernoulli featureLandRate(…, bankedWinX) → Coin (or Collector if tower full);
+ *   else pickFs1NonCoinRoll.
+ * `spinsLeft` is that reel's counter (normal = <=1, reduced = >1).
+ * `coinsOnReel` is coins currently on that reel's tower.
+ * `bankedWinX` is collector/full-tower pays already banked this bonus (×bet).
+ */
+inline Fs1Roll pickFs1StepRoll(Rng& rng, const Config& cfg, int col,
+                               int coinsOnReel, int spinsLeft, bool towerEmpty,
+                               bool towerFull, double bankedWinX = -1.0) {
+  col = clampFs1Col(col);
+  const bool normal = spinsLeft <= 1;
+  const double rate = featureLandRate(cfg, col, coinsOnReel, normal, bankedWinX);
+  if (rng.chance(rate))
+    return towerFull ? Fs1Roll::Collector : Fs1Roll::Coin;
+  return pickFs1NonCoinRoll(rng, cfg, col, towerEmpty);
+}
+
+/** @deprecated Prefer pickFs1StepRoll — kept for call sites that lack spin state. */
+inline Fs1Roll pickFs1Roll(Rng& rng, const Config& cfg, int col, bool towerEmpty,
+                           bool towerFull) {
+  // Assume reduced band (spinsLeft > 1) and coins from empty/full flags only.
+  const int coins = towerFull ? towerCapacity(col) : (towerEmpty ? 0 : 1);
+  return pickFs1StepRoll(rng, cfg, col, coins, /*spinsLeft=*/2, towerEmpty,
+                         towerFull, /*bankedWinX=*/0.0);
 }
 
 /** Boost one random eligible tower coin (hits < maxHits). Returns nullptr if none. */
@@ -400,9 +426,11 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
     if (t.dead[ci]) continue;
 
     auto& tower = t.towers[ci];
-    const bool towerEmpty = tower.empty();
-    const bool towerFull = static_cast<int>(tower.size()) >= towerCapacity(c);
-    const Fs1Roll roll = pickFs1Roll(rng, cfg, towerEmpty, towerFull);
+    const int coinsOnReel = static_cast<int>(tower.size());
+    const bool towerEmpty = coinsOnReel == 0;
+    const bool towerFull = coinsOnReel >= towerCapacity(c);
+    const Fs1Roll roll = pickFs1StepRoll(rng, cfg, c, coinsOnReel, t.spinsLeft[ci],
+                                         towerEmpty, towerFull, paidX);
     if (trace) trace->noteRoll(c, static_cast<int>(roll));
 
     bool resetCounter = false;
@@ -412,7 +440,7 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
       case Fs1Roll::Coin: {
         if (static_cast<int>(tower.size()) < towerCapacity(c)) {
           Coin co;
-          co.value = pickFs1CoinValue(rng, cfg);
+          co.value = pickFs1CoinValue(rng, cfg, c);
           co.hits = 0;
           tower.push_back(co);
         }
@@ -467,7 +495,7 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
         break;
       }
       case Fs1Roll::Mult: {
-        const int mult = pickFs1MultValue(rng, cfg);
+        const int mult = pickFs1MultValue(rng, cfg, c);
         Coin* coin = boostFs1TowerCoin(rng, tower, maxHits);
         if (coin) {
           coin->value = round2(coin->value * static_cast<double>(mult));
@@ -561,10 +589,15 @@ inline FeatureResult playCashFallBuy(Rng& rng, const Config& cfg, Stats& st,
   return playFs1(rng, cfg, st, capX, {}, Fs1Entry::Force);
 }
 
-/** BB1 buy → fs1 directly (no base spin, empty carry). Cost = Config::bb1CostX. */
+/**
+ * BB1 buy → fs1 with an explicit carry (normally the same 6-coin base entry
+ * as a natural trigger — see makeFs1EntryCarryLikeBaseTrigger in base_game.hpp).
+ * Cost = Config::bb1CostX (caller / stake layer).
+ */
 inline FeatureResult playBb1Buy(Rng& rng, const Config& cfg, Stats& st,
-                                double capX) {
-  return playFs1(rng, cfg, st, capX, {}, Fs1Entry::Bb1);
+                                double capX,
+                                const std::vector<CarryCoin>& carryHeld) {
+  return playFs1(rng, cfg, st, capX, carryHeld, Fs1Entry::Bb1);
 }
 
 } // namespace bambootower

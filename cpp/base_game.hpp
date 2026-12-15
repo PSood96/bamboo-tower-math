@@ -147,8 +147,6 @@ inline void fillRemainingNormals(Board& g, Rng& rng, const Config& cfg) {
       if (cell.sym != SymId::EM) continue;
       cell.sym = pickNormalFromReel(rng, rs, c);
       cell.coinValue = 0.0;
-      cell.isJackpot = false;
-      cell.jpTier = JpTier::MINI;
       cell.multHits = 0;
       cell.rolledMult = 0;
     }
@@ -202,8 +200,6 @@ inline BoardGenResult genBaseBoard(Rng& rng, const Config& cfg) {
     cell.sym = SymId::CN;
     const BaseCoinToken tok = pickBaseCoinToken(rng, cfg);
     cell.coinValue = tok.value;
-    cell.isJackpot = tok.isJackpot;
-    cell.jpTier = tok.jpTier;
     cell.multHits = 0;
     cell.rolledMult = 0;
     cell.held = false;
@@ -248,6 +244,36 @@ inline int lockTriggerCoinsAndCollectors(Board& g) {
     }
   }
   return heldCoins;
+}
+
+/**
+ * Same 6-coin carry a natural base→fs1 entry would get.
+ * Uses Main base-gen knobs (pCollector, coin placement, BASE_COIN_VALUE_W) with
+ * coin count forced to exactly 6 — i.e. the conditional distribution given a
+ * Cash-Fall trigger. No new weights. Collectors may land (optional, same as
+ * base); only coins are carried into towers.
+ */
+inline std::vector<CarryCoin> makeFs1EntryCarryLikeBaseTrigger(Rng& rng) {
+  Config entryCfg = Config::forMode(SimMode::Main);
+  entryCfg.coinCountW = {{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0}}; // always 6
+  BoardGenResult gen = genBaseBoard(rng, entryCfg);
+  Board board = std::move(gen.board);
+  const int heldCoins = lockTriggerCoinsAndCollectors(board);
+  requireBaseBoardCoinCap(heldCoins);
+  auto carry = extractCarryCoins(board);
+  // Forced count-6 gen should always yield exactly 6 held coins.
+  if (static_cast<int>(carry.size()) != HELD_BONUS_TRIGGER) {
+    throw std::logic_error(
+        "bamboo-tower: BB1/base-entry carry must be exactly 6 coins");
+  }
+  return carry;
+}
+
+/** BB1 buy → fs1 with the same 6-coin carry as a natural base trigger. */
+inline FeatureResult playBb1Buy(Rng& rng, const Config& cfg, Stats& st,
+                                double capX) {
+  const auto carry = makeFs1EntryCarryLikeBaseTrigger(rng);
+  return playFs1(rng, cfg, st, capX, carry, Fs1Entry::Bb1);
 }
 
 /**

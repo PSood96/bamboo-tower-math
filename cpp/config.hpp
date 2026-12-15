@@ -237,11 +237,11 @@ inline double paytableTotalBet(SymId sym, int oak) {
     case SymId::H1: return row(10.0, 5.0, 3.0); // FIRE7
     case SymId::H2: return row(8.0, 4.0, 2.0); // BELL
     case SymId::H3: return row(6.0, 3.0, 1.5); // CHR
-    case SymId::L1: return row(3.0, 2.0, 1.0); // A
-    case SymId::L2: return row(2.0, 1.0, 0.5); // K
-    case SymId::L3: return row(2.0, 1.0, 0.5); // Q
-    case SymId::L4: return row(1.5, 0.6, 0.3); // J
-    case SymId::L5: return row(1.5, 0.6, 0.3); // 10
+    case SymId::L1: return row(2.0, 1.0, 0.4); // A
+    case SymId::L2: return row(2.0, 1.0, 0.4); // K
+    case SymId::L3: return row(2.0, 1.0, 0.4); // Q
+    case SymId::L4: return row(1.2, 0.6, 0.3); // J
+    case SymId::L5: return row(1.2, 0.6, 0.3); // 10
     default: return 0.0;
   }
 }
@@ -302,7 +302,7 @@ inline std::vector<std::string> oddReelTokens() {
 // =============================================================================
 
 inline const std::vector<int>& MULT_VALUES() {
-  static const std::vector<int> v = {2, 2, 2, 2, 3, 3, 3, 4, 5, 8};
+  static const std::vector<int> v = {2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 8, 8, 10};
   return v;
 }
 
@@ -311,7 +311,7 @@ inline const std::vector<int>& MULT_VALUES() {
  * Not a reel weight table.
  */
 inline std::array<double, 7> BASE_COIN_COUNT_W() {
-  return {{700.0, 250.0, 100.0, 25.0, 15.0, 10.0, 4.0}};
+  return {{700.0, 250.0, 100.0, 25.0, 15.0, 10.0, 6.0}};
 }
 
 /**
@@ -320,8 +320,8 @@ inline std::array<double, 7> BASE_COIN_COUNT_W() {
  */
 inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 800.0}, {0.5, 250.0}, {1.0, 100.0}, {2.0, 50.0}, {3.0, 10.0},
-    {5.0, 5.0}, {8.0, 5.0}, {15.0, 3.0}, {25.0, 2.0}, {50.0, 1.0},
+    {0.2, 175.0}, {0.5, 175.0}, {1.0, 75.0}, {2.0, 75.0}, {3.0, 20.0},
+    {5.0, 20.0}, {8.0, 10.0}, {15.0, 10.0}, {25.0, 5.0}, {50.0, 5.0}, {75.0, 2.0}, {100.0, 1.0},
   };
   return v;
 }
@@ -329,18 +329,6 @@ inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
 /** Alias — respin new-coin cash uses the same authored table as base. */
 inline const std::vector<std::pair<double, double>>& RESPIN_COIN_VALUE_W() {
   return BASE_COIN_VALUE_W();
-}
-
-/**
- * Hold & Win jackpot tier odds — BASE_JP_TIER_W.
- * Amounts from jpValue() / JP_*_X. Separate from cash coin value table.
- */
-inline const std::vector<std::pair<JpTier, double>>& BASE_JP_TIER_W() {
-  static const std::vector<std::pair<JpTier, double>> v = {
-    {JpTier::MINI, 95.0}, {JpTier::MINOR, 12.0},
-    {JpTier::MAJOR, 3.0}, {JpTier::GRAND, 1.0},
-  };
-  return v;
 }
 
 inline double pickRespinCoinCashValue(Rng& rng) {
@@ -380,35 +368,27 @@ inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
  */
 inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 750.0}, {0.5, 500.0}, {1.0, 150.0}, {2.0, 100.0}, {3.0, 50.0},
-    {5.0, 25.0}, {8.0, 10.0}, {15.0, 5.0}, {25.0, 2.0}, {50.0, 1.0},
+    {0.2, 150.0}, {0.5, 150.0}, {1.0, 100.0}, {2.0, 100.0}, {3.0, 50.0},
+    {5.0, 50.0}, {8.0, 50.0}, {15.0, 25.0}, {25.0, 10.0}, {50.0, 5.0}, {75.0, 2.0}, {100.0, 1.0},
   };
   return v;
 }
 
 /**
- * Hold & Win jackpot tier odds for fs1 — FS1_JP_TIER_W.
- * Amounts from jpValue() / JP_*_X.
- */
-inline const std::vector<std::pair<JpTier, double>>& FS1_JP_TIER_W() {
-  static const std::vector<std::pair<JpTier, double>> v = {
-    {JpTier::MINI, 95.0}, {JpTier::MINOR, 12.0},
-    {JpTier::MAJOR, 3.0}, {JpTier::GRAND, 1.0},
-  };
-  return v;
-}
-
-/**
- * fs1 / Cash-Fall per-reel roll weights (card Blueprint D — hand-set placeholder).
+ * fs1 / Cash-Fall roll weights for one reel (card Blueprint D — hand-set placeholder).
  * Order: Coin, Collector, Replicator, Heart, Multiplier, Blank.
  * Card: 43% / 4% / 3% / 3% / 3% / 44%. Stored as those relative weights.
  * NOT a reel-strip weight table. Do not retune unless asked.
+ *
+ * Live config stores these **per column** (TOWER_H 3/4/5/6/7). Each of the 5
+ * reels starts as a copy of this row so per-reel odds can be authored later
+ * without changing current behaviour.
  */
 inline std::array<double, 6> defaultFs1RollW() {
   return {{35.0, 3.0, 2.0, 2.0, 2.0, 52.8}};
 }
 
-/** Indices into Config::fs1RollW / defaultFs1RollW(). */
+/** Indices into one reel's fs1RollW row / defaultFs1RollW(). */
 enum class Fs1Roll {
   Coin = 0,
   Collector = 1,
@@ -419,6 +399,86 @@ enum class Fs1Roll {
   COUNT = 6
 };
 
+using Fs1RollRow = std::array<double, 6>;
+using Fs1RollByReel = std::array<Fs1RollRow, COLS>;
+using Fs1ScalarByReel = std::array<double, COLS>;
+using Fs1CoinValueByReel =
+    std::array<std::vector<std::pair<double, double>>, COLS>;
+using Fs1MultByReel = std::array<std::vector<int>, COLS>;
+
+inline int clampFs1Col(int col) {
+  if (col < 0) return 0;
+  if (col >= COLS) return COLS - 1;
+  return col;
+}
+
+/** Five copies of defaultFs1RollW() — one row per tower reel. */
+inline Fs1RollByReel defaultFs1RollWByReel() {
+  Fs1RollByReel out{};
+  const Fs1RollRow row = defaultFs1RollW();
+  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = row;
+  return out;
+}
+
+inline Fs1ScalarByReel defaultFs1CoinLandWByReel() {
+  Fs1ScalarByReel out{};
+  out.fill(defaultFs1RollW()[static_cast<size_t>(Fs1Roll::Coin)]);
+  return out;
+}
+
+inline Fs1CoinValueByReel defaultFs1CoinValueWByReel() {
+  Fs1CoinValueByReel out{};
+  const auto table = FS1_COIN_VALUE_W();
+  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
+  return out;
+}
+
+inline Fs1MultByReel defaultFs1MultValuesByReel() {
+  Fs1MultByReel out{};
+  const auto table = MULT_VALUES();
+  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
+  return out;
+}
+
+/**
+ * Per-reel fs1 coin-land Bernoulli rate table (coin-first loop).
+ * Apply first bracket where coinsOnReel < coinsLessThan.
+ * normal = that reel's spinsLeft <= 1; reduced = spinsLeft > 1.
+ * Bracket edges: 1..H then H+1 (else, incl. full). Authored per-bracket normal/reduced rates (see defaultFs1CoinLandRatesForHeight).
+ * Easily editable per reel.
+ */
+struct Fs1CoinLandRateBracket {
+  int coinsLessThan = 0;
+  double rateNormal = 0.38;   // spinsLeft <= 1
+  double rateReduced = 0.35;  // spinsLeft > 1
+  bool operator==(const Fs1CoinLandRateBracket& o) const {
+    return coinsLessThan == o.coinsLessThan && rateNormal == o.rateNormal &&
+           rateReduced == o.rateReduced;
+  }
+  bool operator!=(const Fs1CoinLandRateBracket& o) const { return !(*this == o); }
+};
+
+using Fs1CoinLandRateTable = std::vector<Fs1CoinLandRateBracket>;
+using Fs1CoinLandRateByReel = std::array<Fs1CoinLandRateTable, COLS>;
+
+inline Fs1CoinLandRateTable defaultFs1CoinLandRatesForHeight(int height) {
+  if (height < 1) height = 1;
+  Fs1CoinLandRateTable t;
+  t.reserve(static_cast<size_t>(height + 1));
+  for (int k = 1; k <= height; ++k)
+    t.push_back(Fs1CoinLandRateBracket{k, 0.33, 0.30});
+  // else bucket (coinsOnReel >= height, i.e. full tower)
+  t.push_back(Fs1CoinLandRateBracket{height + 1, 0.33, 0.30});
+  return t;
+}
+
+inline Fs1CoinLandRateByReel defaultFs1CoinLandRateWByReel() {
+  Fs1CoinLandRateByReel out{};
+  for (int c = 0; c < COLS; ++c)
+    out[static_cast<size_t>(c)] = defaultFs1CoinLandRatesForHeight(TOWER_H[static_cast<size_t>(c)]);
+  return out;
+}
+
 // =============================================================================
 // 4. MODE PACK + CONFIG
 // =============================================================================
@@ -427,17 +487,6 @@ struct ModeWeightPack {
   std::vector<std::pair<std::string, double>> reelsetW;
   /** Base collector-land chance. Main and Respin packs set this to 0.1. */
   double pCollector = 0.0;
-  /**
-   * Per base-board coin: chance the coin is a jackpot coin (tier from jpTierW)
-   * instead of cash from baseCoinValueW. Authored 0.015 on Main/Respin packs.
-   */
-  double baseJackpotChance = 0.0;
-  /**
-   * Per Coin-Respin new coin: chance the coin is a jackpot coin (tier from
-   * jpTierW / BASE_JP_TIER_W) instead of cash from respinCoinValueW.
-   * Authored 0.015 on Main/Respin packs.
-   */
-  double baseRespinJackpotChance = 0.0;
 
   /** Set by weightPackForMode. Values match the tables that were on Config. */
   bool hasBaseWeights = false;
@@ -449,20 +498,16 @@ struct ModeWeightPack {
   std::array<double, 4> respinCoinCountW{};
   std::vector<std::pair<double, double>> respinCoinValueW;
   std::vector<int> respinMultValues;
-  std::array<double, 6> fs1RollW{};
-  double fs1CoinLandW = 0.0;
+  /** Per-reel fs1 tables (index = tower column 0..4). */
+  Fs1RollByReel fs1RollW{};
+  Fs1ScalarByReel fs1CoinLandW{}; // legacy Coin-slot weight; coin-first uses rate tables
   /**
-   * Per fs1-landed coin: chance the coin is a jackpot coin (tier from
-   * fs1JpTierW) instead of cash from fs1CoinValueW. Authored 0.03.
+   * Per-reel coin-first Bernoulli rates keyed by coins-on-reel brackets
+   * (normal = spinsLeft<=1, reduced = spinsLeft>1). Authored in defaultFs1CoinLandRatesForHeight.
    */
-  double fs1JackpotChance = 0.0;
-  /** fs1 coin cash odds (FS1_COIN_VALUE_W). */
-  std::vector<std::pair<double, double>> fs1CoinValueW;
-  std::vector<int> fs1MultValues;
-  /** Hold & Win jackpot tier odds for base (Mini/Minor/Major/Grand). */
-  std::vector<std::pair<JpTier, double>> jpTierW;
-  /** Hold & Win jackpot tier odds for fs1 (FS1_JP_TIER_W). */
-  std::vector<std::pair<JpTier, double>> fs1JpTierW;
+  Fs1CoinLandRateByReel fs1CoinLandRateW{};
+  Fs1CoinValueByReel fs1CoinValueW{};
+  Fs1MultByReel fs1MultValues{};
 };
 
 inline void fillModeCoinWeights(ModeWeightPack& p, SimMode mode) {
@@ -470,8 +515,6 @@ inline void fillModeCoinWeights(ModeWeightPack& p, SimMode mode) {
   const bool fs1Mode = baseRound || mode == SimMode::CashFall || mode == SimMode::BB1;
   if (baseRound) {
     p.pCollector = 0.075;
-    p.baseJackpotChance = 0.015;
-    p.baseRespinJackpotChance = 0.015;
     p.hasBaseWeights = true;
     p.coinCountW = BASE_COIN_COUNT_W();
     p.baseCoinValueW = BASE_COIN_VALUE_W();
@@ -480,18 +523,14 @@ inline void fillModeCoinWeights(ModeWeightPack& p, SimMode mode) {
     p.respinCoinCountW = {{50.0, 10.0, 4.0, 1.0}};
     p.respinCoinValueW = BASE_COIN_VALUE_W();
     p.respinMultValues = MULT_VALUES();
-    p.jpTierW = BASE_JP_TIER_W();
   }
   if (fs1Mode) {
     p.hasFs1Weights = true;
-    p.fs1JackpotChance = 0.015;
-    p.fs1RollW = defaultFs1RollW();
-    p.fs1CoinLandW = defaultFs1RollW()[0];
-    p.fs1CoinValueW = FS1_COIN_VALUE_W();
-    p.fs1MultValues = MULT_VALUES();
-    p.fs1JpTierW = FS1_JP_TIER_W();
-    if (p.jpTierW.empty())
-      p.jpTierW = BASE_JP_TIER_W();
+    p.fs1RollW = defaultFs1RollWByReel();
+    p.fs1CoinLandW = defaultFs1CoinLandWByReel();
+    p.fs1CoinLandRateW = defaultFs1CoinLandRateWByReel();
+    p.fs1CoinValueW = defaultFs1CoinValueWByReel();
+    p.fs1MultValues = defaultFs1MultValuesByReel();
   }
 }
 
@@ -529,12 +568,6 @@ struct Config {
   ModeWeightPack pack{};
 
   /**
-   * Per base-board coin: jackpot vs cash. Authored 0.015 via Main/Respin pack.
-   * Copied from ModeWeightPack by forMode.
-   */
-  double baseJackpotChance = 0.0;
-
-  /**
    * Base board-gen knobs (procedural — NOT reel weight tables).
    * Coin cash uses baseCoinValueW (discrete weighted ×bet table).
    * Override in tests or when tuning. Do not edit REELSETS() for these.
@@ -544,17 +577,7 @@ struct Config {
   std::vector<std::pair<double, double>> baseCoinValueW = BASE_COIN_VALUE_W();
   /** Base multiplier values. Starts as the previously shared MULT_VALUES(). */
   std::vector<int> baseMultValues = MULT_VALUES();
-
-  /**
-   * Coin Respin knobs (procedural — NOT reel weight tables).
-   * New coins per respin step use respinCoinCountW + respinCoinValueW /
-   * baseRespinJackpotChance. Do not edit REELSETS() for these.
-   */
-  /**
-   * Per Coin-Respin new coin: jackpot vs cash. Authored 0.015 via Main/Respin pack.
-   * Tier from jpTierW (BASE_JP_TIER_W). Copied from ModeWeightPack by forMode.
-   */
-  double baseRespinJackpotChance = 0.0;
+  
   std::array<double, 4> respinCoinCountW{{50.0, 10.0, 4.0, 1.0}}; // 0..3
   /** Respin new-coin cash odds. Same authored table as base. */
   std::vector<std::pair<double, double>> respinCoinValueW = BASE_COIN_VALUE_W();
@@ -568,29 +591,38 @@ struct Config {
   double bb1CostX = BB1_COST_X;
 
   /**
-   * fs1 / Cash-Fall per-reel roll weights (card Blueprint D — placeholder /
-   * hand-set, not tuned). Index order:
+   * fs1 / Cash-Fall weights **per tower reel** (cols 0..4 ↔ heights 3/4/5/6/7).
+   * Each reel starts as a copy of the shared authored defaults so results stay
+   * identical until per-reel odds are retuned. Row index order:
    *   0 Coin, 1 Collector, 2 Replicator, 3 Heart, 4 Multiplier, 5 Blank
-   * Relative weights (percentages on the card: 43/4/3/3/3/44).
    * NOT reel-strip weight tables. Do not retune unless asked.
    */
-  std::array<double, 6> fs1RollW = defaultFs1RollW();
-  /** fs1 coin landing weight. Starts as the Coin slot of fs1RollW (43). */
-  double fs1CoinLandW = defaultFs1RollW()[static_cast<size_t>(Fs1Roll::Coin)];
+  Fs1RollByReel fs1RollW = defaultFs1RollWByReel();
+  /** Legacy per-reel Coin-slot weight (non-coin rolls zero this out). */
+  Fs1ScalarByReel fs1CoinLandW = defaultFs1CoinLandWByReel();
   /**
-   * Per fs1-landed coin: jackpot vs cash. Authored 0.03 via fs1 pack.
-   * Copied from ModeWeightPack by forMode. Respin paths do not use this.
+   * Coin-first Bernoulli rates per reel, keyed by coins-on-that-reel brackets.
+   * normal = spinsLeft<=1, reduced = spinsLeft>1. Defaults from defaultFs1CoinLandRateWByReel().
+   * Overridden by fs1LowWinCoinLandRate while banked bonus win (×bet) is below
+   * fs1LowWinThreshold — see featureLandRate(..., bankedWinX).
    */
-  double fs1JackpotChance = 0.0;
-  /** fs1 coin cash odds (FS1_COIN_VALUE_W). */
-  std::vector<std::pair<double, double>> fs1CoinValueW = FS1_COIN_VALUE_W();
-  /** fs1 multiplier values. Starts as the previously shared MULT_VALUES(). */
-  std::vector<int> fs1MultValues = MULT_VALUES();
+  Fs1CoinLandRateByReel fs1CoinLandRateW = defaultFs1CoinLandRateWByReel();
 
-  /** Hold & Win jackpot tier odds for base (amounts via jpValue / JP_*_X). */
-  std::vector<std::pair<JpTier, double>> jpTierW = BASE_JP_TIER_W();
-  /** Hold & Win jackpot tier odds for fs1 (FS1_JP_TIER_W). */
-  std::vector<std::pair<JpTier, double>> fs1JpTierW = FS1_JP_TIER_W();
+  /**
+   * Low-win coin-land layer (fs1 / BB1 identical).
+   * While banked collector/full-tower pays so far this bonus (× total bet) are
+   * strictly below fs1LowWinThreshold, every reel step uses
+   * fs1LowWinCoinLandRate instead of the per-reel bracket tables.
+   * Once bankedWinX >= threshold, brackets apply as usual.
+   * Editable; do not retune unless asked. Threshold <= 0 disables the layer.
+   */
+  double fs1LowWinThreshold = 7.5;
+  double fs1LowWinCoinLandRate = 0.56;
+
+  /** Per-reel fs1 coin cash odds (copies of FS1_COIN_VALUE_W). */
+  Fs1CoinValueByReel fs1CoinValueW = defaultFs1CoinValueWByReel();
+  /** Per-reel fs1 multiplier values (copies of MULT_VALUES). */
+  Fs1MultByReel fs1MultValues = defaultFs1MultValuesByReel();
 
   /** True when BB1 cost has been explicitly set (> 0). */
   bool bb1CostIsSet() const { return bb1CostX > 0.0; }
@@ -613,25 +645,48 @@ inline void Config::applyModeWeightPack(Config& c) {
     c.coinCountW = p.coinCountW;
     c.baseCoinValueW = p.baseCoinValueW;
     c.baseMultValues = p.baseMultValues;
-    c.baseJackpotChance = p.baseJackpotChance;
   }
   if (p.hasRespinWeights) {
     c.respinCoinCountW = p.respinCoinCountW;
     c.respinCoinValueW = p.respinCoinValueW;
     c.respinMultValues = p.respinMultValues;
-    c.baseRespinJackpotChance = p.baseRespinJackpotChance;
   }
   if (p.hasFs1Weights) {
     c.fs1RollW = p.fs1RollW;
     c.fs1CoinLandW = p.fs1CoinLandW;
-    c.fs1JackpotChance = p.fs1JackpotChance;
+    c.fs1CoinLandRateW = p.fs1CoinLandRateW;
     c.fs1CoinValueW = p.fs1CoinValueW;
     c.fs1MultValues = p.fs1MultValues;
-    if (!p.fs1JpTierW.empty())
-      c.fs1JpTierW = p.fs1JpTierW;
   }
-  if (!p.jpTierW.empty())
-    c.jpTierW = p.jpTierW;
+}
+
+/**
+ * Coin-land rate for tower column `col` given coins currently on that reel
+ * and whether the reel is in the normal (spinsLeft <= 1) band.
+ *
+ * `bankedWinX` = sum of collector / full-tower pays already banked this bonus
+ * (× total bet). When >= 0 and cfg.fs1LowWinThreshold > 0 and
+ * bankedWinX < threshold, returns fs1LowWinCoinLandRate (overrides brackets).
+ * Pass bankedWinX < 0 to query bracket rates only (tests / legacy callers).
+ */
+inline double featureLandRate(const Config& cfg, int col, int coinsOnReel,
+                              bool normal, double bankedWinX = -1.0) {
+  if (bankedWinX >= 0.0 && cfg.fs1LowWinThreshold > 0.0 &&
+      bankedWinX < cfg.fs1LowWinThreshold) {
+    return cfg.fs1LowWinCoinLandRate;
+  }
+  col = clampFs1Col(col);
+  if (coinsOnReel < 0) coinsOnReel = 0;
+  const auto& table = cfg.fs1CoinLandRateW[static_cast<size_t>(col)];
+  for (const auto& b : table) {
+    if (coinsOnReel < b.coinsLessThan)
+      return normal ? b.rateNormal : b.rateReduced;
+  }
+  if (!table.empty()) {
+    const auto& b = table.back();
+    return normal ? b.rateNormal : b.rateReduced;
+  }
+  return 0.36;
 }
 
 inline double pickBaseCoinCashValue(Rng& rng, const Config& cfg) {
@@ -642,75 +697,43 @@ inline double pickRespinCoinCashValue(Rng& rng, const Config& cfg) {
   return rng.pickWeighted(cfg.respinCoinValueW);
 }
 
-inline double pickFs1CoinCashValue(Rng& rng, const Config& cfg) {
-  return rng.pickWeighted(cfg.fs1CoinValueW);
+inline double pickFs1CoinCashValue(Rng& rng, const Config& cfg, int col = 0) {
+  col = clampFs1Col(col);
+  const auto& table = cfg.fs1CoinValueW[static_cast<size_t>(col)];
+  if (table.empty()) return rng.pickWeighted(FS1_COIN_VALUE_W());
+  return rng.pickWeighted(table);
 }
 
-/** Pick an fs1 Hold & Win jackpot tier from cfg.fs1JpTierW. */
-inline JpTier pickFs1JpTier(Rng& rng, const Config& cfg) {
-  if (cfg.fs1JpTierW.empty()) return JpTier::MINI;
-  return rng.pickWeighted(cfg.fs1JpTierW);
+/** fs1 landed-coin cash for tower column `col` from that reel's cash table. */
+inline double pickFs1CoinValue(Rng& rng, const Config& cfg, int col = 0) {
+  col = clampFs1Col(col);
+  return pickFs1CoinCashValue(rng, cfg, col);
 }
 
-/**
- * fs1 landed-coin value: with fs1JackpotChance → jackpot tier + jpValue,
- * else cash from fs1CoinValueW.
- */
-inline double pickFs1CoinValue(Rng& rng, const Config& cfg) {
-  if (cfg.fs1JackpotChance > 0.0 && rng.chance(cfg.fs1JackpotChance))
-    return jpValue(pickFs1JpTier(rng, cfg));
-  return pickFs1CoinCashValue(rng, cfg);
-}
-
-/** Pick a Hold & Win jackpot tier from cfg.jpTierW (amounts via jpValue). */
-inline JpTier pickJpTier(Rng& rng, const Config& cfg) {
-  if (cfg.jpTierW.empty()) return JpTier::MINI;
-  return rng.pickWeighted(cfg.jpTierW);
-}
-
-/**
- * Coin token (base board or Coin Respin): jackpot tier + jpValue, or cash.
- */
+/** Coin token (base board or Coin Respin): cash from the mode table. */
 struct BaseCoinToken {
   double value = 0.0;
-  bool isJackpot = false;
-  JpTier jpTier = JpTier::MINI;
 };
 
-/**
- * Base-board coin token: with baseJackpotChance → jackpot tier + jpValue,
- * else cash from baseCoinValueW.
- */
+/** Base-board coin token: cash from baseCoinValueW. */
 inline BaseCoinToken pickBaseCoinToken(Rng& rng, const Config& cfg) {
   BaseCoinToken t;
-  if (cfg.baseJackpotChance > 0.0 && rng.chance(cfg.baseJackpotChance)) {
-    t.isJackpot = true;
-    t.jpTier = pickJpTier(rng, cfg);
-    t.value = jpValue(t.jpTier);
-    return t;
-  }
   t.value = pickBaseCoinCashValue(rng, cfg);
   return t;
 }
 
-/**
- * Coin-Respin new-coin token: with baseRespinJackpotChance → jackpot tier +
- * jpValue (tier from jpTierW / BASE_JP_TIER_W), else cash from respinCoinValueW.
- */
+/** Coin-Respin new-coin token: cash from respinCoinValueW. */
 inline BaseCoinToken pickRespinCoinToken(Rng& rng, const Config& cfg) {
   BaseCoinToken t;
-  if (cfg.baseRespinJackpotChance > 0.0 && rng.chance(cfg.baseRespinJackpotChance)) {
-    t.isJackpot = true;
-    t.jpTier = pickJpTier(rng, cfg);
-    t.value = jpValue(t.jpTier);
-    return t;
-  }
   t.value = pickRespinCoinCashValue(rng, cfg);
   return t;
 }
 
-inline int pickFs1MultValue(Rng& rng, const Config& cfg) {
-  return rng.pick(cfg.fs1MultValues);
+inline int pickFs1MultValue(Rng& rng, const Config& cfg, int col = 0) {
+  col = clampFs1Col(col);
+  const auto& table = cfg.fs1MultValues[static_cast<size_t>(col)];
+  if (table.empty()) return rng.pick(MULT_VALUES());
+  return rng.pick(table);
 }
 
 } // namespace bambootower

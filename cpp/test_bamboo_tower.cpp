@@ -74,8 +74,6 @@ static void test_board_geometry() {
   CHECK(LINE_COUNT == 30, "30 fixed paylines");
   CHECK(TOWER_H[0] == 3 && TOWER_H[4] == 7, "tower heights 3..7");
   CHECK(HELD_BONUS_TRIGGER == 6, "exactly 6 coins on base trigger Cash-Fall");
-  CHECK(JP_MINI_X == 100.0 && JP_MINOR_X == 500.0 && JP_MAJOR_X == 1000.0 && JP_GRAND_X == 5000.0,
-        "Hold & Win jackpot cash ×bet amounts");
 }
 
 static void test_symbol_list_basics() {
@@ -212,9 +210,6 @@ static void test_mode_weight_pack_structure() {
     if (m == SimMode::Main || m == SimMode::Respin) {
       CHECK(pack.hasBaseWeights && pack.hasRespinWeights && pack.hasFs1Weights,
             "main/respin pack carries base, respin, and fs1 tables");
-      CHECK(pack.baseJackpotChance == 0.015, "main/respin pack baseJackpotChance is 0.015");
-      CHECK(pack.baseRespinJackpotChance == 0.015,
-            "main/respin pack baseRespinJackpotChance is 0.015");
       const std::array<double, 7> expectPackCoin = BASE_COIN_COUNT_W();
       CHECK(pack.coinCountW == expectPackCoin, "pack coinCountW matches current config");
       CHECK(pack.baseCoinValueW == BASE_COIN_VALUE_W(), "pack baseCoinValueW matches current config");
@@ -223,44 +218,40 @@ static void test_mode_weight_pack_structure() {
       CHECK(pack.respinCoinCountW == expectPackRespin, "pack respinCoinCountW matches current config");
       CHECK(pack.respinCoinValueW == BASE_COIN_VALUE_W(), "pack respinCoinValueW matches base cash table");
       CHECK(pack.respinMultValues == MULT_VALUES(), "pack respinMultValues unchanged");
-      CHECK(pack.jpTierW == BASE_JP_TIER_W(), "pack jpTierW matches BASE_JP_TIER_W");
     } else {
       CHECK(!pack.hasBaseWeights && !pack.hasRespinWeights,
             "fs1/bb1 pack does not carry base or respin tables");
       CHECK(pack.hasFs1Weights, "fs1/bb1 pack carries fs1 tables");
-      CHECK(pack.baseJackpotChance == 0.0, "fs1/bb1 pack has no baseJackpotChance");
-      CHECK(pack.baseRespinJackpotChance == 0.0, "fs1/bb1 pack has no baseRespinJackpotChance");
     }
-    CHECK(pack.fs1RollW == defaultFs1RollW(), "pack fs1RollW unchanged");
-    CHECK(pack.fs1CoinLandW == defaultFs1RollW()[static_cast<size_t>(Fs1Roll::Coin)],
-          "pack fs1CoinLandW unchanged");
-    CHECK(pack.fs1JackpotChance == 0.015, "pack fs1JackpotChance is 0.015");
-    CHECK(pack.fs1CoinValueW == FS1_COIN_VALUE_W(), "pack fs1CoinValueW matches FS1_COIN_VALUE_W");
-    CHECK(pack.fs1MultValues == MULT_VALUES(), "pack fs1MultValues unchanged");
-    CHECK(pack.fs1JpTierW == FS1_JP_TIER_W(), "pack fs1JpTierW matches FS1_JP_TIER_W");
-    CHECK(pack.jpTierW == BASE_JP_TIER_W(), "pack jpTierW present for coin modes");
+    CHECK(pack.fs1RollW == defaultFs1RollWByReel(), "pack fs1RollW is 5 copies of default row");
+    CHECK(pack.fs1CoinLandW == defaultFs1CoinLandWByReel(), "pack fs1CoinLandW is 5 copies");
+    CHECK(pack.fs1CoinLandRateW == defaultFs1CoinLandRateWByReel(),
+          "pack fs1CoinLandRateW matches default brackets");
+    CHECK(pack.fs1CoinValueW == defaultFs1CoinValueWByReel(),
+          "pack fs1CoinValueW is 5 copies of FS1_COIN_VALUE_W");
+    CHECK(pack.fs1MultValues == defaultFs1MultValuesByReel(),
+          "pack fs1MultValues is 5 copies of MULT_VALUES");
+    for (int c = 0; c < COLS; ++c) {
+      CHECK(pack.fs1RollW[static_cast<size_t>(c)] == defaultFs1RollW(),
+            "each pack fs1RollW reel matches defaultFs1RollW");
+    }
     const Config modeCfg = Config::forMode(m);
     CHECK(modeCfg.pack.pCollector == pack.pCollector, "forMode keeps pack pCollector");
     if (pack.hasBaseWeights) {
       CHECK(modeCfg.coinCountW == pack.coinCountW, "forMode copies coinCountW from pack");
       CHECK(modeCfg.baseCoinValueW == pack.baseCoinValueW, "forMode copies baseCoinValueW");
       CHECK(modeCfg.baseMultValues == pack.baseMultValues, "forMode copies baseMultValues");
-      CHECK(modeCfg.baseJackpotChance == pack.baseJackpotChance, "forMode copies baseJackpotChance");
     }
     if (pack.hasRespinWeights) {
       CHECK(modeCfg.respinCoinCountW == pack.respinCoinCountW, "forMode copies respinCoinCountW");
       CHECK(modeCfg.respinCoinValueW == pack.respinCoinValueW, "forMode copies respinCoinValueW");
       CHECK(modeCfg.respinMultValues == pack.respinMultValues, "forMode copies respinMultValues");
-      CHECK(modeCfg.baseRespinJackpotChance == pack.baseRespinJackpotChance,
-            "forMode copies baseRespinJackpotChance");
     }
     CHECK(modeCfg.fs1RollW == pack.fs1RollW, "forMode copies fs1RollW from pack");
     CHECK(modeCfg.fs1CoinLandW == pack.fs1CoinLandW, "forMode copies fs1CoinLandW");
-    CHECK(modeCfg.fs1JackpotChance == pack.fs1JackpotChance, "forMode copies fs1JackpotChance");
+    CHECK(modeCfg.fs1CoinLandRateW == pack.fs1CoinLandRateW, "forMode copies fs1CoinLandRateW");
     CHECK(modeCfg.fs1CoinValueW == pack.fs1CoinValueW, "forMode copies fs1CoinValueW");
     CHECK(modeCfg.fs1MultValues == pack.fs1MultValues, "forMode copies fs1MultValues");
-    CHECK(modeCfg.fs1JpTierW == pack.fs1JpTierW, "forMode copies fs1JpTierW");
-    CHECK(modeCfg.jpTierW == pack.jpTierW, "forMode copies jpTierW");
     for (const auto& p : pack.reelsetW) {
       CHECK(std::isfinite(p.second) && p.second >= 0.0,
             "mode reelsetW weights finite and >= 0");
@@ -306,8 +297,6 @@ static void test_config_defaults() {
   CHECK(cfg.coinCountW == expectW, "default coinCountW matches authored weights");
   CHECK(cfg.coinCountW[0] == expectW[0] && cfg.coinCountW[6] == expectW[6],
         "coinCountW endpoints match current pack weights");
-  CHECK(cfg.baseJackpotChance == 0.015, "default baseJackpotChance is 0.015");
-  CHECK(cfg.baseRespinJackpotChance == 0.015, "default baseRespinJackpotChance is 0.015");
   CHECK(BASE_COIN_VALUE_W().size() == 10, "authored coin value table size 10");
   const std::array<double, 4> expectRW{{50.0, 10.0, 4.0, 1.0}};
   for (int i = 0; i < 4; ++i)
@@ -324,28 +313,44 @@ static void test_config_defaults() {
   CHECK(modeName(SimMode::BB1) == std::string("bb1"), "modeName bb1");
   CHECK(cfg.bb1CostX == BB1_COST_X && cfg.bb1CostIsSet(), "BB1 cost default 75×");
   const auto expectFs1 = defaultFs1RollW();
-  for (int i = 0; i < 6; ++i)
-    CHECK(cfg.fs1RollW[static_cast<size_t>(i)] == expectFs1[static_cast<size_t>(i)],
-          "default fs1RollW matches card placeholder weights");
-  CHECK(cfg.fs1CoinLandW == cfg.fs1RollW[static_cast<size_t>(Fs1Roll::Coin)],
-        "fs1CoinLandW starts as the fs1 Coin roll weight");
+  CHECK(cfg.fs1RollW == defaultFs1RollWByReel(), "default fs1RollW is 5 identical rows");
+  CHECK(cfg.fs1CoinLandRateW == defaultFs1CoinLandRateWByReel(),
+        "default fs1CoinLandRateW is per-height brackets");
+  for (int c = 0; c < COLS; ++c) {
+    CHECK(cfg.fs1RollW[static_cast<size_t>(c)] == expectFs1,
+          "each default fs1RollW reel matches card placeholder weights");
+    CHECK(cfg.fs1CoinLandW[static_cast<size_t>(c)] ==
+              expectFs1[static_cast<size_t>(Fs1Roll::Coin)],
+          "each fs1CoinLandW starts as that reel's Coin roll weight");
+    CHECK(cfg.fs1CoinValueW[static_cast<size_t>(c)] == FS1_COIN_VALUE_W(),
+          "each fs1CoinValueW reel matches FS1_COIN_VALUE_W");
+    CHECK(cfg.fs1MultValues[static_cast<size_t>(c)] == MULT_VALUES(),
+          "each fs1MultValues reel starts as MULT_VALUES");
+    const int H = TOWER_H[static_cast<size_t>(c)];
+    const auto& rates = cfg.fs1CoinLandRateW[static_cast<size_t>(c)];
+    CHECK(static_cast<int>(rates.size()) == H + 1,
+          "each reel has H+1 coin-land rate brackets");
+    for (int k = 0; k < H; ++k) {
+      CHECK(rates[static_cast<size_t>(k)].coinsLessThan == k + 1,
+            "bracket edges are 1..H");
+      CHECK(rates[static_cast<size_t>(k)].rateNormal == 0.38 &&
+                rates[static_cast<size_t>(k)].rateReduced == 0.35,
+            "default rates match authored normal/reduced");
+    }
+    CHECK(rates.back().coinsLessThan == H + 1, "else bracket is H+1");
+    CHECK(rates.back().rateNormal == 0.38 && rates.back().rateReduced == 0.35,
+          "else bracket rates match authored");
+  }
   CHECK(cfg.baseCoinValueW == BASE_COIN_VALUE_W(),
         "baseCoinValueW matches current pack table");
   CHECK(cfg.respinCoinValueW == BASE_COIN_VALUE_W(),
         "respinCoinValueW matches BASE_COIN_VALUE_W");
-  CHECK(cfg.fs1JackpotChance == 0.015, "default fs1JackpotChance is 0.015");
-  CHECK(cfg.fs1CoinValueW == FS1_COIN_VALUE_W(),
-        "fs1CoinValueW matches FS1_COIN_VALUE_W");
-  CHECK(cfg.fs1JpTierW == FS1_JP_TIER_W(), "fs1JpTierW matches FS1_JP_TIER_W");
-  CHECK(cfg.jpTierW == BASE_JP_TIER_W(), "jpTierW matches BASE_JP_TIER_W");
-  CHECK(jpValue(JpTier::MINI) == 100.0 && jpValue(JpTier::MINOR) == 500.0 &&
-        jpValue(JpTier::MAJOR) == 1000.0 && jpValue(JpTier::GRAND) == 5000.0,
-        "jpValue amounts match JP_*_X");
   CHECK(cfg.baseMultValues == MULT_VALUES(), "baseMultValues starts as MULT_VALUES");
   CHECK(cfg.respinMultValues == MULT_VALUES(), "respinMultValues starts as MULT_VALUES");
-  CHECK(cfg.fs1MultValues == MULT_VALUES(), "fs1MultValues starts as MULT_VALUES");
   CHECK(cfg.baseCoinValueW.data() != cfg.respinCoinValueW.data(),
         "base and respin coin value tables are separate copies");
+  CHECK(cfg.fs1CoinValueW[0].data() != cfg.fs1CoinValueW[1].data(),
+        "per-reel fs1 coin value tables are separate copies");
 }
 
 static void test_rng_unit_range() {
@@ -382,25 +387,17 @@ static bool isFs1CoinCashValue(double v) {
   return false;
 }
 
-static bool isJpCashValue(double v) {
-  return v == JP_MINI_X || v == JP_MINOR_X || v == JP_MAJOR_X || v == JP_GRAND_X;
-}
-
 static bool isValidBaseLandedCoin(const Cell& cell) {
   if (!isCoin(cell.sym)) return false;
-  if (cell.isJackpot)
-    return cell.coinValue == jpValue(cell.jpTier);
   return isBoardCoinCashValue(cell.coinValue);
 }
 
 static void test_coin_mult_tables() {
   CHECK(BASE_COIN_VALUE_W().size() == 10, "authored coin value table size");
-  CHECK(FS1_COIN_VALUE_W().size() == 10, "fs1 coin value table size");
-  CHECK(MULT_VALUES().size() == 10, "mult value table size");
+  CHECK(FS1_COIN_VALUE_W().size() == 12, "fs1 coin value table size");
+  CHECK(MULT_VALUES().size() == 23, "mult value table size");
   CHECK(Config{}.baseCoinValueW.size() == 10, "board coin value table size");
   CHECK(RESPIN_COIN_VALUE_W().size() == 10, "respin coin value table size");
-  CHECK(BASE_JP_TIER_W().size() == 4, "jackpot tier table size 4");
-  CHECK(FS1_JP_TIER_W().size() == 4, "fs1 jackpot tier table size 4");
   Rng rng(7);
   const Config live = Config::defaults();
   const double cashOnly = pickFs1CoinCashValue(rng, live);
@@ -418,35 +415,18 @@ static void test_coin_mult_tables() {
     const double cash = pickRespinCoinCashValue(rng);
     CHECK(isRespinCoinCashValue(cash), "respin coin cash is a table value");
   }
-  int jpHits = 0;
-  for (int i = 0; i < 10000; ++i) {
+  for (int i = 0; i < 2000; ++i) {
     const BaseCoinToken tok = pickBaseCoinToken(rng, live);
-    if (tok.isJackpot) {
-      ++jpHits;
-      CHECK(tok.value == jpValue(tok.jpTier), "jackpot token value matches tier");
-    } else {
-      CHECK(isBoardCoinCashValue(tok.value), "cash token is a table value");
-    }
+    CHECK(isBoardCoinCashValue(tok.value), "base coin token is cash-table only");
   }
-  CHECK(jpHits > 50 && jpHits < 400, "baseJackpotChance ~1.5% over 10k draws");
-  int respinJpHits = 0;
-  for (int i = 0; i < 10000; ++i) {
+  for (int i = 0; i < 2000; ++i) {
     const BaseCoinToken tok = pickRespinCoinToken(rng, live);
-    if (tok.isJackpot) {
-      ++respinJpHits;
-      CHECK(tok.value == jpValue(tok.jpTier), "respin jackpot token value matches tier");
-    } else {
-      CHECK(isRespinCoinCashValue(tok.value), "respin cash token is a table value");
-    }
+    CHECK(isRespinCoinCashValue(tok.value), "respin coin token is cash-table only");
   }
-  CHECK(respinJpHits > 50 && respinJpHits < 400, "baseRespinJackpotChance ~1.5% over 10k draws");
-  int fs1JpHits = 0;
-  for (int i = 0; i < 10000; ++i) {
+  for (int i = 0; i < 2000; ++i) {
     const double v = pickFs1CoinValue(rng, live);
-    if (isJpCashValue(v)) ++fs1JpHits;
-    else CHECK(isFs1CoinCashValue(v), "fs1 cash token is a FS1_COIN_VALUE_W value");
+    CHECK(isFs1CoinCashValue(v), "fs1 coin value is FS1_COIN_VALUE_W only");
   }
-  CHECK(fs1JpHits > 50 && fs1JpHits < 400, "fs1JackpotChance ~1.5% over 10k draws");
   // Relative mass: count 0 weight > count 1 > count 6.
   int counts[7] = {};
   for (int i = 0; i < 11000; ++i) {
@@ -536,6 +516,155 @@ static void test_tower_helpers() {
   CHECK(t.spinsLeft[0] == 3 && !t.dead[2], "fresh towers start live with 3 spins");
 }
 
+static void test_fs1_coin_first_land_rates() {
+  Config cfg = Config::defaults();
+
+  // Rates applied: authored defaults (normal 0.38 / reduced 0.35) on every bracket.
+  for (int c = 0; c < COLS; ++c) {
+    const int H = TOWER_H[static_cast<size_t>(c)];
+    for (int coins = 0; coins <= H + 1; ++coins) {
+      CHECK(featureLandRate(cfg, c, coins, true) == 0.38,
+            "default featureLandRate normal is authored 0.38");
+      CHECK(featureLandRate(cfg, c, coins, false) == 0.35,
+            "default featureLandRate reduced is authored 0.35");
+    }
+  }
+
+  // Per-reel: changing reel 0 normal rate must not affect reel 4.
+  cfg.fs1CoinLandRateW[0][0].rateNormal = 0.11;
+  cfg.fs1CoinLandRateW[0][0].rateReduced = 0.22;
+  CHECK(featureLandRate(cfg, 0, /*coins=*/0, true) == 0.11,
+        "per-reel rateNormal applied on reel 0");
+  CHECK(featureLandRate(cfg, 0, 0, false) == 0.22,
+        "per-reel rateReduced applied on reel 0");
+  CHECK(featureLandRate(cfg, 4, 0, true) == 0.38,
+        "other reels keep default rateNormal");
+  CHECK(featureLandRate(cfg, 4, 0, false) == 0.35,
+        "other reels keep default rateReduced");
+
+  // Bracket selection by coins-on-reel (reel height 3 → edges 1,2,3,4).
+  cfg.fs1CoinLandRateW[0] = {
+      {1, 0.10, 0.20}, // coins < 1 (i.e. 0)
+      {2, 0.30, 0.40}, // coins < 2 (i.e. 1)
+      {3, 0.50, 0.60}, // coins < 3 (i.e. 2)
+      {4, 0.70, 0.80}, // else / full
+  };
+  CHECK(featureLandRate(cfg, 0, 0, true) == 0.10, "bracket coins=0 normal");
+  CHECK(featureLandRate(cfg, 0, 1, true) == 0.30, "bracket coins=1 normal");
+  CHECK(featureLandRate(cfg, 0, 2, false) == 0.60, "bracket coins=2 reduced");
+  CHECK(featureLandRate(cfg, 0, 3, false) == 0.80, "bracket coins=3 (full) reduced");
+
+  // Reduced vs normal selection via pickFs1StepRoll (rate 1 / 0 forces path).
+  Config force = Config::defaults();
+  for (auto& table : force.fs1CoinLandRateW) {
+    for (auto& b : table) {
+      b.rateNormal = 1.0;
+      b.rateReduced = 0.0;
+    }
+  }
+  Rng rng(7);
+  int coinsFromNormal = 0, coinsFromReduced = 0;
+  for (int i = 0; i < 200; ++i) {
+    // spinsLeft<=1 → normal → always Coin
+    if (pickFs1StepRoll(rng, force, 0, 0, /*spinsLeft=*/1, true, false) ==
+        Fs1Roll::Coin)
+      ++coinsFromNormal;
+    // spinsLeft>1 → reduced → never Bernoulli coin
+    if (pickFs1StepRoll(rng, force, 0, 0, /*spinsLeft=*/2, true, false) ==
+        Fs1Roll::Coin)
+      ++coinsFromReduced;
+  }
+  CHECK(coinsFromNormal == 200, "normal band (spinsLeft<=1) uses rateNormal");
+  CHECK(coinsFromReduced == 0, "reduced band (spinsLeft>1) uses rateReduced");
+
+  // Full tower + coin success → Collector.
+  const Fs1Roll full =
+      pickFs1StepRoll(rng, force, 0, TOWER_H[0], /*spinsLeft=*/1, false, true);
+  CHECK(full == Fs1Roll::Collector, "coin success on full tower → Collector");
+
+  // Non-coin roll excludes Coin (Coin weight forced to 0).
+  Config noCoin = Config::defaults();
+  for (auto& table : noCoin.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  // Heavy Coin slot that must be ignored on the non-coin path.
+  for (int c = 0; c < COLS; ++c) {
+    noCoin.fs1RollW[static_cast<size_t>(c)][static_cast<size_t>(Fs1Roll::Coin)] =
+        1e9;
+    noCoin.fs1CoinLandW[static_cast<size_t>(c)] = 1e9;
+  }
+  int badCoin = 0;
+  for (int i = 0; i < 2000; ++i) {
+    const Fs1Roll r = pickFs1NonCoinRoll(rng, noCoin, 1, /*towerEmpty=*/false);
+    if (r == Fs1Roll::Coin) ++badCoin;
+    const Fs1Roll s =
+        pickFs1StepRoll(rng, noCoin, 1, 1, /*spinsLeft=*/3, false, false);
+    if (s == Fs1Roll::Coin) ++badCoin;
+  }
+  CHECK(badCoin == 0, "non-coin roll / rate=0 path never returns Coin");
+}
+
+static void test_fs1_low_win_coin_land_override() {
+  Config cfg = Config::defaults();
+  CHECK(cfg.fs1LowWinThreshold == 10.0, "fs1LowWinThreshold default 10×");
+  CHECK(cfg.fs1LowWinCoinLandRate == 0.8, "fs1LowWinCoinLandRate default 0.8");
+
+  // Brackets forced to 0 so only the low-win layer can return a nonzero rate.
+  for (auto& table : cfg.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+
+  CHECK(featureLandRate(cfg, 0, 0, true, /*banked=*/0.0) == 0.8,
+        "banked 0 < 10 → low-win rate 0.8");
+  CHECK(featureLandRate(cfg, 0, 0, false, 9.99) == 0.8,
+        "banked 9.99 < 10 → low-win rate 0.8 (ignores normal/reduced)");
+  CHECK(featureLandRate(cfg, 0, 0, true, 10.0) == 0.0,
+        "banked 10 >= 10 → bracket rate (0 here)");
+  CHECK(featureLandRate(cfg, 0, 0, true, 10.01) == 0.0,
+        "banked > 10 → bracket rate");
+  CHECK(featureLandRate(cfg, 0, 0, true, /*banked=*/-1.0) == 0.0,
+        "banked < 0 queries brackets only");
+
+  // Authored brackets apply once banked crosses the threshold.
+  Config live = Config::defaults();
+  CHECK(featureLandRate(live, 0, 0, true, 0.0) == 0.8,
+        "live defaults: banked 0 → 0.8");
+  CHECK(featureLandRate(live, 0, 0, true, 10.0) == 0.38,
+        "live defaults: banked 10 → rateNormal 0.38");
+  CHECK(featureLandRate(live, 0, 0, false, 10.0) == 0.35,
+        "live defaults: banked 10 → rateReduced 0.35");
+
+  // Threshold disabled (≤0) → always brackets.
+  live.fs1LowWinThreshold = 0.0;
+  CHECK(featureLandRate(live, 0, 0, true, 0.0) == 0.38,
+        "threshold 0 disables low-win layer");
+
+  // pickFs1StepRoll with banked < threshold and brackets 0 still lands coins
+  // via the 0.8 override; with banked >= threshold and brackets 0 does not.
+  Config force = Config::defaults();
+  for (auto& table : force.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  Rng rng(11);
+  int below = 0, above = 0;
+  for (int i = 0; i < 200; ++i) {
+    if (pickFs1StepRoll(rng, force, 0, 0, /*spinsLeft=*/2, true, false,
+                        /*bankedWinX=*/0.0) == Fs1Roll::Coin)
+      ++below;
+    if (pickFs1StepRoll(rng, force, 0, 0, /*spinsLeft=*/2, true, false,
+                        /*bankedWinX=*/10.0) == Fs1Roll::Coin)
+      ++above;
+  }
+  CHECK(below > 100, "banked < threshold: 0.8 override lands many coins");
+  CHECK(above == 0, "banked >= threshold: bracket 0 lands no coins");
+}
+
 static void test_fs1_runs_steps_and_may_pay() {
   Rng rng(1);
   Config cfg = Config::defaults();
@@ -560,6 +689,18 @@ static void test_fs1_runs_steps_and_may_pay() {
   long long syms = 0;
   for (int s = 0; s < kFs1SymCount; ++s) syms += st.fs1Bonus.symOverall(s);
   CHECK(syms == rolls, "fs1 symbol counts cover every recorded roll");
+}
+
+static void test_bb1_entry_carry_is_exactly_six() {
+  Rng rng(11);
+  for (int i = 0; i < 40; ++i) {
+    const auto carry = makeFs1EntryCarryLikeBaseTrigger(rng);
+    CHECK(carry.size() == 6u, "BB1/base-entry carry has exactly 6 coins");
+    for (const CarryCoin& cc : carry) {
+      CHECK(cc.col >= 0 && cc.col < COLS, "carry coin column in range");
+      CHECK(isBoardCoinCashValue(cc.value), "carry coin value from BASE_COIN_VALUE_W");
+    }
+  }
 }
 
 static void test_bb1_bonus_stats_pool_into_fs1() {
@@ -608,6 +749,16 @@ static void test_bb1_buy_enters_fs1() {
   CHECK(st.bb1Trig == 1, "bb1Trig counted");
   CHECK(res.fs1Steps > 0, "BB1 runs fs1 steps");
   CHECK(stakeForMode(SimMode::BB1, cfg) == cfg.bet * 75.0, "BB1 stake = 75× bet");
+  // Same helper playBb1Buy uses: exactly 6 coins seed into towers.
+  Rng rng2(7);
+  const auto carry = makeFs1EntryCarryLikeBaseTrigger(rng2);
+  CHECK(carry.size() == 6u, "playSpin BB1 path uses 6-coin entry carry");
+  TowerState towers = makeFreshTowers(cfg);
+  seedTowersFromCarry(towers, carry);
+  int seeded = 0;
+  for (int c = 0; c < COLS; ++c)
+    seeded += static_cast<int>(towers.towers[static_cast<size_t>(c)].size());
+  CHECK(seeded == 6, "BB1 seeds exactly 6 coins into towers");
 }
 
 static void test_play_base_round_default_knobs() {
@@ -1034,7 +1185,7 @@ static void test_gen_base_board_coin_values() {
       const Cell& cell = gen.board[static_cast<size_t>(c)][static_cast<size_t>(r)];
       if (!isCoin(cell.sym)) continue;
       CHECK(isValidBaseLandedCoin(cell),
-            "base coin is cash from baseCoinValueW or a jackpot tier value");
+            "base coin is cash from baseCoinValueW");
     }
   }
 }
@@ -1254,7 +1405,10 @@ int main() {
   test_line_eval_all_wild_pays_top();
   test_boost_random_coin();
   test_tower_helpers();
+  test_fs1_coin_first_land_rates();
+  test_fs1_low_win_coin_land_override();
   test_fs1_runs_steps_and_may_pay();
+  test_bb1_entry_carry_is_exactly_six();
   test_bb1_bonus_stats_pool_into_fs1();
   test_fs1_carry_cascades_same_reel_bottom_up();
   test_bb1_buy_enters_fs1();

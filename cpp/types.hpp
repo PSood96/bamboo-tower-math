@@ -36,44 +36,6 @@ constexpr int MAX_MULT_HITS = 3;      // per-coin multiplier boost cap
 constexpr double BB1_COST_X = 75.0;
 
 /**
- * Hold & Win jackpot cash amounts (× total bet). Same units as coin cash.
- * Preference / HUD: Mini 100, Minor 500, Major 1000, Grand 5000.
- * Tier pick weights live on ModeWeightPack::jpTierW (BASE_JP_TIER_W).
- * Base board: each landed coin is a jackpot coin with probability
- * Config::baseJackpotChance (authored 0.015), else cash from baseCoinValueW.
- * Coin Respin new coins: Config::baseRespinJackpotChance (authored 0.015)
- * then jpTierW (BASE_JP_TIER_W), else respinCoinValueW.
- * fs1 landed coins: Config::fs1JackpotChance (authored 0.015) then fs1JpTierW,
- * else fs1CoinValueW.
- */
-constexpr double JP_MINI_X = 100.0;
-constexpr double JP_MINOR_X = 500.0;
-constexpr double JP_MAJOR_X = 1000.0;
-constexpr double JP_GRAND_X = 5000.0;
-
-enum class JpTier { MINI, MINOR, MAJOR, GRAND };
-
-inline double jpValue(JpTier t) {
-  switch (t) {
-    case JpTier::MINI: return JP_MINI_X;
-    case JpTier::MINOR: return JP_MINOR_X;
-    case JpTier::MAJOR: return JP_MAJOR_X;
-    case JpTier::GRAND: return JP_GRAND_X;
-  }
-  return JP_MINI_X;
-}
-
-inline const char* jpTierName(JpTier t) {
-  switch (t) {
-    case JpTier::MINI: return "MINI";
-    case JpTier::MINOR: return "MINOR";
-    case JpTier::MAJOR: return "MAJOR";
-    case JpTier::GRAND: return "GRAND";
-  }
-  return "MINI";
-}
-
-/**
  * Symbol list (math ids). Proto labels in comments.
  * Strip / landable tokens must stay inside this set ∪ engine specials.
  */
@@ -131,9 +93,7 @@ inline bool isStripToken(SymId id) {
 
 struct Cell {
   SymId sym = SymId::EM;
-  double coinValue = 0.0; // × bet when CN
-  bool isJackpot = false; // CN via baseJackpotChance / baseRespinJackpotChance + jpTierW
-  JpTier jpTier = JpTier::MINI; // meaningful when isJackpot
+  double coinValue = 0.0; // × bet when CN (cash table only)
   int multHits = 0;       // multiplier boosts applied to this coin
   int rolledMult = 0;     // display value when MU lands
   bool held = false;      // locked coin / armed collector cell
@@ -166,7 +126,7 @@ struct RoundResult {
   int fs1Steps = 0;        // fs1 state-machine steps resolved
   bool coinRespin = false;
   bool cashFall = false;   // fs1 entered (natural exactly-6 or buy/force)
-  bool bb1Buy = false;     // entered fs1 via BB1 buy (no base spin)
+  bool bb1Buy = false;     // entered fs1 via BB1 buy (6-coin carry, no paid base)
   bool winCapReached = false;
   Board board{};
 };
@@ -176,7 +136,7 @@ struct RoundResult {
  * Main = ordinary base spin pack.
  * Respin = coin-range pack (blank / coin / mult / collector).
  * CashFall / FS1 = force / isolate natural fs1 path (no base).
- * BB1 = buy-bonus → enters fs1 directly (cost = bb1CostX, default 75×).
+ * BB1 = buy-bonus → fs1 with same 6-coin carry as natural (cost = bb1CostX, default 75×).
  */
 enum class SimMode { Main, Respin, CashFall, BB1 };
 

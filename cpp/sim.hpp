@@ -109,7 +109,8 @@ inline void printProgress(int pct, long long spinsDone, long long totalSpins, co
  * One paid round.
  * Main/Respin: base → Coin Respin and/or natural fs1 (exactly 6 coins).
  * CashFall/fs1: force fs1 with empty carry.
- * BB1: buy → fs1 directly (stake = bet × bb1CostX, default 75×).
+ * BB1: buy → fs1 with the same 6-coin base carry as a natural trigger
+ *       (stake = bet × bb1CostX, default 75×).
  */
 inline RoundResult playSpin(SimMode mode, Rng& rng, const Config& cfg, Stats& st) {
   RoundResult res;

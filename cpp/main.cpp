@@ -23,7 +23,7 @@ static void usage(const char* argv0) {
     << "Bamboo Tower — Coin Collector · Cash-Fall Towers (fs1).\n"
     << "  Base: 5×3 · 30 lines · held coins · Collector → Coin Respin (live).\n"
     << "  Exactly 6 held coins → fs1 Cash-Fall (base only; CL optional; >6 fatal).\n"
-    << "  BB1 buys straight into fs1 (cost default 75× total bet).\n"
+    << "  BB1 buys into fs1 with the same 6-coin carry as a natural trigger (cost default 75×).\n"
     << "  Base Main1/Main2 reelsets authored; Respin/Bonus packs empty until asked.\n";
 }
 
