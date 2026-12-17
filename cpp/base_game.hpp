@@ -248,20 +248,52 @@ inline int lockTriggerCoinsAndCollectors(Board& g) {
 
 /**
  * Same 6-coin carry a natural base→fs1 entry would get.
- * Uses Main base-gen knobs (pCollector, coin placement, BASE_COIN_VALUE_W) with
- * coin count forced to exactly 6 — i.e. the conditional distribution given a
- * Cash-Fall trigger. No new weights. Collectors may land (optional, same as
- * base); only coins are carried into towers.
+ *
+ * Only the draws fs1 needs: optional Collector (Main pCollector + cell), then
+ * exactly 6 coins on empty cells (BASE_COIN_VALUE_W). Count is fixed — no
+ * coinCount weighted draw. No reelset id and no EM filler draws (those are
+ * unused once only coins are extracted into towers).
  */
 inline std::vector<CarryCoin> makeFs1EntryCarryLikeBaseTrigger(Rng& rng) {
   Config entryCfg = Config::forMode(SimMode::Main);
-  entryCfg.coinCountW = {{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0}}; // always 6
-  BoardGenResult gen = genBaseBoard(rng, entryCfg);
-  Board board = std::move(gen.board);
+  Board board = blankBoard(SymId::EM);
+
+  // Optional Collector — same as base; occupies a cell so coin placement matches
+  // the conditional trigger distribution. Not carried into towers.
+  if (rng.chance(entryCfg.pack.pCollector)) {
+    auto free = emptyCells(board);
+    if (!free.empty()) {
+      const auto& pos =
+          free[static_cast<size_t>(rng.nextInt(static_cast<int>(free.size())))];
+      Cell& cell = board[static_cast<size_t>(pos.first)][static_cast<size_t>(pos.second)];
+      cell.sym = SymId::CL;
+      cell.coinValue = 0.0;
+      cell.multHits = 0;
+      cell.rolledMult = 0;
+      cell.held = false;
+    }
+  }
+
+  // Fixed 6 coins — no pickCoinCount draw.
+  auto free = emptyCells(board);
+  int toPlace = HELD_BONUS_TRIGGER;
+  if (toPlace > static_cast<int>(free.size()))
+    toPlace = static_cast<int>(free.size());
+  rng.shuffle(free);
+  for (int i = 0; i < toPlace; ++i) {
+    const int c = free[static_cast<size_t>(i)].first;
+    const int r = free[static_cast<size_t>(i)].second;
+    Cell& cell = board[static_cast<size_t>(c)][static_cast<size_t>(r)];
+    cell.sym = SymId::CN;
+    cell.coinValue = pickBaseCoinCashValue(rng, entryCfg);
+    cell.multHits = 0;
+    cell.rolledMult = 0;
+    cell.held = false;
+  }
+
   const int heldCoins = lockTriggerCoinsAndCollectors(board);
   requireBaseBoardCoinCap(heldCoins);
   auto carry = extractCarryCoins(board);
-  // Forced count-6 gen should always yield exactly 6 held coins.
   if (static_cast<int>(carry.size()) != HELD_BONUS_TRIGGER) {
     throw std::logic_error(
         "bamboo-tower: BB1/base-entry carry must be exactly 6 coins");

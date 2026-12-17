@@ -725,6 +725,20 @@ let held={};          // "col-row" -> {value, hits} coin object, base game only
 let inBonus=false;
 let towers=[], reelSpinsLeft=[], reelDead=[];
 let pendingCollector=[]; // reel index -> a Collector landed there with nothing to collect, armed and waiting
+/** Per-reel special land history this bonus (Coll/Repl/Heart/Mult). Never decreases. */
+let fs1SpecialLanded=[];
+function emptyFs1SpecialLanded(){
+  return Array.from({length:REELS},()=>({collector:0, replicator:0, heart:0, mult:0}));
+}
+function noteFs1SpecialLand(col, roll){
+  col=clampFs1Col(col);
+  const c=fs1SpecialLanded[col];
+  if(!c) return;
+  if(roll==='COLL') c.collector++;
+  else if(roll==='REPL') c.replicator++;
+  else if(roll==='HEART') c.heart++;
+  else if(roll==='MULT') c.mult++;
+}
 let bonusTotal=0;
 let force=null;        // active cheat key
 let inBaseRespin=false; // true while the base-game coin respin feature is running
@@ -811,6 +825,24 @@ function defaultFs1CoinLandRatesForHeight(height){
 function defaultFs1CoinLandRateWByReel(){
   return TOWER_H.map(h=>defaultFs1CoinLandRatesForHeight(h));
 }
+/** Sequential special land-rate placeholders ≈ old roll-table marginals (C++ parity). */
+const FS1_PLACEHOLDER_COLL_RATE=0.0485;
+const FS1_PLACEHOLDER_REPL_RATE=0.0340;
+const FS1_PLACEHOLDER_HEART_RATE=0.0352;
+const FS1_PLACEHOLDER_MULT_RATE=0.0365;
+/** countLessThan brackets (same shape as coin-land); same rate in every bracket until retuned. */
+function defaultFs1SpecialLandRates(rate){
+  return [{countLessThan:1, rate},{countLessThan:2, rate},{countLessThan:3, rate},{countLessThan:4, rate}];
+}
+function defaultFs1SpecialLandRateWByReel(rate){
+  return TOWER_H.map(()=>defaultFs1SpecialLandRates(rate).map(b=>({countLessThan:b.countLessThan, rate:b.rate})));
+}
+function fs1SpecialLandRate(table, count){
+  if(count<0) count=0;
+  const t=table||[];
+  for(const b of t){ if(count<b.countLessThan) return b.rate; }
+  return t.length?t[t.length-1].rate:0;
+}
 function weightPackForMode(mode){
   const p={reelsetW:[], pCollector:0, hasBaseWeights:false, hasRespinWeights:false, hasFs1Weights:false};
   if(mode==='main'){
@@ -829,11 +861,12 @@ function weightPackForMode(mode){
   }
   if(mode==='main' || mode==='respin' || mode==='cashfall' || mode==='bb1'){
     p.hasFs1Weights=true;
-    // Per-reel copies of the shared authored defaults (behavior-preserving).
-    const rollRow=[35,3,2,2,2,52.8];
-    p.fs1RollW=fs1CopyRow(rollRow);
-    p.fs1CoinLandW=fs1CopyScalar(rollRow[0]); // legacy Coin slot; coin-first uses rate tables
+    p.fs1CoinLandW=fs1CopyScalar(35); // legacy
     p.fs1CoinLandRateW=defaultFs1CoinLandRateWByReel();
+    p.fs1CollectorLandRateW=defaultFs1SpecialLandRateWByReel(FS1_PLACEHOLDER_COLL_RATE);
+    p.fs1ReplicatorLandRateW=defaultFs1SpecialLandRateWByReel(FS1_PLACEHOLDER_REPL_RATE);
+    p.fs1HeartLandRateW=defaultFs1SpecialLandRateWByReel(FS1_PLACEHOLDER_HEART_RATE);
+    p.fs1MultLandRateW=defaultFs1SpecialLandRateWByReel(FS1_PLACEHOLDER_MULT_RATE);
     p.fs1CoinValueW=fs1CopyPairs(AUTH_FS1_COIN_VALUE_W);
     p.fs1MultValues=fs1CopyRow(MULT_VALUES);
   }
@@ -842,9 +875,12 @@ function weightPackForMode(mode){
 const MODE_PACK=weightPackForMode('main');
 const COIN_COUNT_W=MODE_PACK.coinCountW; // counts 0..6
 const RESPIN_COIN_COUNT_W=MODE_PACK.respinCoinCountW; // new coins per respin step 0..3
-const FS1_ROLL_W=MODE_PACK.fs1RollW; // [reel][sym] — non-coin weights after Bernoulli miss
 const FS1_COIN_LAND_W=MODE_PACK.fs1CoinLandW; // [reel] legacy
 const FS1_COIN_LAND_RATE_W=MODE_PACK.fs1CoinLandRateW; // [reel][{coinsLessThan,rateNormal,rateReduced}]
+const FS1_COLL_LAND_RATE_W=MODE_PACK.fs1CollectorLandRateW;
+const FS1_REPL_LAND_RATE_W=MODE_PACK.fs1ReplicatorLandRateW;
+const FS1_HEART_LAND_RATE_W=MODE_PACK.fs1HeartLandRateW;
+const FS1_MULT_LAND_RATE_W=MODE_PACK.fs1MultLandRateW;
 /** Low-win coin-land layer — Config::fs1LowWinThreshold / fs1LowWinCoinLandRate. */
 const FS1_LOW_WIN_THRESHOLD=7.5;
 const FS1_LOW_WIN_COIN_LAND_RATE=0.56;
@@ -877,36 +913,58 @@ function featureLandRate(col, coinsOnReel, normal, bankedWinX){
   }
   return 0.36;
 }
-/** Non-coin roll: Coll/Repl/Heart/Mult/Blank from fs1RollW[col] with Coin=0. */
-function pickFs1NonCoinRoll(col, towerEmpty){
+/**
+ * Land-rate bracket counts = times that special has already landed on this reel
+ * this bonus (round-long history). Never decreases mid-bonus. C++ parity.
+ */
+function fs1SpecialCountsOnReel(col){
   col=clampFs1Col(col);
-  const w=FS1_ROLL_W[col].slice();
-  w[0]=0; // drop Coin — renormalized by weightedIndex
-  if(towerEmpty){ w[2]=0; w[3]=0; } // Replicator=0, Heart=0 on empty (card)
-  let idx=weightedIndex(w);
-  if(idx<0) idx=5;
-  let roll=FS1_ROLL[idx];
-  if(roll==='COIN') roll='BLANK'; // defensive
-  if(roll==='REPL' && towerEmpty) roll='HEART';
-  return roll;
+  const c=(fs1SpecialLanded&&fs1SpecialLanded[col])?fs1SpecialLanded[col]
+    :{collector:0, replicator:0, heart:0, mult:0};
+  return {collector:c.collector|0, replicator:c.replicator|0, heart:c.heart|0, mult:c.mult|0};
+}
+/**
+ * Non-coin roll: sequential Bernoulli Coll → Repl → Heart → Mult (C++ parity).
+ * First hit wins; none → Blank. Gated symbols skip with no draw.
+ */
+function pickFs1NonCoinRoll(col, towerEmpty, anyDeadReel, counts, multEligible){
+  col=clampFs1Col(col);
+  if(anyDeadReel==null) anyDeadReel=true;
+  if(!counts) counts={collector:0, replicator:0, heart:0, mult:0};
+  if(multEligible==null) multEligible=!towerEmpty;
+  if(Math.random()<fs1SpecialLandRate(FS1_COLL_LAND_RATE_W[col], counts.collector)) return 'COLL';
+  if(!towerEmpty){
+    if(Math.random()<fs1SpecialLandRate(FS1_REPL_LAND_RATE_W[col], counts.replicator)) return 'REPL';
+  }
+  if(!towerEmpty && anyDeadReel){
+    if(Math.random()<fs1SpecialLandRate(FS1_HEART_LAND_RATE_W[col], counts.heart)) return 'HEART';
+  }
+  if(multEligible){
+    if(Math.random()<fs1SpecialLandRate(FS1_MULT_LAND_RATE_W[col], counts.mult)) return 'MULT';
+  }
+  return 'BLANK';
 }
 /**
  * One live-reel fs1 outcome (coin-first) — pickFs1StepRoll parity.
- * normal = spinsLeft<=1; reduced = spinsLeft>1. coinsOnReel = tower.length.
- * bankedWinX = pays already banked this bonus (×bet); default 0 for live play.
+ * After coin miss: sequential specials. counts/multEligible optional (defaults).
  */
-function pickFs1StepRoll(col, coinsOnReel, spinsLeft, towerEmpty, towerFull, bankedWinX){
+function pickFs1StepRoll(col, coinsOnReel, spinsLeft, towerEmpty, towerFull, bankedWinX, anyDeadReel, counts, multEligible){
   col=clampFs1Col(col);
   const normal=spinsLeft<=1;
   if(bankedWinX==null) bankedWinX=0;
+  if(anyDeadReel==null) anyDeadReel=true;
   const rate=featureLandRate(col, coinsOnReel, normal, bankedWinX);
   if(Math.random()<rate) return towerFull?'COLL':'COIN';
-  return pickFs1NonCoinRoll(col, towerEmpty);
+  return pickFs1NonCoinRoll(col, towerEmpty, anyDeadReel, counts, multEligible);
 }
 /** @deprecated Prefer pickFs1StepRoll. */
 function pickFs1Roll(col, towerEmpty, towerFull){
   const coins=towerFull?TOWER_H[clampFs1Col(col)]:(towerEmpty?0:1);
-  return pickFs1StepRoll(col, coins, /*spinsLeft=*/2, towerEmpty, towerFull, 0);
+  return pickFs1StepRoll(col, coins, /*spinsLeft=*/2, towerEmpty, towerFull, 0, true);
+}
+function anyFs1ReelDead(deadArr){
+  for(let i=0;i<(deadArr||[]).length;i++) if(deadArr[i]) return true;
+  return false;
 }
 
 /* RESPIN_COIN_VALUE_W lives on the mode pack above. */
@@ -1045,7 +1103,11 @@ function genBaseBoard(){
   return {board:b, collectorLanded, coinsPlaced:toPlace, reelset:rsId};
 }
 
-/** Same 6-coin entry a natural base→fs1 trigger gets (Main placement + BASE_COIN_VALUE_W). */
+/**
+ * Same 6-coin entry a natural base→fs1 trigger gets — C++ makeFs1EntryCarryLikeBaseTrigger.
+ * Only draws fs1 needs: optional Collector + exactly `n` coin cells/values.
+ * No coinCount weighted draw, no reelset id, no EM filler draws (EM stays EM).
+ */
 function genBaseBoardForcedCoinCount(n){
   const b=[];
   for(let c=0;c<REELS;c++){ b[c]=[]; for(let r=0;r<ROWS;r++) b[c][r]='EM'; }
@@ -1062,6 +1124,7 @@ function genBaseBoardForcedCoinCount(n){
       b[pos[0]][pos[1]]='COLL';
     }
   }
+  // Fixed count — skip the weighted coin-count draw.
   let coinCount=n|0;
   if(coinCount<0) coinCount=0;
   if(coinCount>HELD_BONUS_TRIGGER) coinCount=HELD_BONUS_TRIGGER;
@@ -1072,10 +1135,6 @@ function genBaseBoardForcedCoinCount(n){
     const c=free[i][0], r=free[i][1];
     b[c][r]='COIN';
     vals[c+'-'+r]=pickBaseCoinToken().value;
-  }
-  const rsId=pickReelsetId();
-  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
-    if(b[c][r]==='EM') b[c][r]=pickNormalFromReel(rsId, c);
   }
   return {board:b, coinsPlaced:toPlace, values:vals};
 }
@@ -2019,10 +2078,14 @@ async function sampleBaseForCheat(k){
 }
 
 /** Sample pickFs1StepRoll until `want` (post card transforms). */
-function sampleFs1RollWanted(want, col, coinsOnReel, spinsLeft, towerEmpty, towerFull, bankedWinX){
+function sampleFs1RollWanted(want, col, coinsOnReel, spinsLeft, towerEmpty, towerFull, bankedWinX, anyDeadReel){
   if(bankedWinX==null) bankedWinX=(bet>0?bonusTotal/bet:0);
+  if(anyDeadReel==null) anyDeadReel=anyFs1ReelDead(reelDead);
+  const counts=fs1SpecialCountsOnReel(col);
+  const tower=(towers&&towers[col])?towers[col]:[];
+  const multEligible=tower.some(co=>(co.hits|0)<MAX_MULT_HITS);
   for(let i=1;i<=CHEAT_SAMPLE_CAP;i++){
-    const roll=pickFs1StepRoll(col, coinsOnReel, spinsLeft, towerEmpty, towerFull, bankedWinX);
+    const roll=pickFs1StepRoll(col, coinsOnReel, spinsLeft, towerEmpty, towerFull, bankedWinX, anyDeadReel, counts, multEligible);
     if(roll===want) return {ok:true, attempts:i, roll};
   }
   return {ok:false, attempts:CHEAT_SAMPLE_CAP, roll:'BLANK'};
@@ -2212,6 +2275,7 @@ async function startBonus(){
   reelSpinsLeft=[3,3,3,3,3];
   reelDead=[false,false,false,false,false];
   pendingCollector=[false,false,false,false,false];
+  fs1SpecialLanded=emptyFs1SpecialLanded();
   bonusTotal=0;
   setMeters(0);
   await animateTowerCarryDrop();
@@ -2219,6 +2283,26 @@ async function startBonus(){
   document.getElementById('msg').classList.add('hot'); flare('big',1100);
   log(`<b>fs1 Cash-Fall started.</b> ${carryCount} coin(s) cascaded same-reel → lowest tower slots (values unchanged).`);
   await wait(400);
+
+  // Entry full-tower pays (L→R) before the first spin — C++ payFullTowersAtFs1Entry.
+  // Live or dead (all live at entry); banked bonusTotal feeds the low-win layer.
+  // Spin counters stay at 3 for all live reels.
+  let entryPaid=false;
+  for(let c=0;c<REELS;c++){
+    if(towers[c].length<TOWER_H[c]) continue;
+    const sum=towers[c].reduce((a,co)=>a+co.value,0);
+    const pay=sum*bet;
+    noteFs1Win(c, sum);
+    bonusTotal+=pay;
+    log(`Reel ${c+1}: <b>entry tower full</b> — collected ${R2(sum)}× → ${R2(pay)} before spins start.`);
+    vfxTowerPay(c,'fill');
+    towers[c]=[];
+    entryPaid=true;
+  }
+  if(entryPaid){
+    renderReelCounters(); renderBoard(); setMeters(bonusTotal);
+    await wait(500);
+  }
 
   while(reelDead.some(d=>!d)){
     if(fs1Trace) fs1Trace.steps++;
@@ -2312,6 +2396,8 @@ async function bonusStep(){
     const spinsLeft=reelSpinsLeft[c];
     const towerEmpty=coinsOnReel===0;
     const towerFull=coinsOnReel>=TOWER_H[c];
+    // Heart gate: deaths as of this reel's roll (earlier same-step deaths count).
+    const anyDead=anyFs1ReelDead(reelDead);
     let usedCheat=false;
 
     if(forced==='towerfill' && !cheatConsumed && c===firstLive){
@@ -2319,7 +2405,7 @@ async function bonusStep(){
       let attempts=0, coins=0;
       while(towers[c].length<TOWER_H[c] && attempts<CHEAT_SAMPLE_CAP){
         const n=towers[c].length;
-        const s=sampleFs1RollWanted('COIN', c, n, reelSpinsLeft[c], n===0, n>=TOWER_H[c]);
+        const s=sampleFs1RollWanted('COIN', c, n, reelSpinsLeft[c], n===0, n>=TOWER_H[c], null, anyFs1ReelDead(reelDead));
         attempts+=s.attempts;
         if(!s.ok) break;
         towers[c].push({value:pickFs1CoinValue(c),hits:0});
@@ -2328,33 +2414,33 @@ async function bonusStep(){
       logCheatSample(forced, attempts, coins>0);
       landed=coins>0; noted='COIN'; usedCheat=true; cheatConsumed=true;
     } else if(forced==='bonuscollector' && !cheatConsumed && c===collTarget && collTarget>=0){
-      const s=sampleFs1RollWanted('COLL', c, coinsOnReel, spinsLeft, towerEmpty, towerFull);
+      const s=sampleFs1RollWanted('COLL', c, coinsOnReel, spinsLeft, towerEmpty, towerFull, null, anyDead);
       logCheatSample(forced, s.attempts, s.ok);
       if(s.ok){ special='COLL'; noted='COLL'; }
       else { noted='BLANK'; }
       usedCheat=true; cheatConsumed=true;
     } else if(forced==='bonuscollectorhold' && !cheatConsumed && c===holdTarget && holdTarget>=0){
-      const s=sampleFs1RollWanted('COLL', c, 0, spinsLeft, true, false);
+      const s=sampleFs1RollWanted('COLL', c, 0, spinsLeft, true, false, null, anyDead);
       logCheatSample(forced, s.attempts, s.ok);
       if(s.ok){ special='COLL'; noted='COLL'; }
       else { noted='BLANK'; }
       usedCheat=true; cheatConsumed=true;
     } else if(forced==='bonusreplicator' && !cheatConsumed && c===replTarget && replTarget>=0){
-      const s=sampleFs1RollWanted('REPL', c, coinsOnReel, spinsLeft, false, towerFull);
+      const s=sampleFs1RollWanted('REPL', c, coinsOnReel, spinsLeft, false, towerFull, null, anyDead);
       logCheatSample(forced, s.attempts, s.ok);
       if(s.ok){ special='REPL'; noted='REPL'; }
       else { noted='BLANK'; }
       usedCheat=true; cheatConsumed=true;
     } else if(forced==='bonusheart' && !cheatConsumed && c===heartTarget && heartTarget>=0 && !heartUsed){
-      const s=sampleFs1RollWanted('HEART', c, coinsOnReel, spinsLeft, towerEmpty, towerFull);
+      const s=sampleFs1RollWanted('HEART', c, coinsOnReel, spinsLeft, towerEmpty, towerFull, null, anyDead);
       logCheatSample(forced, s.attempts, s.ok);
       if(s.ok){ special='HEART'; heartUsed=true; noted='HEART'; }
       else { noted='BLANK'; }
       usedCheat=true; cheatConsumed=true;
     } else if(forced==='bonusmult' && !cheatConsumed && c===multTarget && multTarget>=0){
-      const s=sampleFs1RollWanted('MULT', c, coinsOnReel, spinsLeft, towerEmpty, towerFull);
+      const s=sampleFs1RollWanted('MULT', c, coinsOnReel, spinsLeft, towerEmpty, towerFull, null, anyDead);
       logCheatSample(forced, s.attempts, s.ok);
-      if(s.ok){ special='MULT'; multRolled=pickFs1MultValue(c); noted='MULT'; }
+      if(s.ok){ special='MULT'; noted='MULT'; }
       else { noted='BLANK'; }
       usedCheat=true; cheatConsumed=true;
     }
@@ -2362,16 +2448,27 @@ async function bonusStep(){
     if(!usedCheat){
       // Coin-first: Bernoulli featureLandRate (low-win override uses banked ×bet).
       const bankedWinX=bet>0?bonusTotal/bet:0;
-      const roll=pickFs1StepRoll(c, coinsOnReel, spinsLeft, towerEmpty, towerFull, bankedWinX);
+      const counts=fs1SpecialCountsOnReel(c);
+      const multEligible=towers[c].some(co=>(co.hits|0)<MAX_MULT_HITS);
+      const roll=pickFs1StepRoll(c, coinsOnReel, spinsLeft, towerEmpty, towerFull, bankedWinX, anyDead, counts, multEligible);
       noted=roll;
       if(roll==='COIN'){ towers[c].push({value:pickFs1CoinValue(c),hits:0}); landed=true; }
       else if(roll==='COLL'){ special='COLL'; }
       else if(roll==='REPL'){ special='REPL'; }
       else if(roll==='HEART'){ special='HEART'; }
-      else if(roll==='MULT'){ special='MULT'; multRolled=pickFs1MultValue(c); }
+      else if(roll==='MULT'){ special='MULT'; }
       // BLANK → landed false, special null → counter -1
     }
     noteFs1Roll(c, noted);
+    // Land history uses pre-roll counts above; Coin-on-full → COLL counts as Collector.
+    noteFs1SpecialLand(c, noted);
+
+    // Mult: value draw only when ≥1 eligible coin (C++ parity). Done before
+    // flash so the UI can show the rolled mult; target draw stays at resolve.
+    if(special==='MULT' && multRolled==null){
+      const eligPre=towers[c].filter(co=>co.hits<MAX_MULT_HITS);
+      if(eligPre.length) multRolled=pickFs1MultValue(c);
+    }
 
     // show the incoming special symbol on its reel for a beat before it acts,
     // so a Collector / Replicator / Heart / Multiplier landing is actually
@@ -2433,15 +2530,15 @@ async function bonusStep(){
       }
       landed=true;
     } else if(special==='MULT'){
-      // boosts one random eligible coin already sitting in this reel's tower
-      // (each coin capped at MAX_MULT_HITS) and resets this reel's spin
-      // counter, same as landing a coin
-      const coin=boostRandomCoin(towers[c]);
-      if(coin){
+      // Value already drawn above when eligible; target draw only if so.
+      // No eligible → no R6/R7 draws; counter still resets.
+      const eligible=towers[c].filter(co=>co.hits<MAX_MULT_HITS);
+      if(multRolled!=null && eligible.length){
+        const coin=rnd(eligible);
         coin.value=R2N(coin.value*multRolled); coin.hits++;
         log(`Reel ${c+1}: <b>${multRolled}× Multiplier</b> boosted a coin to ${coin.value}× (hit ${coin.hits}/${MAX_MULT_HITS}) — resets to 3 spins.`);
       } else {
-        log(`Reel ${c+1}: <b>${multRolled}× Multiplier</b> landed — no eligible coin to boost, resets to 3 spins.`);
+        log(`Reel ${c+1}: <b>Multiplier</b> landed — no eligible coin to boost, resets to 3 spins.`);
       }
       landed=true;
     }
@@ -2470,24 +2567,27 @@ async function bonusStep(){
     }
   }
 
-  // coins stay exactly where they land — nothing is collected mid-fill. Only
-  // once a reel's tower has no empty spaces left does it pay out, so show the
-  // full tower on screen for a beat before sweeping it. DEAD reels are excluded
-  // here on purpose: a Replicator can still push copies onto an inactive reel's
-  // tower and fill it, but that payout is held until the reel is revived by a
-  // Heart — it does not fire on its own just because the tower happens to fill.
+  // Full-tower collect for every reel at capacity (live or dead). Replicator can
+  // fill a dead tower; it must pay immediately at end of step — not wait for Heart.
+  // Dead reels stay dead and empty after collect. C++ payAllFullTowers parity.
   renderReelCounters(); renderBoard(); setMeters(bonusTotal);
   const justFilled=[];
-  for(let c=0;c<REELS;c++) if(!reelDead[c] && towers[c].length>=TOWER_H[c]) justFilled.push(c);
+  for(let c=0;c<REELS;c++) if(towers[c].length>=TOWER_H[c]) justFilled.push(c);
   if(justFilled.length){
     justFilled.forEach(c=>vfxTowerPay(c,'fill'));
     await wait(500);
     for(const c of justFilled){
       const sum=towers[c].reduce((a,co)=>a+co.value,0);
       const pay=sum*bet; noteFs1Win(c, sum); bonusTotal+=pay;
-      log(`Reel ${c+1}: <b>tower full</b> — all coins collected, ${R2(sum)}× → ${R2(pay)}.`);
+      const deadTag=reelDead[c]?' (dead reel)':'';
+      log(`Reel ${c+1}: <b>tower full</b>${deadTag} — all coins collected, ${R2(sum)}× → ${R2(pay)}.`);
       towers[c]=[];
+      // pendingCollector cleared implicitly by empty tower; stay dead if dead
     }
+  }
+  for(let c=0;c<REELS;c++){
+    if(towers[c].length>=TOWER_H[c])
+      throw new Error('bamboo-tower: full tower left uncollected after bonusStep reel '+(c+1));
   }
   renderReelCounters(); renderBoard(); setMeters(bonusTotal);
 }
@@ -2507,7 +2607,7 @@ const CHEATS=[
   {k:'bonuscollector', lab:'Bonus Collector', tip:'Sample until COLL on a live reel.'},
   {k:'bonuscollectorhold', lab:'Held Collector', tip:'Sample until COLL on an empty live reel.'},
   {k:'bonusreplicator', lab:'Bonus Replicator', tip:'Sample until REPL on a reel that holds coins.'},
-  {k:'bonusheart', lab:'Bonus Heart', tip:'Sample until HEART on a live reel.'},
+  {k:'bonusheart', lab:'Bonus Heart', tip:'Sample until HEART on a live reel (needs ≥1 dead reel).'},
   {k:'bonusmult', lab:'Bonus Multiplier', tip:'Sample until MULT on a live reel.'},
 ];
 function renderCheats(){
@@ -2741,14 +2841,14 @@ function renderCard(){
   <div class="card blueprint"><h3>Cash-Fall bonus</h3>
     <div class="bp"><h4>How you enter</h4>
       <div class="flow"><span class="chip">${HELD_BONUS_TRIGGER} coins on base</span><span class="arrow">→</span><span class="chip">Drop into towers</span><span class="arrow">→</span><span class="chip">3 spins each</span></div>
-      <p>Only from a base spin with <b>${HELD_BONUS_TRIGGER}</b> coins — never from Coin Respin. Each reel starts with <b>3</b> spins. The bonus win starts at 0.</p>
+      <p>Only from a base spin with <b>${HELD_BONUS_TRIGGER}</b> coins — never from Coin Respin. Each reel starts with <b>3</b> spins. If a tower is already full from the carried coins, it pays and empties <b>before</b> the first spin (left to right). The bonus win starts at 0, then those entry collects bank first.</p>
     </div>
     <div class="bp"><h4>Spin lives</h4>
       <p>Every reel has its own counter. Coin, Collector, Heart, or Multiplier resets that reel to 3. Blank subtracts 1. Replicator leaves the counter alone. At 0 the reel dies and freezes until a Heart brings it back (only if that tower still holds coins).</p>
     </div>
     <div class="bp"><h4>Landing coins — early boost</h4>
       <p>Each live reel first checks whether a <b>coin</b> lands. While the bonus has banked less than <b>${FS1_LOW_WIN_THRESHOLD}×</b> your total bet, coins land more often (~<b>${lowWinPct}%</b> chance). Once the banked win reaches <b>${FS1_LOW_WIN_THRESHOLD}×</b>, ordinary coin chances return (a bit higher when a reel is nearly out of spins). If the tower is already full, a successful coin check becomes a Collector instead.</p>
-      <p>If no coin lands, the reel can still show Collector, Replicator, Heart, Multiplier, or Blank. Empty towers will not show Heart or Replicator.</p>
+      <p>If no coin lands, the reel tries specials one at a time — Collector, then Replicator, then Heart, then Multiplier — each with its own chance that can depend on how many times that feature has already <b>landed on that reel this bonus</b> (counts only go up; collecting, dying, or emptying a tower does not reset them). The first success wins; if none succeed, the reel shows Blank. Empty towers skip Replicator and Heart. Heart also needs at least one dead reel. Multiplier is skipped when no coin on the reel can still be boosted.</p>
     </div>
     <div class="bp"><h4>What the specials do</h4>
       <table class="spec">
@@ -2756,8 +2856,8 @@ function renderCard(){
         <tr><td>Coin</td><td>Stacks in the next empty slot (${fs1CoinMin}×–${fs1CoinMax}× bet). Full tower → acts as Collector.</td><td>Back to 3</td></tr>
         <tr><td>Collector</td><td>Pays that tower’s coins × bet and empties it. On an empty tower it waits and pays when a coin arrives.</td><td>Back to 3</td></tr>
         <tr><td>Replicator</td><td>Copies some bottom coins into the other towers (including dead ones).</td><td>Unchanged</td></tr>
-        <tr><td>Heart</td><td>Revives one dead reel that still has coins, giving it 3 spins.</td><td>Back to 3</td></tr>
-        <tr><td>Multiplier</td><td>${multMin}×–${multMax}× on one eligible coin in that tower (max ${MAX_MULT_HITS} boosts per coin).</td><td>Back to 3</td></tr>
+        <tr><td>Heart</td><td>Only while ≥1 reel is dead. Revives one dead reel that still has coins, giving it 3 spins. If every dead reel is empty, Heart can still land but revives nothing.</td><td>Back to 3</td></tr>
+        <tr><td>Multiplier</td><td>If the tower has an eligible coin, rolls ${multMin}×–${multMax}× onto one of them (max ${MAX_MULT_HITS} boosts per coin). With none eligible, nothing is boosted.</td><td>Back to 3</td></tr>
         <tr><td>Blank</td><td>Nothing lands. At 0 spins the reel dies.</td><td>−1</td></tr>
       </table>
     </div>
@@ -2769,9 +2869,9 @@ function renderCard(){
     </div>
     <div class="bp"><h4>Worth knowing</h4>
       <ul>
-        <li>Dead reels can still receive copied coins; they only pay after a Heart revives them.</li>
-        <li>A waiting Collector on a dead reel waits for that revive before it can pay.</li>
-        <li>A Heart from a reel on the left can revive a reel that then also plays in the same step.</li>
+        <li>Dead reels can still receive copied coins. If a tower fills (live or dead), it pays and empties immediately — dead reels stay dead but empty.</li>
+        <li>A waiting Collector on a dead reel waits for that revive before it can pay (unless the tower fills first).</li>
+        <li>A Heart from a reel on the left can revive a reel that then also plays in the same step. Heart only revives dead reels that still hold coins.</li>
       </ul>
     </div>
   </div>
@@ -3385,6 +3485,15 @@ function simPlayFs1(carry, capX){
   const spinsLeft=[3,3,3,3,3];
   const dead=[false,false,false,false,false];
   const pending=[false,false,false,false,false];
+  const specialLanded=emptyFs1SpecialLanded();
+  const noteLand=(col, roll)=>{
+    const s=specialLanded[col];
+    if(!s) return;
+    if(roll==='COLL') s.collector++;
+    else if(roll==='REPL') s.replicator++;
+    else if(roll==='HEART') s.heart++;
+    else if(roll==='MULT') s.mult++;
+  };
   const sumTower=t=>t.reduce((a,coin)=>a+coin.value,0);
   const payTower=c=>{
     const x=sumTower(towers[c]);
@@ -3393,6 +3502,11 @@ function simPlayFs1(carry, capX){
     return x;
   };
   let paid=0;
+  // Entry full-tower pays before spins (live or dead) — C++ payFullTowersAtFs1Entry.
+  // No special land (not a roll).
+  for(let c=0;c<REELS;c++){
+    if(towers[c].length>=TOWER_H[c]) paid+=payTower(c);
+  }
   let steps=0;
   while(dead.some(d=>!d) && steps<100000){
     steps++;
@@ -3401,7 +3515,13 @@ function simPlayFs1(carry, capX){
       const coinsOnReel=towers[c].length;
       const towerEmpty=coinsOnReel===0;
       const towerFull=coinsOnReel>=TOWER_H[c];
-      const roll=pickFs1StepRoll(c, coinsOnReel, spinsLeft[c], towerEmpty, towerFull, paid);
+      const anyDead=anyFs1ReelDead(dead);
+      const sl=specialLanded[c];
+      const counts={collector:sl.collector|0, replicator:sl.replicator|0,
+        heart:sl.heart|0, mult:sl.mult|0};
+      const multEligible=towers[c].some(co=>(co.hits|0)<MAX_MULT_HITS);
+      const roll=pickFs1StepRoll(c, coinsOnReel, spinsLeft[c], towerEmpty, towerFull, paid, anyDead, counts, multEligible);
+      noteLand(c, roll); // Coin-on-full → COLL counts as Collector land
       let landed=false, special=null, multRolled=null;
       if(roll==='COIN'){
         if(towers[c].length<TOWER_H[c]) towers[c].push({value:pickFs1CoinValue(c), hits:0});
@@ -3409,7 +3529,7 @@ function simPlayFs1(carry, capX){
       } else if(roll==='COLL') special='COLL';
       else if(roll==='REPL') special='REPL';
       else if(roll==='HEART') special='HEART';
-      else if(roll==='MULT'){ special='MULT'; multRolled=pickFs1MultValue(c); }
+      else if(roll==='MULT'){ special='MULT'; }
       if(special==='COLL'){
         if(towers[c].length===0) pending[c]=true;
         else paid+=payTower(c);
@@ -3435,8 +3555,12 @@ function simPlayFs1(carry, capX){
         }
         landed=true;
       } else if(special==='MULT'){
-        const coin=boostRandomCoin(towers[c]);
-        if(coin){ coin.value=R2N(coin.value*multRolled); coin.hits++; }
+        const eligible=towers[c].filter(co=>co.hits<MAX_MULT_HITS);
+        if(eligible.length){
+          multRolled=pickFs1MultValue(c);
+          const coin=rnd(eligible);
+          coin.value=R2N(coin.value*multRolled); coin.hits++;
+        }
         landed=true;
       }
       if(landed) spinsLeft[c]=3;
@@ -3449,8 +3573,13 @@ function simPlayFs1(carry, capX){
         spinsLeft[c]=3;
       }
     }
+    // Full towers: live or dead (C++ payAllFullTowers).
     for(let c=0;c<REELS;c++){
-      if(!dead[c] && towers[c].length>=TOWER_H[c]) paid+=payTower(c);
+      if(towers[c].length>=TOWER_H[c]) paid+=payTower(c);
+    }
+    for(let c=0;c<REELS;c++){
+      if(towers[c].length>=TOWER_H[c])
+        throw new Error('bamboo-tower: full tower left uncollected after simPlayFs1 step');
     }
     if(capX>0 && paid>=capX){ paid=capX; break; }
   }

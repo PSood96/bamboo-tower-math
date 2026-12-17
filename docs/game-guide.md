@@ -161,8 +161,8 @@ On `Config` (`cpp/config.hpp`):
 | `fs1CoinLandRateW[5]` | brackets × 5 | Per-reel coin-first Bernoulli rates by coins-on-reel (`coinsLessThan` 1..H then H+1) and normal (`spinsLeft≤1`) / reduced (`>1`). |
 | `fs1LowWinThreshold` | `7.5` | While banked fs1 pays (×bet) are &lt; this, coin-land uses `fs1LowWinCoinLandRate` instead of brackets. `≤0` disables. |
 | `fs1LowWinCoinLandRate` | `0.56` | Coin-land Bernoulli rate while under `fs1LowWinThreshold`. |
-| `fs1CoinLandW[5]` | `35` × 5 | Legacy Coin-slot weight (non-coin rolls force Coin=0). |
-| `fs1RollW[5][6]` | `{35,3,2,2,2,52.8}` × 5 | Per-reel Coll/Repl/Heart/Mult/Blank (Coin slot ignored after Bernoulli miss). Heights 3/4/5/6/7. |
+| `fs1CoinLandW[5]` | `35` × 5 | Legacy Coin-slot weight (unused by coin-first). |
+| `fs1*LandRateW` (Coll/Repl/Heart/Mult) | sequential placeholders ≈ 0.0485 / 0.0340 / 0.0352 / 0.0365 | Per-reel brackets by **lands this bonus** (`countLessThan`); first hit wins. |
 | `fs1CoinValueW[5]` | `FS1_COIN_VALUE_W()` × 5 | Per-reel fs1 landed-coin cash table. |
 | `fs1MultValues[5]` | `MULT_VALUES()` × 5 | Per-reel fs1 multiplier values. |
 
@@ -193,7 +193,7 @@ On `Config` (`cpp/config.hpp`):
 | Respin | empty `reelsetW`, `pCollector` 0.075, plus the same base, coin-respin, and fs1 tables (this mode still plays a base round) |
 | CashFall / BB1 | empty `reelsetW`, `pCollector` left at 0, plus fs1 tables (`fs1CoinLandRateW`, `fs1CoinValueW`, …) |
 
-Base tables on the pack: `coinCountW` `{610,250,100,25,15,10,6}`, `baseCoinValueW`, `baseMultValues`. Coin-respin tables: `respinCoinCountW` `{50,10,4,1}`, `respinCoinValueW`, `respinMultValues`. fs1 tables are **per tower reel** (5 copies of the shared defaults initially): `fs1CoinLandRateW[col]`, `fs1RollW[col]`, `fs1CoinLandW[col]` (legacy), `fs1CoinValueW[col]`, `fs1MultValues[col]`. Live values come from the mode pack.
+Base tables on the pack: `coinCountW` `{610,250,100,25,15,10,6}`, `baseCoinValueW`, `baseMultValues`. Coin-respin tables: `respinCoinCountW` `{50,10,4,1}`, `respinCoinValueW`, `respinMultValues`. fs1 tables are **per tower reel**: `fs1CoinLandRateW[col]`, sequential special land-rate brackets (`fs1CollectorLandRateW` / `Replicator` / `Heart` / `Mult`), `fs1CoinLandW[col]` (legacy), `fs1CoinValueW[col]`, `fs1MultValues[col]`. Live values come from the mode pack.
 
 ### 4.4 Base reelsets (Main1 / Main2)
 
@@ -392,11 +392,12 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 - **Carry-over:** the **same 6 base coins**, **same reel**, **cascade/fall** into the **lowest empty** tower slots (bottom→top seed order). **Values + mult hits unchanged**.
 - Per-reel tower capacities `TOWER_H = {3,4,5,6,7}`; board grows to 7 rows.
 - Each live reel starts with **3** spins (`bonusReelSpins`).
-- Per-step (L→R): coin-first roll → resolve; then armed collectors; then full-tower pays.
-- **Coin-first:** Bernoulli `featureLandRate(col, coinsOnThatReel, normal=spinsLeft≤1, bankedWinX)`. While banked collector/full-tower pays this bonus (`bankedWinX`, ×bet) are **&lt; `fs1LowWinThreshold` (7.5)**, rate = **`fs1LowWinCoinLandRate` (0.56)** for every reel. Once banked ≥ 7.5, use `fs1CoinLandRateW[col]` brackets (`coinsLessThan` 1..H then H+1; authored **0.312** normal / **0.285** reduced). Success + room → Coin; success + full → Collector. Else non-coin from `fs1RollW[col]` with Coin weight 0 (Coll/Repl/Heart/Mult/Blank). Empty tower: Heart=0 & Replicator=0.
-- Coin cash: `pickFs1CoinValue(col)` (that reel’s cash table). Mult: `fs1MultValues[col]`; max **3** hits/coin.
+- **Entry full towers:** after seed, any already-full tower pays and empties **before** the first spin (L→R, same as mid-bonus full-tower). Counts into banked `paidX` (low-win layer). Natural + BB1 share `playFs1`.
+- Per-step (L→R): coin-first roll → resolve; then armed collectors (live); then **full-tower pays on every reel (live or dead)**. Dead full towers do **not** wait for Heart — they pay, empty, and stay dead.
+- **Coin-first:** Bernoulli `featureLandRate(col, coinsOnThatReel, normal=spinsLeft≤1, bankedWinX)`. While banked collector/full-tower pays this bonus (`bankedWinX`, ×bet) are **&lt; `fs1LowWinThreshold` (7.5)**, rate = **`fs1LowWinCoinLandRate` (0.56)** for every reel. Once banked ≥ 7.5, use `fs1CoinLandRateW[col]` brackets (`coinsLessThan` 1..H then H+1; authored **0.312** normal / **0.285** reduced). Success + room → Coin; success + full → Collector (**counts as a Collector land** for special history). Else sequential Bernoulli Coll → Repl → Heart → Mult from per-reel **round-long land-count** brackets (times that special has already landed on that reel this bonus; never decrease; entry full-tower pays do not land). First hit wins; else Blank. Gated symbols skip with no draw: empty tower skips Repl/Heart; no dead reel skips Heart; no eligible Mult skips Mult.
+- Coin cash: `pickFs1CoinValue(col)` (that reel’s cash table). Mult: `fs1MultValues[col]` value + target draws **only when** the reel has ≥1 eligible coin (`hits < maxMultHits`); otherwise Mult still resets the counter with no RNG. Max **3** hits/coin.
 - End: all reels dead → **leftover tower coins forfeited** (no closing collect).
-- **BB1:** buys into fs1 with the **same 6-coin carry** as a natural base trigger (`makeFs1EntryCarryLikeBaseTrigger`: Main placement + `BASE_COIN_VALUE_W`, count forced to 6); `bb1CostX = **75**` (stake = 75 × total bet). BB1 RTP/HF/variance use that stake as the denominator.
+- **BB1:** buys into fs1 with the **same 6-coin carry** as a natural base trigger (`makeFs1EntryCarryLikeBaseTrigger`: optional Collector + exactly 6 coin cells/`BASE_COIN_VALUE_W` only — **no** coinCount draw, **no** reelset/EM fills); `bb1CostX = **75**` (stake = 75 × total bet). BB1 RTP/HF/variance use that stake as the denominator.
 
 **Card vs proto disagreements / open items** (reported, not invented):
 
@@ -406,6 +407,7 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 | Bonus RTP aim | ~66% of total | Proto comment historically ~46% bucket |
 | Coin on full tower | → Collector | Older cumulative roll could no-op; **engine follows card** |
 | Empty-tower Heart/Repl | both 0% | Older proto zeroed Repl only; **engine follows card** |
+| Heart with all reels live | (unspecified) | Heart weight 0 until ≥1 reel is dead |
 | Coin / Mult value sets | “0.2x–50x” / “2x–8x” | `FS1_COIN_VALUE_W` / `MULT_VALUES` lists |
 | BB1 cost | — | **75×** total bet (user-set) |
 
@@ -498,7 +500,7 @@ open proto/coin-collector-cashfall-proto7-visual.html
 | `cpp/sim.hpp` | `playSpin`, `runSim`, CSV report + HF / variance summary |
 | `cpp/main.cpp` | CLI |
 | `cpp/test_bamboo_tower.cpp` | Sanity harness |
-| `proto/bamboo-tower.html` | Live visual proto (v0.0.2) — cheats rejection-sample real `genBaseBoard` / `fs1RollW` |
+| `proto/bamboo-tower.html` | Live visual proto (v0.0.2) — cheats rejection-sample real `genBaseBoard` / `pickFs1StepRoll` |
 | `proto/coin-collector-cashfall-proto7-visual.html` | Design reference |
 | `docs/bamboo-tower-base-notes.md` | Short status notes |
 

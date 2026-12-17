@@ -368,27 +368,16 @@ inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
  */
 inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 170.0}, {0.5, 170.0}, {1.0, 100.0}, {2.0, 100.0}, {3.0, 50.0},
+    {0.2, 180.0}, {0.5, 180.0}, {1.0, 100.0}, {2.0, 100.0}, {3.0, 50.0},
     {5.0, 50.0}, {8.0, 50.0}, {15.0, 25.0}, {25.0, 10.0}, {50.0, 5.0}, {75.0, 2.0}, {100.0, 1.0},
   };
   return v;
 }
 
 /**
- * fs1 / Cash-Fall roll weights for one reel (card Blueprint D — hand-set placeholder).
- * Order: Coin, Collector, Replicator, Heart, Multiplier, Blank.
- * Card: 43% / 4% / 3% / 3% / 3% / 44%. Stored as those relative weights.
- * NOT a reel-strip weight table. Do not retune unless asked.
- *
- * Live config stores these **per column** (TOWER_H 3/4/5/6/7). Each of the 5
- * reels starts as a copy of this row so per-reel odds can be authored later
- * without changing current behaviour.
+ * fs1 outcome labels (stats / switch). Not a weight table — specials use
+ * per-symbol Bernoulli land-rate brackets (see Fs1SpecialLandRateBracket).
  */
-inline std::array<double, 6> defaultFs1RollW() {
-  return {{35.0, 3.0, 2.0, 2.0, 2.0, 52.8}};
-}
-
-/** Indices into one reel's fs1RollW row / defaultFs1RollW(). */
 enum class Fs1Roll {
   Coin = 0,
   Collector = 1,
@@ -399,8 +388,6 @@ enum class Fs1Roll {
   COUNT = 6
 };
 
-using Fs1RollRow = std::array<double, 6>;
-using Fs1RollByReel = std::array<Fs1RollRow, COLS>;
 using Fs1ScalarByReel = std::array<double, COLS>;
 using Fs1CoinValueByReel =
     std::array<std::vector<std::pair<double, double>>, COLS>;
@@ -412,19 +399,62 @@ inline int clampFs1Col(int col) {
   return col;
 }
 
-/** Five copies of defaultFs1RollW() — one row per tower reel. */
-inline Fs1RollByReel defaultFs1RollWByReel() {
-  Fs1RollByReel out{};
-  const Fs1RollRow row = defaultFs1RollW();
-  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = row;
+/** Legacy Coin-slot scalar (unused by coin-first); keep a fixed placeholder. */
+inline Fs1ScalarByReel defaultFs1CoinLandWByReel() {
+  Fs1ScalarByReel out{};
+  out.fill(35.0);
   return out;
 }
 
-inline Fs1ScalarByReel defaultFs1CoinLandWByReel() {
-  Fs1ScalarByReel out{};
-  out.fill(defaultFs1RollW()[static_cast<size_t>(Fs1Roll::Coin)]);
+/**
+ * Per-reel special-symbol land rate bracket (after coin-land miss).
+ * Apply first bracket where featureCountOnReel < countLessThan (same shape as
+ * coin-land brackets). Sequential order: Collector → Replicator → Heart → Mult;
+ * first hit wins; none → Blank. Editable — do not invent final math.
+ */
+struct Fs1SpecialLandRateBracket {
+  int countLessThan = 0;
+  double rate = 0.0;
+  bool operator==(const Fs1SpecialLandRateBracket& o) const {
+    return countLessThan == o.countLessThan && rate == o.rate;
+  }
+  bool operator!=(const Fs1SpecialLandRateBracket& o) const { return !(*this == o); }
+};
+
+using Fs1SpecialLandRateTable = std::vector<Fs1SpecialLandRateBracket>;
+using Fs1SpecialLandRateByReel = std::array<Fs1SpecialLandRateTable, COLS>;
+
+/**
+ * Placeholder sequential rates ≈ old fs1RollW{35,3,2,2,2,52.8} renormalized
+ * without Coin, converted to conditional Bernoulli (Coll/Repl/Heart/Mult).
+ * Same rate in every count bracket until the user rebalances.
+ */
+inline Fs1SpecialLandRateTable defaultFs1SpecialLandRates(double rate) {
+  // Brackets: count <1, <2, <3, <4 (else uses last).
+  return {{1, rate}, {2, rate}, {3, rate}, {4, rate}};
+}
+
+inline Fs1SpecialLandRateByReel defaultFs1SpecialLandRateWByReel(double rate) {
+  Fs1SpecialLandRateByReel out{};
+  const auto table = defaultFs1SpecialLandRates(rate);
+  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
   return out;
 }
+
+inline double fs1SpecialLandRate(const Fs1SpecialLandRateTable& table, int count) {
+  if (count < 0) count = 0;
+  for (const auto& b : table) {
+    if (count < b.countLessThan) return b.rate;
+  }
+  if (!table.empty()) return table.back().rate;
+  return 0.0;
+}
+
+// Sequential placeholders (≈ old non-coin marginals).
+inline constexpr double kFs1PlaceholderCollectorRate = 0.0485;
+inline constexpr double kFs1PlaceholderReplicatorRate = 0.0340;
+inline constexpr double kFs1PlaceholderHeartRate = 0.0352;
+inline constexpr double kFs1PlaceholderMultRate = 0.0365;
 
 inline Fs1CoinValueByReel defaultFs1CoinValueWByReel() {
   Fs1CoinValueByReel out{};
@@ -449,8 +479,8 @@ inline Fs1MultByReel defaultFs1MultValuesByReel() {
  */
 struct Fs1CoinLandRateBracket {
   int coinsLessThan = 0;
-  double rateNormal = 0.38;   // spinsLeft <= 1
-  double rateReduced = 0.35;  // spinsLeft > 1
+  double rateNormal = 0.37;   // spinsLeft <= 1
+  double rateReduced = 0.34;  // spinsLeft > 1
   bool operator==(const Fs1CoinLandRateBracket& o) const {
     return coinsLessThan == o.coinsLessThan && rateNormal == o.rateNormal &&
            rateReduced == o.rateReduced;
@@ -466,9 +496,9 @@ inline Fs1CoinLandRateTable defaultFs1CoinLandRatesForHeight(int height) {
   Fs1CoinLandRateTable t;
   t.reserve(static_cast<size_t>(height + 1));
   for (int k = 1; k <= height; ++k)
-    t.push_back(Fs1CoinLandRateBracket{k, 0.312, 0.285});
+    t.push_back(Fs1CoinLandRateBracket{k, 0.298, 0.28});
   // else bucket (coinsOnReel >= height, i.e. full tower)
-  t.push_back(Fs1CoinLandRateBracket{height + 1, 0.312, 0.285});
+  t.push_back(Fs1CoinLandRateBracket{height + 1, 0.298, 0.28});
   return t;
 }
 
@@ -499,13 +529,17 @@ struct ModeWeightPack {
   std::vector<std::pair<double, double>> respinCoinValueW;
   std::vector<int> respinMultValues;
   /** Per-reel fs1 tables (index = tower column 0..4). */
-  Fs1RollByReel fs1RollW{};
-  Fs1ScalarByReel fs1CoinLandW{}; // legacy Coin-slot weight; coin-first uses rate tables
+  Fs1ScalarByReel fs1CoinLandW{}; // legacy; coin-first uses rate tables
   /**
    * Per-reel coin-first Bernoulli rates keyed by coins-on-reel brackets
    * (normal = spinsLeft<=1, reduced = spinsLeft>1). Authored in defaultFs1CoinLandRatesForHeight.
    */
   Fs1CoinLandRateByReel fs1CoinLandRateW{};
+  /** After coin miss: sequential Bernoulli specials (count-on-reel brackets). */
+  Fs1SpecialLandRateByReel fs1CollectorLandRateW{};
+  Fs1SpecialLandRateByReel fs1ReplicatorLandRateW{};
+  Fs1SpecialLandRateByReel fs1HeartLandRateW{};
+  Fs1SpecialLandRateByReel fs1MultLandRateW{};
   Fs1CoinValueByReel fs1CoinValueW{};
   Fs1MultByReel fs1MultValues{};
 };
@@ -526,9 +560,14 @@ inline void fillModeCoinWeights(ModeWeightPack& p, SimMode mode) {
   }
   if (fs1Mode) {
     p.hasFs1Weights = true;
-    p.fs1RollW = defaultFs1RollWByReel();
     p.fs1CoinLandW = defaultFs1CoinLandWByReel();
     p.fs1CoinLandRateW = defaultFs1CoinLandRateWByReel();
+    p.fs1CollectorLandRateW =
+        defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate);
+    p.fs1ReplicatorLandRateW =
+        defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate);
+    p.fs1HeartLandRateW = defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate);
+    p.fs1MultLandRateW = defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
     p.fs1CoinValueW = defaultFs1CoinValueWByReel();
     p.fs1MultValues = defaultFs1MultValuesByReel();
   }
@@ -590,15 +629,7 @@ struct Config {
    */
   double bb1CostX = BB1_COST_X;
 
-  /**
-   * fs1 / Cash-Fall weights **per tower reel** (cols 0..4 ↔ heights 3/4/5/6/7).
-   * Each reel starts as a copy of the shared authored defaults so results stay
-   * identical until per-reel odds are retuned. Row index order:
-   *   0 Coin, 1 Collector, 2 Replicator, 3 Heart, 4 Multiplier, 5 Blank
-   * NOT reel-strip weight tables. Do not retune unless asked.
-   */
-  Fs1RollByReel fs1RollW = defaultFs1RollWByReel();
-  /** Legacy per-reel Coin-slot weight (non-coin rolls zero this out). */
+  /** Legacy per-reel Coin-slot weight (unused by coin-first). */
   Fs1ScalarByReel fs1CoinLandW = defaultFs1CoinLandWByReel();
   /**
    * Coin-first Bernoulli rates per reel, keyed by coins-on-that-reel brackets.
@@ -607,6 +638,21 @@ struct Config {
    * fs1LowWinThreshold — see featureLandRate(..., bankedWinX).
    */
   Fs1CoinLandRateByReel fs1CoinLandRateW = defaultFs1CoinLandRateWByReel();
+
+  /**
+   * After coin-land miss: sequential Bernoulli specials (Coll → Repl → Heart → Mult).
+   * Per-reel brackets keyed by how many times that special has already landed
+   * on that reel this bonus (round-long; never decrease). Placeholders ≈ old
+   * shared roll-table marginals.
+   */
+  Fs1SpecialLandRateByReel fs1CollectorLandRateW =
+      defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate);
+  Fs1SpecialLandRateByReel fs1ReplicatorLandRateW =
+      defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate);
+  Fs1SpecialLandRateByReel fs1HeartLandRateW =
+      defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate);
+  Fs1SpecialLandRateByReel fs1MultLandRateW =
+      defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
 
   /**
    * Low-win coin-land layer (fs1 / BB1 identical).
@@ -652,9 +698,12 @@ inline void Config::applyModeWeightPack(Config& c) {
     c.respinMultValues = p.respinMultValues;
   }
   if (p.hasFs1Weights) {
-    c.fs1RollW = p.fs1RollW;
     c.fs1CoinLandW = p.fs1CoinLandW;
     c.fs1CoinLandRateW = p.fs1CoinLandRateW;
+    c.fs1CollectorLandRateW = p.fs1CollectorLandRateW;
+    c.fs1ReplicatorLandRateW = p.fs1ReplicatorLandRateW;
+    c.fs1HeartLandRateW = p.fs1HeartLandRateW;
+    c.fs1MultLandRateW = p.fs1MultLandRateW;
     c.fs1CoinValueW = p.fs1CoinValueW;
     c.fs1MultValues = p.fs1MultValues;
   }

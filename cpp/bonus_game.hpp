@@ -15,19 +15,28 @@
  *   - Carry: the same 6 base coins, same reel, cascade/fall into the lowest
  *     empty tower slots (bottom-up stack). Values + mult hits unchanged.
  *   - Per-reel 3-spin counters (Config::bonusReelSpins).
- *   - Per-step: live reels roll L→R; armed collectors; full-tower pays.
+ *   - Per-step: live reels roll L→R; armed collectors (live); full-tower pays
+ *     on **every** reel (live or dead) that is full.
  *   - Per live reel step (coin-first):
  *       1) Bernoulli coin-land via featureLandRate(col, coinsOnThatReel,
  *          normal=spinsLeft<=1, bankedWinX) — while banked pays (×bet) are
  *          below fs1LowWinThreshold use fs1LowWinCoinLandRate; else brackets
  *          from Config::fs1CoinLandRateW[col].
  *          Success + room → Coin; success + full → Collector.
- *       2) Else roll non-coin symbols from fs1RollW[col] with Coin weight 0
- *          (Coll / Repl / Heart / Mult / Blank), renormalized. Empty tower →
- *          Heart=0 & Replicator=0; Replicator-on-empty → Heart.
+ *       2) Else sequential Bernoulli specials (Coll → Repl → Heart → Mult)
+ *          from per-reel count brackets; first hit wins, else Blank. Gated
+ *          symbols (empty→skip Repl/Heart; no dead→skip Heart; no eligible
+ *          Mult→skip Mult) cost no draw.
  *   - Coin cash: pickFs1CoinValue(col).
- *   - Mult: Config::fs1MultValues[col].
+ *   - Mult: Config::fs1MultValues[col] — value + target draws only when the
+ *     tower has at least one eligible coin (hits < maxMultHits); otherwise
+ *     the symbol still resets the counter with no RNG.
  *   - End: all reels dead → leftover tower coins forfeited (no closing collect).
+ *   - BB1 entry carry: collector + exactly 6 coin positions/values only
+ *     (no coinCount draw, no reelset/EM fills) — see
+ *     makeFs1EntryCarryLikeBaseTrigger.
+ *   - After carry seed, before first spin: any already-full tower pays L→R
+ *     (same full-tower payout as Step C); banked paidX includes it.
  */
 
 #include "config.hpp"
@@ -36,6 +45,8 @@
 #include "types.hpp"
 
 #include <array>
+#include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -65,11 +76,25 @@ struct CarryCoin {
   int hits = 0;
 };
 
+/** Round-long land counts per special on one reel (never decrease mid-bonus). */
+struct Fs1SpecialCounts {
+  int collector = 0;
+  int replicator = 0;
+  int heart = 0;
+  int mult = 0;
+};
+
 struct TowerState {
   std::array<std::vector<Coin>, COLS> towers{};
   std::array<int, COLS> spinsLeft{};
   std::array<bool, COLS> dead{};
   std::array<bool, COLS> pendingCollector{};
+  /**
+   * Per-reel, per-special land history this bonus (0 at start).
+   * Incremented when that special resolves on the reel; never reset on
+   * collect / death / revive / empty. Entry full-tower pays do not land.
+   */
+  std::array<Fs1SpecialCounts, COLS> specialLandCounts{};
 };
 
 inline TowerState makeFreshTowers(const Config& cfg) {
@@ -79,6 +104,7 @@ inline TowerState makeFreshTowers(const Config& cfg) {
     t.spinsLeft[static_cast<size_t>(c)] = spins;
     t.dead[static_cast<size_t>(c)] = false;
     t.pendingCollector[static_cast<size_t>(c)] = false;
+    t.specialLandCounts[static_cast<size_t>(c)] = Fs1SpecialCounts{};
   }
   return t;
 }
@@ -339,47 +365,101 @@ inline CoinRespinResult playCoinRespin(Rng& rng, const Config& cfg, Board board,
 }
 
 /**
- * Non-coin fs1 roll for column `col`: Coll/Repl/Heart/Mult/Blank from
- * fs1RollW[col] with Coin weight forced to 0 (renormalized by weightedIndex).
- * Empty tower: Heart and Replicator weights forced to 0 (card).
- * Empty + Replicator (if somehow rolled) → Heart (card safety).
+ * Land-rate bracket counts = how many times that special has already landed
+ * on this reel this bonus (round-long history). Never decreases mid-bonus.
+ */
+inline Fs1SpecialCounts fs1SpecialCountsOnReel(const TowerState& t, int col) {
+  if (col < 0 || col >= COLS) return Fs1SpecialCounts{};
+  return t.specialLandCounts[static_cast<size_t>(col)];
+}
+
+/** Increment land history after a special resolves on `col` (Coin/Blank: no-op). */
+inline void noteFs1SpecialLand(TowerState& t, int col, Fs1Roll roll) {
+  if (col < 0 || col >= COLS) return;
+  Fs1SpecialCounts& c = t.specialLandCounts[static_cast<size_t>(col)];
+  switch (roll) {
+    case Fs1Roll::Collector: ++c.collector; break;
+    case Fs1Roll::Replicator: ++c.replicator; break;
+    case Fs1Roll::Heart: ++c.heart; break;
+    case Fs1Roll::Mult: ++c.mult; break;
+    default: break;
+  }
+}
+
+/**
+ * Non-coin fs1 roll: sequential Bernoulli Coll → Repl → Heart → Mult.
+ * First hit wins; none → Blank. Gated symbols are skipped with **no** draw:
+ *   Repl/Heart skipped on empty tower; Heart skipped when no reel is dead;
+ *   Mult skipped when no eligible coin (hits < maxMultHits).
+ * Rates from per-reel count brackets on Config.
  */
 inline Fs1Roll pickFs1NonCoinRoll(Rng& rng, const Config& cfg, int col,
-                                  bool towerEmpty) {
+                                  bool towerEmpty, bool anyDeadReel,
+                                  const Fs1SpecialCounts& counts,
+                                  bool multEligible) {
   col = clampFs1Col(col);
-  Fs1RollRow w = cfg.fs1RollW[static_cast<size_t>(col)];
-  w[static_cast<size_t>(Fs1Roll::Coin)] = 0.0;
-  if (towerEmpty) {
-    w[static_cast<size_t>(Fs1Roll::Heart)] = 0.0;
-    w[static_cast<size_t>(Fs1Roll::Replicator)] = 0.0;
+  const size_t ci = static_cast<size_t>(col);
+
+  const double pColl =
+      fs1SpecialLandRate(cfg.fs1CollectorLandRateW[ci], counts.collector);
+  if (rng.chance(pColl)) return Fs1Roll::Collector;
+
+  if (!towerEmpty) {
+    const double pRepl =
+        fs1SpecialLandRate(cfg.fs1ReplicatorLandRateW[ci], counts.replicator);
+    if (rng.chance(pRepl)) return Fs1Roll::Replicator;
   }
-  std::vector<double> wv(w.begin(), w.end());
-  int idx = rng.weightedIndex(wv);
-  if (idx < 0) return Fs1Roll::Blank;
-  if (idx >= static_cast<int>(Fs1Roll::COUNT)) return Fs1Roll::Blank;
-  auto roll = static_cast<Fs1Roll>(idx);
-  if (roll == Fs1Roll::Coin) return Fs1Roll::Blank; // defensive — Coin weight is 0
-  if (roll == Fs1Roll::Replicator && towerEmpty) roll = Fs1Roll::Heart;
-  return roll;
+
+  if (!towerEmpty && anyDeadReel) {
+    const double pHeart =
+        fs1SpecialLandRate(cfg.fs1HeartLandRateW[ci], counts.heart);
+    if (rng.chance(pHeart)) return Fs1Roll::Heart;
+  }
+
+  if (multEligible) {
+    const double pMult =
+        fs1SpecialLandRate(cfg.fs1MultLandRateW[ci], counts.mult);
+    if (rng.chance(pMult)) return Fs1Roll::Mult;
+  }
+
+  return Fs1Roll::Blank;
+}
+
+/** Test/helper overload — empty special counts; Mult eligible unless tower empty. */
+inline Fs1Roll pickFs1NonCoinRoll(Rng& rng, const Config& cfg, int col,
+                                  bool towerEmpty, bool anyDeadReel = true) {
+  return pickFs1NonCoinRoll(rng, cfg, col, towerEmpty, anyDeadReel, Fs1SpecialCounts{},
+                            /*multEligible=*/!towerEmpty);
 }
 
 /**
  * One live-reel fs1 outcome (coin-first):
  *   Bernoulli featureLandRate(…, bankedWinX) → Coin (or Collector if tower full);
- *   else pickFs1NonCoinRoll.
- * `spinsLeft` is that reel's counter (normal = <=1, reduced = >1).
- * `coinsOnReel` is coins currently on that reel's tower.
- * `bankedWinX` is collector/full-tower pays already banked this bonus (×bet).
+ *   else pickFs1NonCoinRoll (sequential specials).
  */
 inline Fs1Roll pickFs1StepRoll(Rng& rng, const Config& cfg, int col,
                                int coinsOnReel, int spinsLeft, bool towerEmpty,
-                               bool towerFull, double bankedWinX = -1.0) {
+                               bool towerFull, double bankedWinX,
+                               bool anyDeadReel, const Fs1SpecialCounts& counts,
+                               bool multEligible) {
   col = clampFs1Col(col);
   const bool normal = spinsLeft <= 1;
   const double rate = featureLandRate(cfg, col, coinsOnReel, normal, bankedWinX);
   if (rng.chance(rate))
     return towerFull ? Fs1Roll::Collector : Fs1Roll::Coin;
-  return pickFs1NonCoinRoll(rng, cfg, col, towerEmpty);
+  return pickFs1NonCoinRoll(rng, cfg, col, towerEmpty, anyDeadReel, counts,
+                            multEligible);
+}
+
+/** Convenience for tests: empty counts, mult eligible unless tower empty. */
+inline Fs1Roll pickFs1StepRoll(Rng& rng, const Config& cfg, int col,
+                               int coinsOnReel, int spinsLeft, bool towerEmpty,
+                               bool towerFull, double bankedWinX = -1.0,
+                               bool anyDeadReel = true) {
+  Fs1SpecialCounts counts{};
+  return pickFs1StepRoll(rng, cfg, col, coinsOnReel, spinsLeft, towerEmpty,
+                         towerFull, bankedWinX, anyDeadReel, counts,
+                         /*multEligible=*/!towerEmpty);
 }
 
 /** @deprecated Prefer pickFs1StepRoll — kept for call sites that lack spin state. */
@@ -388,7 +468,14 @@ inline Fs1Roll pickFs1Roll(Rng& rng, const Config& cfg, int col, bool towerEmpty
   // Assume reduced band (spinsLeft > 1) and coins from empty/full flags only.
   const int coins = towerFull ? towerCapacity(col) : (towerEmpty ? 0 : 1);
   return pickFs1StepRoll(rng, cfg, col, coins, /*spinsLeft=*/2, towerEmpty,
-                         towerFull, /*bankedWinX=*/0.0);
+                         towerFull, /*bankedWinX=*/0.0, /*anyDeadReel=*/true);
+}
+
+/** True if any tower reel is currently dead (Heart gate). */
+inline bool anyFs1ReelDead(const TowerState& t) {
+  for (int c = 0; c < COLS; ++c)
+    if (t.dead[static_cast<size_t>(c)]) return true;
+  return false;
 }
 
 /** Boost one random eligible tower coin (hits < maxHits). Returns nullptr if none. */
@@ -410,6 +497,39 @@ inline double payAndEmptyTower(TowerState& t, int c, int& towersCashed) {
   return x;
 }
 
+inline bool towerIsFull(const TowerState& t, int c) {
+  if (c < 0 || c >= COLS) return false;
+  return static_cast<int>(t.towers[static_cast<size_t>(c)].size()) >=
+         towerCapacity(c);
+}
+
+/** True if any reel (live or dead) is at capacity — must never hold after a pay pass. */
+inline bool anyFullTower(const TowerState& t) {
+  for (int c = 0; c < COLS; ++c)
+    if (towerIsFull(t, c)) return true;
+  return false;
+}
+
+/**
+ * Full-tower collect for every reel at capacity, live or dead (L→R).
+ * Dead reels stay dead and empty after pay. Counts into paidX / low-win bank.
+ */
+inline void payAllFullTowers(TowerState& t, double& paidX, int& towersCashed,
+                             Fs1BonusTrace* trace = nullptr) {
+  for (int c = 0; c < COLS; ++c) {
+    if (!towerIsFull(t, c)) continue;
+    const double x = payAndEmptyTower(t, c, towersCashed);
+    if (trace) trace->noteWin(c, x);
+    paidX = round2(paidX + x);
+  }
+}
+
+inline void requireNoFullTower(const TowerState& t, const char* where) {
+  if (!anyFullTower(t)) return;
+  throw std::logic_error(std::string("bamboo-tower: full tower left uncollected after ") +
+                         where);
+}
+
 /**
  * One fs1 bonus step (card Blueprint D + cashfall proto bonusStep).
  * Accumulates ×bet into `paidX`. Optional trace records resolved rolls,
@@ -429,9 +549,22 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
     const int coinsOnReel = static_cast<int>(tower.size());
     const bool towerEmpty = coinsOnReel == 0;
     const bool towerFull = coinsOnReel >= towerCapacity(c);
-    const Fs1Roll roll = pickFs1StepRoll(rng, cfg, c, coinsOnReel, t.spinsLeft[ci],
-                                         towerEmpty, towerFull, paidX);
+    // Heart gate uses deaths as of this reel's roll (earlier same-step deaths count).
+    const bool anyDead = anyFs1ReelDead(t);
+    const Fs1SpecialCounts counts = fs1SpecialCountsOnReel(t, c);
+    bool multEligible = false;
+    for (const Coin& co : tower)
+      if (co.hits < maxHits) {
+        multEligible = true;
+        break;
+      }
+    const Fs1Roll roll = pickFs1StepRoll(
+        rng, cfg, c, coinsOnReel, t.spinsLeft[ci], towerEmpty, towerFull, paidX,
+        anyDead, counts, multEligible);
     if (trace) trace->noteRoll(c, static_cast<int>(roll));
+    // Land history uses pre-roll counts above; increment after resolve outcome.
+    // Coin-on-full → Collector counts as a Collector land (not Coin).
+    noteFs1SpecialLand(t, c, roll);
 
     bool resetCounter = false;
     bool decrementOnBlank = false;
@@ -495,9 +628,14 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
         break;
       }
       case Fs1Roll::Mult: {
-        const int mult = pickFs1MultValue(rng, cfg, c);
-        Coin* coin = boostFs1TowerCoin(rng, tower, maxHits);
-        if (coin) {
+        // Eligible first — skip value + target draws when nothing can boost.
+        // When eligible: same order as before (mult value, then uniform target).
+        std::vector<Coin*> eligible;
+        for (Coin& co : tower)
+          if (co.hits < maxHits) eligible.push_back(&co);
+        if (!eligible.empty()) {
+          const int mult = pickFs1MultValue(rng, cfg, c);
+          Coin* coin = rng.pick(eligible);
           coin->value = round2(coin->value * static_cast<double>(mult));
           coin->hits++;
         }
@@ -532,15 +670,22 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
     t.spinsLeft[ci] = startSpins;
   }
 
-  // 4. Full towers pay on live reels (dead reels wait for Heart revive).
-  for (int c = 0; c < COLS; ++c) {
-    const size_t ci = static_cast<size_t>(c);
-    if (t.dead[ci]) continue;
-    if (static_cast<int>(t.towers[ci].size()) < towerCapacity(c)) continue;
-    const double x = payAndEmptyTower(t, c, towersCashed);
-    if (trace) trace->noteWin(c, x);
-    paidX = round2(paidX + x);
-  }
+  // 4. Full towers pay on every reel (live or dead) — Replicator can fill dead
+  // towers; they must not wait for Heart. Dead reels stay dead and empty.
+  payAllFullTowers(t, paidX, towersCashed, trace);
+  requireNoFullTower(t, "fs1Step");
+}
+
+/**
+ * After carry seed, before the first spin step: any already-full tower pays
+ * and empties (live or dead — same as mid-bonus full-tower pass), L→R.
+ * Counts into paidX / low-win banked total. Spin counters stay at start.
+ */
+inline void payFullTowersAtFs1Entry(TowerState& t, double& paidX,
+                                    int& towersCashed,
+                                    Fs1BonusTrace* trace = nullptr) {
+  payAllFullTowers(t, paidX, towersCashed, trace);
+  requireNoFullTower(t, "fs1 entry");
 }
 
 /**
@@ -556,7 +701,13 @@ inline FeatureResult playFs1(Rng& rng, const Config& cfg, Stats& st,
   Fs1BonusTrace trace;
 
   double paidX = 0.0;
-  while (anyFs1ReelLive(t)) {
+  payFullTowersAtFs1Entry(t, paidX, out.towersCashed, &trace);
+  if (capX > 0.0 && paidX >= capX) {
+    paidX = capX;
+    out.winCapReached = true;
+  }
+
+  while (!out.winCapReached && anyFs1ReelLive(t)) {
     ++out.steps;
     fs1Step(rng, cfg, t, paidX, out.towersCashed, &trace);
     if (out.steps > 100000) break; // safety

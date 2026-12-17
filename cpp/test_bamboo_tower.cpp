@@ -223,18 +223,25 @@ static void test_mode_weight_pack_structure() {
             "fs1/bb1 pack does not carry base or respin tables");
       CHECK(pack.hasFs1Weights, "fs1/bb1 pack carries fs1 tables");
     }
-    CHECK(pack.fs1RollW == defaultFs1RollWByReel(), "pack fs1RollW is 5 copies of default row");
     CHECK(pack.fs1CoinLandW == defaultFs1CoinLandWByReel(), "pack fs1CoinLandW is 5 copies");
     CHECK(pack.fs1CoinLandRateW == defaultFs1CoinLandRateWByReel(),
           "pack fs1CoinLandRateW matches default brackets");
+    CHECK(pack.fs1CollectorLandRateW ==
+              defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate),
+          "pack collector land rates are placeholders");
+    CHECK(pack.fs1ReplicatorLandRateW ==
+              defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate),
+          "pack replicator land rates are placeholders");
+    CHECK(pack.fs1HeartLandRateW ==
+              defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate),
+          "pack heart land rates are placeholders");
+    CHECK(pack.fs1MultLandRateW ==
+              defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate),
+          "pack mult land rates are placeholders");
     CHECK(pack.fs1CoinValueW == defaultFs1CoinValueWByReel(),
           "pack fs1CoinValueW is 5 copies of FS1_COIN_VALUE_W");
     CHECK(pack.fs1MultValues == defaultFs1MultValuesByReel(),
           "pack fs1MultValues is 5 copies of MULT_VALUES");
-    for (int c = 0; c < COLS; ++c) {
-      CHECK(pack.fs1RollW[static_cast<size_t>(c)] == defaultFs1RollW(),
-            "each pack fs1RollW reel matches defaultFs1RollW");
-    }
     const Config modeCfg = Config::forMode(m);
     CHECK(modeCfg.pack.pCollector == pack.pCollector, "forMode keeps pack pCollector");
     if (pack.hasBaseWeights) {
@@ -247,7 +254,12 @@ static void test_mode_weight_pack_structure() {
       CHECK(modeCfg.respinCoinValueW == pack.respinCoinValueW, "forMode copies respinCoinValueW");
       CHECK(modeCfg.respinMultValues == pack.respinMultValues, "forMode copies respinMultValues");
     }
-    CHECK(modeCfg.fs1RollW == pack.fs1RollW, "forMode copies fs1RollW from pack");
+    CHECK(modeCfg.fs1CollectorLandRateW == pack.fs1CollectorLandRateW,
+          "forMode copies collector land rates");
+    CHECK(modeCfg.fs1ReplicatorLandRateW == pack.fs1ReplicatorLandRateW,
+          "forMode copies replicator land rates");
+    CHECK(modeCfg.fs1HeartLandRateW == pack.fs1HeartLandRateW, "forMode copies heart land rates");
+    CHECK(modeCfg.fs1MultLandRateW == pack.fs1MultLandRateW, "forMode copies mult land rates");
     CHECK(modeCfg.fs1CoinLandW == pack.fs1CoinLandW, "forMode copies fs1CoinLandW");
     CHECK(modeCfg.fs1CoinLandRateW == pack.fs1CoinLandRateW, "forMode copies fs1CoinLandRateW");
     CHECK(modeCfg.fs1CoinValueW == pack.fs1CoinValueW, "forMode copies fs1CoinValueW");
@@ -312,20 +324,27 @@ static void test_config_defaults() {
   CHECK(modeName(SimMode::CashFall) == std::string("cashfall"), "modeName cashfall");
   CHECK(modeName(SimMode::BB1) == std::string("bb1"), "modeName bb1");
   CHECK(cfg.bb1CostX == BB1_COST_X && cfg.bb1CostIsSet(), "BB1 cost default 75×");
-  const auto expectFs1 = defaultFs1RollW();
-  CHECK(cfg.fs1RollW == defaultFs1RollWByReel(), "default fs1RollW is 5 identical rows");
   CHECK(cfg.fs1CoinLandRateW == defaultFs1CoinLandRateWByReel(),
         "default fs1CoinLandRateW is per-height brackets");
+  CHECK(cfg.fs1CollectorLandRateW ==
+            defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate),
+        "default collector land rates");
+  CHECK(cfg.fs1ReplicatorLandRateW ==
+            defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate),
+        "default replicator land rates");
+  CHECK(cfg.fs1HeartLandRateW == defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate),
+        "default heart land rates");
+  CHECK(cfg.fs1MultLandRateW == defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate),
+        "default mult land rates");
   for (int c = 0; c < COLS; ++c) {
-    CHECK(cfg.fs1RollW[static_cast<size_t>(c)] == expectFs1,
-          "each default fs1RollW reel matches card placeholder weights");
-    CHECK(cfg.fs1CoinLandW[static_cast<size_t>(c)] ==
-              expectFs1[static_cast<size_t>(Fs1Roll::Coin)],
-          "each fs1CoinLandW starts as that reel's Coin roll weight");
+    CHECK(cfg.fs1CoinLandW[static_cast<size_t>(c)] == 35.0,
+          "each fs1CoinLandW starts as legacy placeholder 35");
     CHECK(cfg.fs1CoinValueW[static_cast<size_t>(c)] == FS1_COIN_VALUE_W(),
           "each fs1CoinValueW reel matches FS1_COIN_VALUE_W");
     CHECK(cfg.fs1MultValues[static_cast<size_t>(c)] == MULT_VALUES(),
           "each fs1MultValues reel starts as MULT_VALUES");
+    CHECK(cfg.fs1CollectorLandRateW[static_cast<size_t>(c)].size() == 4u,
+          "collector land brackets present (4)");
     const int H = TOWER_H[static_cast<size_t>(c)];
     const auto& rates = cfg.fs1CoinLandRateW[static_cast<size_t>(c)];
     CHECK(static_cast<int>(rates.size()) == H + 1,
@@ -582,19 +601,13 @@ static void test_fs1_coin_first_land_rates() {
       pickFs1StepRoll(rng, force, 0, TOWER_H[0], /*spinsLeft=*/1, false, true);
   CHECK(full == Fs1Roll::Collector, "coin success on full tower → Collector");
 
-  // Non-coin roll excludes Coin (Coin weight forced to 0).
+  // Non-coin / coin-rate-0 path never returns Coin.
   Config noCoin = Config::defaults();
   for (auto& table : noCoin.fs1CoinLandRateW)
     for (auto& b : table) {
       b.rateNormal = 0.0;
       b.rateReduced = 0.0;
     }
-  // Heavy Coin slot that must be ignored on the non-coin path.
-  for (int c = 0; c < COLS; ++c) {
-    noCoin.fs1RollW[static_cast<size_t>(c)][static_cast<size_t>(Fs1Roll::Coin)] =
-        1e9;
-    noCoin.fs1CoinLandW[static_cast<size_t>(c)] = 1e9;
-  }
   int badCoin = 0;
   for (int i = 0; i < 2000; ++i) {
     const Fs1Roll r = pickFs1NonCoinRoll(rng, noCoin, 1, /*towerEmpty=*/false);
@@ -604,6 +617,21 @@ static void test_fs1_coin_first_land_rates() {
     if (s == Fs1Roll::Coin) ++badCoin;
   }
   CHECK(badCoin == 0, "non-coin roll / rate=0 path never returns Coin");
+}
+
+/** Zero all sequential special rates (tests that need Blank-only / force one symbol). */
+static void zeroAllFs1SpecialRates(Config& cfg) {
+  for (auto* byReel :
+       {&cfg.fs1CollectorLandRateW, &cfg.fs1ReplicatorLandRateW,
+        &cfg.fs1HeartLandRateW, &cfg.fs1MultLandRateW}) {
+    for (auto& table : *byReel)
+      for (auto& b : table) b.rate = 0.0;
+  }
+}
+
+static void setFs1SpecialRate(Fs1SpecialLandRateByReel& byReel, double rate) {
+  for (auto& table : byReel)
+    for (auto& b : table) b.rate = rate;
 }
 
 static void test_fs1_low_win_coin_land_override() {
@@ -701,6 +729,390 @@ static void test_bb1_entry_carry_is_exactly_six() {
       CHECK(isBoardCoinCashValue(cc.value), "carry coin value from BASE_COIN_VALUE_W");
     }
   }
+}
+
+/** BB1 entry skips coinCount + reelset/EM fills; stream diverges from full genBaseBoard. */
+static void test_bb1_entry_skips_filler_draws() {
+  const std::uint64_t seed = 99;
+  Rng rngCarry(seed);
+  const auto carry = makeFs1EntryCarryLikeBaseTrigger(rngCarry);
+  CHECK(carry.size() == 6u, "slim BB1 entry still yields 6 coins");
+
+  Rng rngFull(seed);
+  Config fullCfg = Config::forMode(SimMode::Main);
+  fullCfg.coinCountW = {{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0}};
+  (void)genBaseBoard(rngFull, fullCfg);
+
+  // Same seed + fewer draws ⇒ next uniforms differ (filler draws were skipped).
+  CHECK(rngCarry.nextDouble() != rngFull.nextDouble(),
+        "BB1 entry RNG stream is shorter than full base board gen");
+}
+
+/** Dead (or live) full towers pay immediately — do not wait for Heart. */
+static void test_fs1_dead_full_tower_pays_without_heart() {
+  TowerState t = makeFreshTowers(Config::defaults());
+  t.dead[1] = true;
+  for (int i = 0; i < TOWER_H[1]; ++i) {
+    Coin co;
+    co.value = 1.5;
+    t.towers[1].push_back(co);
+  }
+  CHECK(towerIsFull(t, 1), "dead reel 2 starts full");
+  double paidX = 0.0;
+  int cashed = 0;
+  payAllFullTowers(t, paidX, cashed);
+  CHECK(cashed == 1, "dead full tower cashed once");
+  CHECK(std::abs(paidX - 1.5 * TOWER_H[1]) < 1e-9, "dead full pay equals tower sum");
+  CHECK(t.towers[1].empty(), "dead reel emptied after collect");
+  CHECK(t.dead[1], "dead reel stays dead after collect");
+  CHECK(!anyFullTower(t), "no full tower remains");
+  requireNoFullTower(t, "dead-full unit test");
+}
+
+/** Replicator can fill a dead tower; end-of-step full pass must collect it. */
+static void test_fs1_replicator_fills_dead_tower_collects() {
+  Config cfg = Config::defaults();
+  cfg.fs1LowWinThreshold = 0.0; // brackets only (forced 0 below)
+  for (auto& table : cfg.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  zeroAllFs1SpecialRates(cfg);
+  setFs1SpecialRate(cfg.fs1ReplicatorLandRateW, 1.0); // Replicator only
+
+  TowerState t = makeFreshTowers(cfg);
+  // Source reel 0: one coin to copy.
+  Coin src;
+  src.value = 2.0;
+  t.towers[0].push_back(src);
+  // Dead reel 1: one short of full — one copy fills it.
+  t.dead[1] = true;
+  for (int i = 0; i < TOWER_H[1] - 1; ++i) {
+    Coin co;
+    co.value = 1.0;
+    t.towers[1].push_back(co);
+  }
+  const double expect =
+      1.0 * static_cast<double>(TOWER_H[1] - 1) + 2.0; // copies bottom coin
+  double paidX = 0.0;
+  int cashed = 0;
+  Rng rng(2);
+  fs1Step(rng, cfg, t, paidX, cashed);
+  CHECK(cashed >= 1, "replicator-filled dead tower cashed");
+  CHECK(paidX + 1e-9 >= expect, "pay includes dead-tower sum after fill");
+  CHECK(t.towers[1].empty(), "dead reel empty after full collect");
+  CHECK(t.dead[1], "dead reel remains dead");
+  CHECK(!anyFullTower(t), "invariant: no full tower after step");
+}
+
+/** After carry seed, already-full towers pay L→R before the first spin step. */
+static void test_fs1_entry_full_tower_pays_before_spins() {
+  Config cfg = Config::defaults();
+  cfg.fs1LowWinThreshold = 0.0; // brackets only (forced 0 below)
+  for (auto& table : cfg.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  zeroAllFs1SpecialRates(cfg); // Blank only — no mid-bonus fills
+
+  std::vector<CarryCoin> carry;
+  // Reel 0 height 3 → full at entry; reel 1 height 4 → full at entry; reel 2 partial.
+  for (int i = 0; i < TOWER_H[0]; ++i) {
+    CarryCoin cc;
+    cc.col = 0;
+    cc.value = 1.0;
+    carry.push_back(cc);
+  }
+  for (int i = 0; i < TOWER_H[1]; ++i) {
+    CarryCoin cc;
+    cc.col = 1;
+    cc.value = 2.0;
+    carry.push_back(cc);
+  }
+  CarryCoin partial;
+  partial.col = 2;
+  partial.value = 0.5;
+  carry.push_back(partial);
+
+  const double expectEntry =
+      static_cast<double>(TOWER_H[0]) * 1.0 + static_cast<double>(TOWER_H[1]) * 2.0;
+  Stats st{};
+  Rng rng(1);
+  FeatureResult f = playFs1(rng, cfg, st, cfg.maxWinX, carry);
+  CHECK(f.towersCashed == 2, "two entry-full towers cashed");
+  CHECK(std::abs(f.boardX - expectEntry) < 1e-9,
+        "boardX is only the entry full-tower pays (blank-only rolls)");
+  CHECK(std::abs(st.fs1Bonus.winX[0] - static_cast<double>(TOWER_H[0])) < 1e-9,
+        "reel 0 entry win traced first (L→R)");
+  CHECK(std::abs(st.fs1Bonus.winX[1] - static_cast<double>(TOWER_H[1]) * 2.0) < 1e-9,
+        "reel 1 entry win traced");
+  CHECK(st.fs1Bonus.winX[2] == 0.0, "partial reel 2 did not pay at entry");
+  CHECK(f.steps > 0, "spins still run after entry collect (counters start at 3)");
+}
+
+/** Heart excluded from non-coin roll while every reel is live; allowed once ≥1 is dead. */
+static void test_fs1_heart_requires_dead_reel() {
+  Config onlyHeart = Config::defaults();
+  onlyHeart.fs1LowWinThreshold = 0.0; // brackets only (forced 0 below)
+  for (auto& table : onlyHeart.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  zeroAllFs1SpecialRates(onlyHeart);
+  setFs1SpecialRate(onlyHeart.fs1HeartLandRateW, 1.0); // Heart only after miss
+  Rng rng(5);
+  int heartAllLive = 0;
+  int heartWithDead = 0;
+  for (int i = 0; i < 200; ++i) {
+    if (pickFs1NonCoinRoll(rng, onlyHeart, 0, /*towerEmpty=*/false,
+                           /*anyDeadReel=*/false) == Fs1Roll::Heart)
+      ++heartAllLive;
+    if (pickFs1NonCoinRoll(rng, onlyHeart, 0, /*towerEmpty=*/false,
+                           /*anyDeadReel=*/true) == Fs1Roll::Heart)
+      ++heartWithDead;
+  }
+  CHECK(heartAllLive == 0, "Heart never lands while all reels are live");
+  CHECK(heartWithDead == 200, "Heart always lands when a dead reel exists (forced rate)");
+
+  // Edge: dead-but-empty — Heart may land; revive finds no candidates (no revive RNG).
+  // Landing reel needs a coin so the empty-tower Heart exclusion does not also apply.
+  TowerState t = makeFreshTowers(onlyHeart);
+  t.dead[1] = true; // reel 2 dead and empty
+  Coin seed;
+  seed.value = 1.0;
+  t.towers[0].push_back(seed);
+  CHECK(t.towers[1].empty(), "dead reel has no coins");
+  double paidX = 0.0;
+  int cashed = 0;
+  Rng rngStep(9);
+  fs1Step(rngStep, onlyHeart, t, paidX, cashed);
+  CHECK(t.dead[1], "empty dead reel stays dead when Heart has nothing to revive");
+  CHECK(t.spinsLeft[0] ==
+            (onlyHeart.bonusReelSpins > 0 ? onlyHeart.bonusReelSpins : BONUS_REEL_SPINS),
+        "Heart still resets the landing reel counter");
+}
+
+/**
+ * Sequential Coll → Repl → Heart → Mult after coin miss; first hit wins.
+ * Counts = round-long lands per reel (persist; brackets use them).
+ * Short marginal check vs old fs1RollW{3,2,2,2,52.8}/61.8 (placeholders).
+ */
+static void test_fs1_sequential_special_land_rates() {
+  // Force Coll when its rate is 1 (stops before later symbols).
+  Config onlyColl = Config::defaults();
+  for (auto& table : onlyColl.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  zeroAllFs1SpecialRates(onlyColl);
+  setFs1SpecialRate(onlyColl.fs1CollectorLandRateW, 1.0);
+  setFs1SpecialRate(onlyColl.fs1ReplicatorLandRateW, 1.0); // would win if Coll missed
+  Rng rng(11);
+  int collHits = 0;
+  for (int i = 0; i < 200; ++i) {
+    if (pickFs1NonCoinRoll(rng, onlyColl, 0, /*towerEmpty=*/false,
+                           /*anyDeadReel=*/true) == Fs1Roll::Collector)
+      ++collHits;
+  }
+  CHECK(collHits == 200, "Coll rate 1 always wins before later specials");
+
+  // Coll off → Repl wins next.
+  Config onlyRepl = onlyColl;
+  zeroAllFs1SpecialRates(onlyRepl);
+  setFs1SpecialRate(onlyRepl.fs1ReplicatorLandRateW, 1.0);
+  setFs1SpecialRate(onlyRepl.fs1HeartLandRateW, 1.0);
+  int replHits = 0;
+  for (int i = 0; i < 200; ++i) {
+    if (pickFs1NonCoinRoll(rng, onlyRepl, 0, /*towerEmpty=*/false, true) ==
+        Fs1Roll::Replicator)
+      ++replHits;
+  }
+  CHECK(replHits == 200, "Repl rate 1 wins after Coll miss");
+
+  // Empty tower skips Repl/Heart/Mult draws → Blank even at rate 1.
+  Config gated = onlyRepl;
+  int blankEmpty = 0;
+  for (int i = 0; i < 200; ++i) {
+    if (pickFs1NonCoinRoll(rng, gated, 0, /*towerEmpty=*/true, true) ==
+        Fs1Roll::Blank)
+      ++blankEmpty;
+  }
+  CHECK(blankEmpty == 200, "empty tower gates Repl/Heart/Mult → Blank");
+
+  // Count brackets: Coll rate 0 when lands<1, 1 when lands>=1.
+  Config byCount = Config::defaults();
+  for (auto& table : byCount.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  zeroAllFs1SpecialRates(byCount);
+  for (auto& table : byCount.fs1CollectorLandRateW) {
+    table = {{1, 0.0}, {2, 1.0}, {3, 1.0}, {4, 1.0}};
+  }
+  Fs1SpecialCounts zero{};
+  Fs1SpecialCounts oneColl{};
+  oneColl.collector = 1;
+  int collAt0 = 0, collAt1 = 0;
+  for (int i = 0; i < 200; ++i) {
+    if (pickFs1NonCoinRoll(rng, byCount, 0, false, true, zero, true) ==
+        Fs1Roll::Collector)
+      ++collAt0;
+    if (pickFs1NonCoinRoll(rng, byCount, 0, false, true, oneColl, true) ==
+        Fs1Roll::Collector)
+      ++collAt1;
+  }
+  CHECK(collAt0 == 0, "land-count 0 uses Coll bracket rate 0");
+  CHECK(collAt1 == 200, "land-count 1 uses Coll bracket rate 1");
+
+  // Short marginal check (ungated path) vs old non-coin table after miss.
+  Config live = Config::defaults();
+  for (auto& table : live.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  const int N = 50000;
+  int nColl = 0, nRepl = 0, nHeart = 0, nMult = 0, nBlank = 0;
+  Rng mrng(42);
+  for (int i = 0; i < N; ++i) {
+    switch (pickFs1NonCoinRoll(mrng, live, 1, /*towerEmpty=*/false,
+                               /*anyDeadReel=*/true, Fs1SpecialCounts{},
+                               /*multEligible=*/true)) {
+      case Fs1Roll::Collector: ++nColl; break;
+      case Fs1Roll::Replicator: ++nRepl; break;
+      case Fs1Roll::Heart: ++nHeart; break;
+      case Fs1Roll::Mult: ++nMult; break;
+      case Fs1Roll::Blank: ++nBlank; break;
+      default: break;
+    }
+  }
+  CHECK(std::abs(nColl / static_cast<double>(N) - 3.0 / 61.8) < 0.01,
+        "Coll marginal ≈ 3/61.8");
+  CHECK(std::abs(nRepl / static_cast<double>(N) - 2.0 / 61.8) < 0.01,
+        "Repl marginal ≈ 2/61.8");
+  CHECK(std::abs(nHeart / static_cast<double>(N) - 2.0 / 61.8) < 0.01,
+        "Heart marginal ≈ 2/61.8");
+  CHECK(std::abs(nMult / static_cast<double>(N) - 2.0 / 61.8) < 0.01,
+        "Mult marginal ≈ 2/61.8");
+  CHECK(std::abs(nBlank / static_cast<double>(N) - 52.8 / 61.8) < 0.015,
+        "Blank marginal ≈ 52.8/61.8");
+}
+
+/** Land counts are round-long per reel: persist past collect/empty; brackets use them. */
+static void test_fs1_special_land_counts_persist() {
+  Config cfg = Config::defaults();
+  cfg.fs1LowWinThreshold = 0.0;
+  for (auto& table : cfg.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  // Heart rate 0 at land-count 0; 1 after ≥1 Heart land → second Heart always.
+  zeroAllFs1SpecialRates(cfg);
+  for (auto& table : cfg.fs1HeartLandRateW) {
+    table = {{1, 0.0}, {2, 1.0}, {3, 1.0}, {4, 1.0}};
+  }
+
+  TowerState t = makeFreshTowers(cfg);
+  CHECK(fs1SpecialCountsOnReel(t, 0).heart == 0, "Heart land count starts at 0");
+  Coin seed;
+  seed.value = 1.0;
+  t.towers[0].push_back(seed);
+  t.dead[1] = true;
+  t.towers[1].push_back(seed); // revive candidate
+
+  // Force a Heart land via note (simulate resolve) then empty tower / collect.
+  noteFs1SpecialLand(t, 0, Fs1Roll::Heart);
+  CHECK(fs1SpecialCountsOnReel(t, 0).heart == 1, "Heart land increments count");
+  t.towers[0].clear();
+  t.pendingCollector[0] = false;
+  t.dead[0] = true;
+  t.dead[0] = false;
+  CHECK(fs1SpecialCountsOnReel(t, 0).heart == 1,
+        "Heart land count survives empty / death / revive flags");
+
+  // With count=1, Heart bracket rate 1 → always Heart when gated path allows.
+  Rng rng(8);
+  int hearts = 0;
+  for (int i = 0; i < 100; ++i) {
+    if (pickFs1NonCoinRoll(rng, cfg, 0, /*towerEmpty=*/false, /*anyDead=*/true,
+                           fs1SpecialCountsOnReel(t, 0), true) == Fs1Roll::Heart)
+      ++hearts;
+  }
+  CHECK(hearts == 100, "brackets use persisted Heart land count");
+
+  // Coin-on-full → Collector increments Collector land history (not Coin).
+  TowerState full = makeFreshTowers(cfg);
+  for (int i = 0; i < TOWER_H[0]; ++i) {
+    Coin co;
+    co.value = 1.0;
+    full.towers[0].push_back(co);
+  }
+  Config forceCoin = cfg;
+  for (auto& table : forceCoin.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 1.0;
+      b.rateReduced = 1.0;
+    }
+  zeroAllFs1SpecialRates(forceCoin);
+  Rng frng(3);
+  double paidX = 0.0;
+  int cashed = 0;
+  fs1Step(frng, forceCoin, full, paidX, cashed);
+  CHECK(fs1SpecialCountsOnReel(full, 0).collector >= 1,
+        "full-tower coin→Collector increments Collector land count");
+  CHECK(fs1SpecialCountsOnReel(full, 0).collector ==
+            full.specialLandCounts[0].collector,
+        "fs1SpecialCountsOnReel reads TowerState history");
+
+  // Entry full-tower pay does not land a special.
+  Config blankCfg = cfg;
+  zeroAllFs1SpecialRates(blankCfg);
+  std::vector<CarryCoin> carry;
+  for (int i = 0; i < TOWER_H[0]; ++i) {
+    CarryCoin cc;
+    cc.col = 0;
+    cc.value = 1.0;
+    carry.push_back(cc);
+  }
+  TowerState entry = makeFreshTowers(blankCfg);
+  seedTowersFromCarry(entry, carry);
+  double entryPaid = 0.0;
+  int entryCashed = 0;
+  payFullTowersAtFs1Entry(entry, entryPaid, entryCashed);
+  CHECK(entryCashed == 1, "entry full tower cashed");
+  CHECK(fs1SpecialCountsOnReel(entry, 0).collector == 0,
+        "entry full-tower pay does not increment Collector land count");
+}
+
+/** Empty tower: Mult is gated (no draw) → Blank; counter decrements. */
+static void test_fs1_mult_empty_tower_skips_draw() {
+  Config cfg = Config::defaults();
+  cfg.fs1LowWinThreshold = 0.0; // brackets only (forced 0 below)
+  for (auto& table : cfg.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  zeroAllFs1SpecialRates(cfg);
+  setFs1SpecialRate(cfg.fs1MultLandRateW, 1.0); // would always Mult if eligible
+  TowerState t = makeFreshTowers(cfg);
+  CHECK(t.towers[0].empty(), "start with empty towers");
+  const int startSpins =
+      cfg.bonusReelSpins > 0 ? cfg.bonusReelSpins : BONUS_REEL_SPINS;
+  Rng rng(3);
+  double paidX = 0.0;
+  int cashed = 0;
+  fs1Step(rng, cfg, t, paidX, cashed);
+  CHECK(paidX == 0.0, "empty-tower Mult path pays nothing");
+  CHECK(cashed == 0, "empty-tower Mult path cashes no towers");
+  // Mult gated → Blank → counter -1 (not a Mult reset).
+  CHECK(t.spinsLeft[0] == startSpins - 1, "empty Mult gate yields Blank (−1 spin)");
 }
 
 static void test_bb1_bonus_stats_pool_into_fs1() {
@@ -1409,6 +1821,14 @@ int main() {
   test_fs1_low_win_coin_land_override();
   test_fs1_runs_steps_and_may_pay();
   test_bb1_entry_carry_is_exactly_six();
+  test_bb1_entry_skips_filler_draws();
+  test_fs1_dead_full_tower_pays_without_heart();
+  test_fs1_replicator_fills_dead_tower_collects();
+  test_fs1_entry_full_tower_pays_before_spins();
+  test_fs1_heart_requires_dead_reel();
+  test_fs1_sequential_special_land_rates();
+  test_fs1_special_land_counts_persist();
+  test_fs1_mult_empty_tower_skips_draw();
   test_bb1_bonus_stats_pool_into_fs1();
   test_fs1_carry_cascades_same_reel_bottom_up();
   test_bb1_buy_enters_fs1();
