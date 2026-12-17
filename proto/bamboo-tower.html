@@ -1321,14 +1321,42 @@ function replay(el,cls,ms){
 }
 function applyCell(el,s,revealing){
   const changed = el.dataset.sig !== s.sig;
-  if(changed){ el.dataset.sig=s.sig; el.innerHTML=s.html; }
+  // On a revealing spin, always rewrite so identical symbols still land fresh.
+  if(changed || revealing){ el.dataset.sig=s.sig; el.innerHTML=s.html; }
   const keep=ANIMCLS.filter(k=>el.classList.contains(k));
   const want=s.cls+(keep.length?' '+keep.join(' '):'');
   if(el.className!==want) el.className=want;
-  if(changed){
-    if(revealing) replay(el,'reveal',sp(46*REELS+340)+120);
-    else if(s.pop) replay(el,'pop',460);
+  if(/\bnoslot\b/.test(s.cls)) return;
+  const heldLike = /\bheld\b/.test(s.cls) || /\blocked-armed\b/.test(s.cls);
+  if(revealing){
+    // Sticky held/armed (unchanged sig) stay put; everything else re-lands.
+    if(heldLike && !changed) return;
+    replay(el,'reveal',sp(46*REELS+340)+120);
     if(s.lockin) replay(el,'lockin',700);
+  } else if(changed){
+    if(s.pop) replay(el,'pop',460);
+    if(s.lockin) replay(el,'lockin',700);
+  }
+}
+
+/**
+ * Visual-only board wipe between spins. Blanks every cell that is not a held
+ * coin / armed collector so the next paint re-animates even when the symbol
+ * matches the previous board. Gameplay state (board[] / held) is untouched.
+ */
+function clearBoardForNewSpin(){
+  const rows = inBonus ? BONUS_ROWS : ROWS;
+  ensureGrid(rows);
+  for(let r=0;r<rows;r++) for(let c=0;c<REELS;c++){
+    const el=cellEls.get(r+'-'+c);
+    if(!el) continue;
+    const key=c+'-'+r;
+    if(held[key]!==undefined || lockedCollectorCells[key]) continue;
+    if(el.classList.contains('noslot')) continue;
+    el.dataset.sig='';
+    ANIMCLS.forEach(k=>el.classList.remove(k));
+    el.className='cell blank';
+    el.innerHTML='<div class="symwrap"></div>';
   }
 }
 
@@ -1768,6 +1796,9 @@ async function doSpin(){
   setMeters(0);
   document.getElementById('msg').textContent='Dropping\u2026';
   vfxSpinStart();
+  // Brief visual wipe so same-symbol cells don't look stuck from the last spin.
+  clearBoardForNewSpin();
+  await wait(sp(140));
 
   // Dropping settle budget: <1s at 1× — L→R columns, top→bottom cell feel via --rd
   // Pre-roll board via C++ genBaseBoard order (collector → coins → reelset fill).
@@ -1931,7 +1962,8 @@ async function runBaseRespins(){
 
   while(respinsLeft>0){
     vfxSpinStart();
-    await wait(360);
+    clearBoardForNewSpin(); // held coins stay; open cells blank then re-paint
+    await wait(sp(140));
 
     multDisplay={};
     // C++ playCoinRespin: blank open → place 0..3 new coins (cash table)
@@ -3701,8 +3733,12 @@ async function buyBb1(){
   sess.modes.bb1=true;
   sess.spinBet=bet; sess.spinStake=cost; sess.spinCollectWin=0;
   fs1BonusFromBb1=true;
+  vfxSpinStart();
+  clearBoardForNewSpin();
+  await wait(sp(140));
   const n=seedHeldLikeBaseFs1Entry();
   renderBoard();
+  vfxStopSpin();
   log(`<b>BB1 buy</b> — ${BB1_COST_X}× stake → fs1 with ${n}-coin carry (same as base trigger).`);
   setMeters(0); updateSessionUI();
   const before=sess.bonusWin;
