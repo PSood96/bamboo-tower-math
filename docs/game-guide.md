@@ -85,11 +85,11 @@ Pays are credited as `lineWin = round2(totalX * cfg.bet)` in `playBaseRound`.
 | H1 (FIRE7) | 10.0 | 5.0 | 3.0 |
 | H2 (BELL) | 8.0 | 4.0 | 2.0 |
 | H3 (CHR) | 6.0 | 3.0 | 1.5 |
-| L1 (A) | 3.0 | 2.0 | 1.0 |
-| L2 (K) | 2.0 | 1.0 | 0.5 |
-| L3 (Q) | 2.0 | 1.0 | 0.5 |
-| L4 (J) | 1.5 | 0.6 | 0.3 |
-| L5 (10) | 1.5 | 0.6 | 0.3 |
+| L1 (A) | 2.0 | 1.0 | 0.4 |
+| L2 (K) | 2.0 | 1.0 | 0.4 |
+| L3 (Q) | 2.0 | 1.0 | 0.4 |
+| L4 (J) | 1.2 | 0.6 | 0.3 |
+| L5 (10) | 1.2 | 0.6 | 0.3 |
 
 Wild / features have no line pay.
 
@@ -170,18 +170,37 @@ On `Config` (`cpp/config.hpp`):
 
 | Value (×bet) | Odds |
 |-------------:|-----:|
-| 0.2 | 800 |
-| 0.5 | 250 |
-| 1 | 100 |
-| 2 | 50 |
-| 3 | 10 |
-| 5 | 5 |
-| 8 | 5 |
-| 15 | 3 |
-| 25 | 2 |
-| 50 | 1 |
+| 0.2 | 175 |
+| 0.5 | 175 |
+| 1 | 75 |
+| 2 | 75 |
+| 3 | 20 |
+| 5 | 20 |
+| 8 | 10 |
+| 15 | 10 |
+| 25 | 5 |
+| 50 | 5 |
+| 75 | 2 |
+| 100 | 1 |
 
-**Live fs1 coin cash table** (`FS1_COIN_VALUE_W` — see `cpp/config.hpp` for current odds). Coins are cash-table only; jackpots are not part of the game.
+**Live fs1 coin cash table** (`FS1_COIN_VALUE_W`):
+
+| Value (×bet) | Odds |
+|-------------:|-----:|
+| 0.2 | 180 |
+| 0.5 | 180 |
+| 1 | 100 |
+| 2 | 100 |
+| 3 | 50 |
+| 5 | 50 |
+| 8 | 50 |
+| 15 | 25 |
+| 25 | 10 |
+| 50 | 5 |
+| 75 | 2 |
+| 100 | 1 |
+
+Coins are cash-table only; jackpots are not part of the game.
 
 `ModeWeightPack.pCollector` is the live base collector-land chance. Main and Respin packs set it to `0.075`. `genBaseBoard` reads `cfg.pack.pCollector`. CashFall and BB1 leave it at `0` and do not generate a base board.
 
@@ -394,7 +413,7 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 - Each live reel starts with **3** spins (`bonusReelSpins`).
 - **Entry full towers:** after seed, any already-full tower pays and empties **before** the first spin (L→R, same as mid-bonus full-tower). Counts into banked `paidX` (low-win layer). Natural + BB1 share `playFs1`.
 - Per-step (L→R): coin-first roll → resolve; then armed collectors (live); then **full-tower pays on every reel (live or dead)**. Dead full towers do **not** wait for Heart — they pay, empty, and stay dead.
-- **Coin-first:** Bernoulli `featureLandRate(col, coinsOnThatReel, normal=spinsLeft≤1, bankedWinX)`. While banked collector/full-tower pays this bonus (`bankedWinX`, ×bet) are **&lt; `fs1LowWinThreshold` (7.5)**, rate = **`fs1LowWinCoinLandRate` (0.56)** for every reel. Once banked ≥ 7.5, use `fs1CoinLandRateW[col]` brackets (`coinsLessThan` 1..H then H+1; authored **0.312** normal / **0.285** reduced). Success + room → Coin; success + full → Collector (**counts as a Collector land** for special history). Else sequential Bernoulli Coll → Repl → Heart → Mult from per-reel **round-long land-count** brackets (times that special has already landed on that reel this bonus; never decrease; entry full-tower pays do not land). First hit wins; else Blank. Gated symbols skip with no draw: empty tower skips Repl/Heart; no dead reel skips Heart; no eligible Mult skips Mult.
+- **Coin-first:** Bernoulli `featureLandRate(col, coinsOnThatReel, normal=spinsLeft≤1, bankedWinX)`. While banked collector/full-tower pays this bonus (`bankedWinX`, ×bet) are **&lt; `fs1LowWinThreshold` (7.5)**, rate = **`fs1LowWinCoinLandRate` (0.56)** for every reel. Once banked ≥ 7.5, use `fs1CoinLandRateW[col]` brackets (`coinsLessThan` 1..H then H+1; authored **0.298** normal / **0.28** reduced). Success + room → Coin; success + full → Collector (**counts as a Collector land** for special history). Else sequential Bernoulli Coll → Repl → Heart → Mult from per-reel **round-long land-count** brackets (times that special has already landed on that reel this bonus; never decrease; entry full-tower pays do not land). First hit wins; else Blank. Gated symbols skip with no draw: empty tower skips Repl/Heart; no dead reel skips Heart; no eligible Mult skips Mult.
 - Coin cash: `pickFs1CoinValue(col)` (that reel’s cash table). Mult: `fs1MultValues[col]` value + target draws **only when** the reel has ≥1 eligible coin (`hits < maxMultHits`); otherwise Mult still resets the counter with no RNG. Max **3** hits/coin.
 - End: all reels dead → **leftover tower coins forfeited** (no closing collect).
 - **BB1:** buys into fs1 with the **same 6-coin carry** as a natural base trigger (`makeFs1EntryCarryLikeBaseTrigger`: optional Collector + exactly 6 coin cells/`BASE_COIN_VALUE_W` only — **no** coinCount draw, **no** reelset/EM fills); `bb1CostX = **75**` (stake = 75 × total bet). BB1 RTP/HF/variance use that stake as the denominator.
@@ -500,7 +519,7 @@ open proto/coin-collector-cashfall-proto7-visual.html
 | `cpp/sim.hpp` | `playSpin`, `runSim`, CSV report + HF / variance summary |
 | `cpp/main.cpp` | CLI |
 | `cpp/test_bamboo_tower.cpp` | Sanity harness |
-| `proto/bamboo-tower.html` | Live visual proto (v0.0.2) — cheats rejection-sample real `genBaseBoard` / `pickFs1StepRoll` |
+| `proto/bamboo-tower.html` | Live visual proto (v0.0.3) — cheats rejection-sample real `genBaseBoard` / `pickFs1StepRoll` |
 | `proto/coin-collector-cashfall-proto7-visual.html` | Design reference |
 | `docs/bamboo-tower-base-notes.md` | Short status notes |
 
