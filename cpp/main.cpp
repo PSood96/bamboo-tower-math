@@ -12,8 +12,8 @@ using namespace bambootower;
 static void usage(const char* argv0) {
   std::cerr
     << "Usage: " << argv0
-    << " [--mode main|respin|cashfall|fs1|bb1] [--spins N] [--seed S] [--threads T] [--out FILE]\n"
-    << "  --mode     main (default) | respin | cashfall|fs1 (force fs1) | bb1 (buy → fs1)\n"
+    << " [--mode main|respin|cashfall|fs1|bb1|bb3] [--spins N] [--seed S] [--threads T] [--out FILE]\n"
+    << "  --mode     main (default) | respin | cashfall|fs1 (force fs1) | bb1 (buy → fs1) | bb3 (buy → fs1)\n"
     << "             Each mode loads its own reelsetW pack; reelset defs shared.\n"
     << "  --spins    Number of paid rounds (default: 100000)\n"
     << "  --seed     RNG seed (default: 1)\n"
@@ -24,6 +24,7 @@ static void usage(const char* argv0) {
     << "  Base: 5×3 · 30 lines · held coins · Collector → Coin Respin (live).\n"
     << "  Exactly 6 held coins → fs1 Cash-Fall (base only; CL optional; >6 fatal).\n"
     << "  BB1 buys into fs1 with the same 6-coin carry as a natural trigger (cost default 75×).\n"
+    << "  BB3 is the same buy flow as BB1 for now (separate copied tables; cost default 300×).\n"
     << "  Base Main1/Main2 reelsets authored; Respin/Bonus packs empty until asked.\n";
 }
 
@@ -90,6 +91,10 @@ static bool parseMode(const std::string& s, SimMode& out) {
   }
   if (s == "bb1" || s == "bb") {
     out = SimMode::BB1;
+    return true;
+  }
+  if (s == "bb3") {
+    out = SimMode::BB3;
     return true;
   }
   return false;

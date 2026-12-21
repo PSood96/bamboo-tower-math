@@ -23,11 +23,15 @@ namespace bambootower {
  *   Respin — blank / coin / mult / collector
  *   CashFall — tower fill + COLL / REPL / HEART / MULT specials (often procedural)
  *
- * Layout:
+ * Layout (wild-descent shape: shared reelsets, per-mode pack switch):
  *   1. Paytable + reelsets
- *   2. Main / Respin weight tables
- *   3. fs1 / BB1 weight tables
- *   4. Mode pack + Config (+ pick helpers)
+ *   2. Shared shapes + lookup helpers
+ *   3. Main
+ *   4. Respin
+ *   5. CashFall
+ *   6. BB1
+ *   7. BB3
+ *   8. Mode pack + Config
  */
 
 // =============================================================================
@@ -298,8 +302,10 @@ inline std::vector<std::string> oddReelTokens() {
 }
 
 // =============================================================================
-// 2. MAIN / RESPIN WEIGHT TABLES
+// 2. SHARED SHAPES + LOOKUP HELPERS
 // =============================================================================
+// Types, bracket lookups, and "copy this row onto every tower reel".
+// Mode sections below own the live numbers. Do not retune unless asked.
 
 inline const std::vector<int>& MULT_VALUES() {
   static const std::vector<int> v = {2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 8, 8, 10};
@@ -307,16 +313,8 @@ inline const std::vector<int>& MULT_VALUES() {
 }
 
 /**
- * Authored base coin count weights for counts 0..6 (BASE_COIN_COUNT_W).
- * Not a reel weight table.
- */
-inline std::array<double, 7> BASE_COIN_COUNT_W() {
-  return {{610.0, 250.0, 100.0, 25.0, 15.0, 10.0, 6.0}};
-}
-
-/**
  * Authored coin cash table (×bet) — BASE_COIN_VALUE_W.
- * Shared by base, Coin Respin, and fs1 / BB1. Not a reel weight table.
+ * Main / Respin base and Coin Respin cash. Not a reel weight table.
  */
 inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
@@ -326,45 +324,9 @@ inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
   return v;
 }
 
-/** Alias — respin new-coin cash uses the same authored table as base. */
-inline const std::vector<std::pair<double, double>>& RESPIN_COIN_VALUE_W() {
-  return BASE_COIN_VALUE_W();
-}
-
-inline double pickRespinCoinCashValue(Rng& rng) {
-  return rng.pickWeighted(RESPIN_COIN_VALUE_W());
-}
-
-/**
- * Pick coin land count in 0..6 from config weights.
- * Empty / all-zero → 0 (safe placeholder).
- */
-inline int pickCoinCount(Rng& rng, const std::array<double, 7>& weights) {
-  std::vector<double> w(weights.begin(), weights.end());
-  const int idx = rng.weightedIndex(w);
-  if (idx < 0) return 0;
-  return idx; // index == count
-}
-
-/**
- * Pick Coin Respin new-coin count in 0..3 from config weights.
- * Empty / all-zero → 0.
- */
-inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
-  std::vector<double> w(weights.begin(), weights.end());
-  const int idx = rng.weightedIndex(w);
-  if (idx < 0) return 0;
-  if (idx > 3) return 3;
-  return idx; // index == count
-}
-
-// =============================================================================
-// 3. FS1 / BB1 WEIGHT TABLES
-// =============================================================================
-
 /**
  * Authored fs1 coin cash table (×bet) — FS1_COIN_VALUE_W.
- * Used by fs1 / Cash-Fall / BB1 landed coins (not carried-in base values).
+ * Used by fs1 / Cash-Fall / BB1 / BB3 landed coins (not carried-in base values).
  */
 inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
@@ -393,19 +355,6 @@ using Fs1CoinValueByReel =
     std::array<std::vector<std::pair<double, double>>, COLS>;
 using Fs1MultByReel = std::array<std::vector<int>, COLS>;
 
-inline int clampFs1Col(int col) {
-  if (col < 0) return 0;
-  if (col >= COLS) return COLS - 1;
-  return col;
-}
-
-/** Legacy Coin-slot scalar (unused by coin-first); keep a fixed placeholder. */
-inline Fs1ScalarByReel defaultFs1CoinLandWByReel() {
-  Fs1ScalarByReel out{};
-  out.fill(35.0);
-  return out;
-}
-
 /**
  * Per-reel special-symbol land rate bracket (after coin-land miss).
  * Apply first bracket where featureCountOnReel < countLessThan (same shape as
@@ -425,57 +374,10 @@ using Fs1SpecialLandRateTable = std::vector<Fs1SpecialLandRateBracket>;
 using Fs1SpecialLandRateByReel = std::array<Fs1SpecialLandRateTable, COLS>;
 
 /**
- * Placeholder sequential rates ≈ old fs1RollW{35,3,2,2,2,52.8} renormalized
- * without Coin, converted to conditional Bernoulli (Coll/Repl/Heart/Mult).
- * Same rate in every count bracket until the user rebalances.
- */
-inline Fs1SpecialLandRateTable defaultFs1SpecialLandRates(double rate) {
-  // Brackets: count <1, <2, <3, <4 (else uses last).
-  return {{1, rate}, {2, rate}, {3, rate}, {4, rate}};
-}
-
-inline Fs1SpecialLandRateByReel defaultFs1SpecialLandRateWByReel(double rate) {
-  Fs1SpecialLandRateByReel out{};
-  const auto table = defaultFs1SpecialLandRates(rate);
-  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
-  return out;
-}
-
-inline double fs1SpecialLandRate(const Fs1SpecialLandRateTable& table, int count) {
-  if (count < 0) count = 0;
-  for (const auto& b : table) {
-    if (count < b.countLessThan) return b.rate;
-  }
-  if (!table.empty()) return table.back().rate;
-  return 0.0;
-}
-
-// Sequential placeholders (≈ old non-coin marginals).
-inline constexpr double kFs1PlaceholderCollectorRate = 0.0485;
-inline constexpr double kFs1PlaceholderReplicatorRate = 0.0340;
-inline constexpr double kFs1PlaceholderHeartRate = 0.0352;
-inline constexpr double kFs1PlaceholderMultRate = 0.0365;
-
-inline Fs1CoinValueByReel defaultFs1CoinValueWByReel() {
-  Fs1CoinValueByReel out{};
-  const auto table = FS1_COIN_VALUE_W();
-  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
-  return out;
-}
-
-inline Fs1MultByReel defaultFs1MultValuesByReel() {
-  Fs1MultByReel out{};
-  const auto table = MULT_VALUES();
-  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
-  return out;
-}
-
-/**
  * Per-reel fs1 coin-land Bernoulli rate table (coin-first loop).
  * Apply first bracket where coinsOnReel < coinsLessThan.
  * normal = that reel's spinsLeft <= 1; reduced = spinsLeft > 1.
- * Bracket edges: 1..H then H+1 (else, incl. full). Authored per-bracket normal/reduced rates (see defaultFs1CoinLandRatesForHeight).
- * Easily editable per reel.
+ * Bracket edges: 1..H then H+1 (else, incl. full).
  */
 struct Fs1CoinLandRateBracket {
   int coinsLessThan = 0;
@@ -490,6 +392,41 @@ struct Fs1CoinLandRateBracket {
 
 using Fs1CoinLandRateTable = std::vector<Fs1CoinLandRateBracket>;
 using Fs1CoinLandRateByReel = std::array<Fs1CoinLandRateTable, COLS>;
+
+inline int clampFs1Col(int col) {
+  if (col < 0) return 0;
+  if (col >= COLS) return COLS - 1;
+  return col;
+}
+
+inline Fs1SpecialLandRateTable defaultFs1SpecialLandRates(double rate) {
+  // Brackets: count <1, <2, <3, <4 (else uses last).
+  return {{1, rate}, {2, rate}, {3, rate}, {4, rate}};
+}
+
+inline Fs1SpecialLandRateByReel defaultFs1SpecialLandRateWByReel(double rate) {
+  Fs1SpecialLandRateByReel out{};
+  const auto table = defaultFs1SpecialLandRates(rate);
+  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
+  return out;
+}
+
+/** Legacy Coin-slot scalar (unused by coin-first); keep a fixed placeholder. */
+inline Fs1ScalarByReel defaultFs1CoinLandWByReel() {
+  Fs1ScalarByReel out{};
+  out.fill(35.0);
+  return out;
+}
+
+/**
+ * Placeholder sequential rates ≈ old fs1RollW{35,3,2,2,2,52.8} renormalized
+ * without Coin, converted to conditional Bernoulli (Coll/Repl/Heart/Mult).
+ * Same rate in every count bracket until the user rebalances.
+ */
+inline constexpr double kFs1PlaceholderCollectorRate = 0.0485;
+inline constexpr double kFs1PlaceholderReplicatorRate = 0.0340;
+inline constexpr double kFs1PlaceholderHeartRate = 0.0352;
+inline constexpr double kFs1PlaceholderMultRate = 0.0365;
 
 inline Fs1CoinLandRateTable defaultFs1CoinLandRatesForHeight(int height) {
   if (height < 1) height = 1;
@@ -509,13 +446,217 @@ inline Fs1CoinLandRateByReel defaultFs1CoinLandRateWByReel() {
   return out;
 }
 
+inline Fs1CoinValueByReel defaultFs1CoinValueWByReel() {
+  Fs1CoinValueByReel out{};
+  const auto table = FS1_COIN_VALUE_W();
+  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
+  return out;
+}
+
+inline Fs1MultByReel defaultFs1MultValuesByReel() {
+  Fs1MultByReel out{};
+  const auto table = MULT_VALUES();
+  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
+  return out;
+}
+
+inline double fs1SpecialLandRate(const Fs1SpecialLandRateTable& table, int count) {
+  if (count < 0) count = 0;
+  for (const auto& b : table) {
+    if (count < b.countLessThan) return b.rate;
+  }
+  if (!table.empty()) return table.back().rate;
+  return 0.0;
+}
+
+/**
+ * Pick coin land count in 0..6 from config weights.
+ * Empty / all-zero → 0 (safe placeholder).
+ */
+inline int pickCoinCount(Rng& rng, const std::array<double, 7>& weights) {
+  std::vector<double> w(weights.begin(), weights.end());
+  const int idx = rng.weightedIndex(w);
+  if (idx < 0) return 0;
+  return idx; // index == count
+}
+
+/**
+ * Pick Coin Respin new-coin count in 0..3 from config weights.
+ * Empty / all-zero → 0.
+ */
+inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
+  std::vector<double> w(weights.begin(), weights.end());
+  const int idx = rng.weightedIndex(w);
+  if (idx < 0) return 0;
+  if (idx > 3) return 3;
+  return idx; // index == count
+}
+
 // =============================================================================
-// 4. MODE PACK + CONFIG
+// 3. MAIN
 // =============================================================================
+// Paid Main round: reelset pick, collector chance, base / Coin Respin / fs1.
+
+inline constexpr double MAIN_P_COLLECTOR = 0.075;
+
+inline std::vector<std::pair<std::string, double>> MAIN_REELSET_W() {
+  return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 22.0}, {"Bad2", 22.0}};
+}
+
+/**
+ * Authored base coin count weights for counts 0..6 (BASE_COIN_COUNT_W).
+ * Not a reel weight table.
+ */
+inline std::array<double, 7> BASE_COIN_COUNT_W() {
+  return {{610.0, 250.0, 100.0, 25.0, 15.0, 10.0, 6.0}};
+}
+
+inline std::array<double, 4> MAIN_RESPIN_COIN_COUNT_W() {
+  return {{50.0, 10.0, 4.0, 1.0}};
+}
+
+inline Fs1ScalarByReel MAIN_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
+inline Fs1CoinLandRateByReel MAIN_FS1_COIN_LAND_RATE_W() {
+  return defaultFs1CoinLandRateWByReel();
+}
+inline Fs1SpecialLandRateByReel MAIN_FS1_COLLECTOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate);
+}
+inline Fs1SpecialLandRateByReel MAIN_FS1_REPLICATOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate);
+}
+inline Fs1SpecialLandRateByReel MAIN_FS1_HEART_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate);
+}
+inline Fs1SpecialLandRateByReel MAIN_FS1_MULT_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
+}
+inline Fs1CoinValueByReel MAIN_FS1_COIN_VALUE_W() { return defaultFs1CoinValueWByReel(); }
+inline Fs1MultByReel MAIN_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(); }
+
+// =============================================================================
+// 4. RESPIN
+// =============================================================================
+// Isolated Coin Respin still plays a base round. Own copies of the Main tables
+// so this mode can diverge later. Live values currently match Main.
+
+inline constexpr double RESPIN_P_COLLECTOR = 0.075;
+
+inline std::array<double, 7> RESPIN_BASE_COIN_COUNT_W() {
+  return {{610.0, 250.0, 100.0, 25.0, 15.0, 10.0, 6.0}};
+}
+
+inline std::array<double, 4> RESPIN_COIN_COUNT_W() {
+  return {{50.0, 10.0, 4.0, 1.0}};
+}
+
+/** Alias — respin new-coin cash uses the same authored table as base. */
+inline const std::vector<std::pair<double, double>>& RESPIN_COIN_VALUE_W() {
+  return BASE_COIN_VALUE_W();
+}
+
+inline Fs1ScalarByReel RESPIN_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
+inline Fs1CoinLandRateByReel RESPIN_FS1_COIN_LAND_RATE_W() {
+  return defaultFs1CoinLandRateWByReel();
+}
+inline Fs1SpecialLandRateByReel RESPIN_FS1_COLLECTOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate);
+}
+inline Fs1SpecialLandRateByReel RESPIN_FS1_REPLICATOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate);
+}
+inline Fs1SpecialLandRateByReel RESPIN_FS1_HEART_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate);
+}
+inline Fs1SpecialLandRateByReel RESPIN_FS1_MULT_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
+}
+inline Fs1CoinValueByReel RESPIN_FS1_COIN_VALUE_W() { return defaultFs1CoinValueWByReel(); }
+inline Fs1MultByReel RESPIN_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(); }
+
+// =============================================================================
+// 5. CASHFALL
+// =============================================================================
+// Isolated / forced fs1. No base board. Own copies of the current fs1 tables.
+
+inline Fs1ScalarByReel CASHFALL_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
+inline Fs1CoinLandRateByReel CASHFALL_FS1_COIN_LAND_RATE_W() {
+  return defaultFs1CoinLandRateWByReel();
+}
+inline Fs1SpecialLandRateByReel CASHFALL_FS1_COLLECTOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate);
+}
+inline Fs1SpecialLandRateByReel CASHFALL_FS1_REPLICATOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate);
+}
+inline Fs1SpecialLandRateByReel CASHFALL_FS1_HEART_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate);
+}
+inline Fs1SpecialLandRateByReel CASHFALL_FS1_MULT_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
+}
+inline Fs1CoinValueByReel CASHFALL_FS1_COIN_VALUE_W() { return defaultFs1CoinValueWByReel(); }
+inline Fs1MultByReel CASHFALL_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(); }
+
+// =============================================================================
+// 6. BB1
+// =============================================================================
+// Bonus buy → fs1, 6-coin carry, no base board. Cost 75×. Own fs1 tables.
+
+inline Fs1ScalarByReel BB1_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
+inline Fs1CoinLandRateByReel BB1_FS1_COIN_LAND_RATE_W() {
+  return defaultFs1CoinLandRateWByReel();
+}
+inline Fs1SpecialLandRateByReel BB1_FS1_COLLECTOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate);
+}
+inline Fs1SpecialLandRateByReel BB1_FS1_REPLICATOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate);
+}
+inline Fs1SpecialLandRateByReel BB1_FS1_HEART_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate);
+}
+inline Fs1SpecialLandRateByReel BB1_FS1_MULT_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
+}
+inline Fs1CoinValueByReel BB1_FS1_COIN_VALUE_W() { return defaultFs1CoinValueWByReel(); }
+inline Fs1MultByReel BB1_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(); }
+
+// =============================================================================
+// 7. BB3
+// =============================================================================
+// Bonus buy → fs1, 6-coin carry, no base board. Cost 300×.
+// Tables are exact copies of the current BB1 values, stored separately so a
+// later rebalance can diverge. Do not retune unless asked.
+
+inline Fs1ScalarByReel BB3_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
+inline Fs1CoinLandRateByReel BB3_FS1_COIN_LAND_RATE_W() {
+  return defaultFs1CoinLandRateWByReel();
+}
+inline Fs1SpecialLandRateByReel BB3_FS1_COLLECTOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate);
+}
+inline Fs1SpecialLandRateByReel BB3_FS1_REPLICATOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate);
+}
+inline Fs1SpecialLandRateByReel BB3_FS1_HEART_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate);
+}
+inline Fs1SpecialLandRateByReel BB3_FS1_MULT_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
+}
+inline Fs1CoinValueByReel BB3_FS1_COIN_VALUE_W() { return defaultFs1CoinValueWByReel(); }
+inline Fs1MultByReel BB3_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(); }
+
+// =============================================================================
+// 8. MODE PACK + CONFIG
+// =============================================================================
+// Wild-descent layout: weightPackForMode switch, one case per bet option.
+// Config::forMode copies the pack onto Config. Play reads Config fields.
 
 struct ModeWeightPack {
   std::vector<std::pair<std::string, double>> reelsetW;
-  /** Base collector-land chance. Main and Respin packs set this to 0.1. */
+  /** Base collector-land chance. Main and Respin packs set this to 0.075. */
   double pCollector = 0.0;
 
   /** Set by weightPackForMode. Values match the tables that were on Config. */
@@ -530,10 +671,6 @@ struct ModeWeightPack {
   std::vector<int> respinMultValues;
   /** Per-reel fs1 tables (index = tower column 0..4). */
   Fs1ScalarByReel fs1CoinLandW{}; // legacy; coin-first uses rate tables
-  /**
-   * Per-reel coin-first Bernoulli rates keyed by coins-on-reel brackets
-   * (normal = spinsLeft<=1, reduced = spinsLeft>1). Authored in defaultFs1CoinLandRatesForHeight.
-   */
   Fs1CoinLandRateByReel fs1CoinLandRateW{};
   /** After coin miss: sequential Bernoulli specials (count-on-reel brackets). */
   Fs1SpecialLandRateByReel fs1CollectorLandRateW{};
@@ -544,57 +681,89 @@ struct ModeWeightPack {
   Fs1MultByReel fs1MultValues{};
 };
 
-inline void fillModeCoinWeights(ModeWeightPack& p, SimMode mode) {
-  const bool baseRound = mode == SimMode::Main || mode == SimMode::Respin;
-  const bool fs1Mode = baseRound || mode == SimMode::CashFall || mode == SimMode::BB1;
-  if (baseRound) {
-    p.pCollector = 0.075;
-    p.hasBaseWeights = true;
-    p.coinCountW = BASE_COIN_COUNT_W();
-    p.baseCoinValueW = BASE_COIN_VALUE_W();
-    p.baseMultValues = MULT_VALUES();
-    p.hasRespinWeights = true;
-    p.respinCoinCountW = {{50.0, 10.0, 4.0, 1.0}};
-    p.respinCoinValueW = BASE_COIN_VALUE_W();
-    p.respinMultValues = MULT_VALUES();
-  }
-  if (fs1Mode) {
-    p.hasFs1Weights = true;
-    p.fs1CoinLandW = defaultFs1CoinLandWByReel();
-    p.fs1CoinLandRateW = defaultFs1CoinLandRateWByReel();
-    p.fs1CollectorLandRateW =
-        defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate);
-    p.fs1ReplicatorLandRateW =
-        defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate);
-    p.fs1HeartLandRateW = defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate);
-    p.fs1MultLandRateW = defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
-    p.fs1CoinValueW = defaultFs1CoinValueWByReel();
-    p.fs1MultValues = defaultFs1MultValuesByReel();
-  }
-}
-
 inline ModeWeightPack weightPackForMode(SimMode mode) {
   ModeWeightPack p;
   switch (mode) {
     case SimMode::Main:
-      // Equal Main1/Main2 pick (wild-descent base pair both at 100).
-      p.reelsetW = {{"Main1", 100.0}, {"Main2", 100.0},{"Bad1", 22.0}, {"Bad2", 22.0}};
+      p.reelsetW = MAIN_REELSET_W();
+      p.pCollector = MAIN_P_COLLECTOR;
+      p.hasBaseWeights = true;
+      p.coinCountW = BASE_COIN_COUNT_W();
+      p.baseCoinValueW = BASE_COIN_VALUE_W();
+      p.baseMultValues = MULT_VALUES();
+      p.hasRespinWeights = true;
+      p.respinCoinCountW = MAIN_RESPIN_COIN_COUNT_W();
+      p.respinCoinValueW = BASE_COIN_VALUE_W();
+      p.respinMultValues = MULT_VALUES();
+      p.hasFs1Weights = true;
+      p.fs1CoinLandW = MAIN_FS1_COIN_LAND_W();
+      p.fs1CoinLandRateW = MAIN_FS1_COIN_LAND_RATE_W();
+      p.fs1CollectorLandRateW = MAIN_FS1_COLLECTOR_LAND_RATE_W();
+      p.fs1ReplicatorLandRateW = MAIN_FS1_REPLICATOR_LAND_RATE_W();
+      p.fs1HeartLandRateW = MAIN_FS1_HEART_LAND_RATE_W();
+      p.fs1MultLandRateW = MAIN_FS1_MULT_LAND_RATE_W();
+      p.fs1CoinValueW = MAIN_FS1_COIN_VALUE_W();
+      p.fs1MultValues = MAIN_FS1_MULT_VALUES();
       break;
     case SimMode::Respin:
-    case SimMode::CashFall: // fs1 force/isolate — Bonus1 pack empty until authored
-    case SimMode::BB1:      // BB1 buy → fs1; same empty pack until authored
+      // Empty reelsetW until respin packs are authored. Do not invent weights.
+      p.pCollector = RESPIN_P_COLLECTOR;
+      p.hasBaseWeights = true;
+      p.coinCountW = RESPIN_BASE_COIN_COUNT_W();
+      p.baseCoinValueW = BASE_COIN_VALUE_W();
+      p.baseMultValues = MULT_VALUES();
+      p.hasRespinWeights = true;
+      p.respinCoinCountW = RESPIN_COIN_COUNT_W();
+      p.respinCoinValueW = RESPIN_COIN_VALUE_W();
+      p.respinMultValues = MULT_VALUES();
+      p.hasFs1Weights = true;
+      p.fs1CoinLandW = RESPIN_FS1_COIN_LAND_W();
+      p.fs1CoinLandRateW = RESPIN_FS1_COIN_LAND_RATE_W();
+      p.fs1CollectorLandRateW = RESPIN_FS1_COLLECTOR_LAND_RATE_W();
+      p.fs1ReplicatorLandRateW = RESPIN_FS1_REPLICATOR_LAND_RATE_W();
+      p.fs1HeartLandRateW = RESPIN_FS1_HEART_LAND_RATE_W();
+      p.fs1MultLandRateW = RESPIN_FS1_MULT_LAND_RATE_W();
+      p.fs1CoinValueW = RESPIN_FS1_COIN_VALUE_W();
+      p.fs1MultValues = RESPIN_FS1_MULT_VALUES();
+      break;
+    case SimMode::CashFall:
+      p.hasFs1Weights = true;
+      p.fs1CoinLandW = CASHFALL_FS1_COIN_LAND_W();
+      p.fs1CoinLandRateW = CASHFALL_FS1_COIN_LAND_RATE_W();
+      p.fs1CollectorLandRateW = CASHFALL_FS1_COLLECTOR_LAND_RATE_W();
+      p.fs1ReplicatorLandRateW = CASHFALL_FS1_REPLICATOR_LAND_RATE_W();
+      p.fs1HeartLandRateW = CASHFALL_FS1_HEART_LAND_RATE_W();
+      p.fs1MultLandRateW = CASHFALL_FS1_MULT_LAND_RATE_W();
+      p.fs1CoinValueW = CASHFALL_FS1_COIN_VALUE_W();
+      p.fs1MultValues = CASHFALL_FS1_MULT_VALUES();
+      break;
+    case SimMode::BB1:
+      p.hasFs1Weights = true;
+      p.fs1CoinLandW = BB1_FS1_COIN_LAND_W();
+      p.fs1CoinLandRateW = BB1_FS1_COIN_LAND_RATE_W();
+      p.fs1CollectorLandRateW = BB1_FS1_COLLECTOR_LAND_RATE_W();
+      p.fs1ReplicatorLandRateW = BB1_FS1_REPLICATOR_LAND_RATE_W();
+      p.fs1HeartLandRateW = BB1_FS1_HEART_LAND_RATE_W();
+      p.fs1MultLandRateW = BB1_FS1_MULT_LAND_RATE_W();
+      p.fs1CoinValueW = BB1_FS1_COIN_VALUE_W();
+      p.fs1MultValues = BB1_FS1_MULT_VALUES();
+      break;
+    case SimMode::BB3:
+      // Separate BB3 tables: exact copies of the current BB1 values.
+      p.hasFs1Weights = true;
+      p.fs1CoinLandW = BB3_FS1_COIN_LAND_W();
+      p.fs1CoinLandRateW = BB3_FS1_COIN_LAND_RATE_W();
+      p.fs1CollectorLandRateW = BB3_FS1_COLLECTOR_LAND_RATE_W();
+      p.fs1ReplicatorLandRateW = BB3_FS1_REPLICATOR_LAND_RATE_W();
+      p.fs1HeartLandRateW = BB3_FS1_HEART_LAND_RATE_W();
+      p.fs1MultLandRateW = BB3_FS1_MULT_LAND_RATE_W();
+      p.fs1CoinValueW = BB3_FS1_COIN_VALUE_W();
+      p.fs1MultValues = BB3_FS1_MULT_VALUES();
+      break;
     default:
-      // Empty until respin / fs1 packs are authored. Do not invent weights.
       break;
   }
-  fillModeCoinWeights(p, mode);
   return p;
-}
-
-inline const Reelset& pickReelset(Rng& rng, const ModeWeightPack& pack) {
-  if (pack.reelsetW.empty()) return REELSETS().front();
-  const std::string id = rng.pickWeighted(pack.reelsetW);
-  return reelsetById(id);
 }
 
 struct Config {
@@ -605,6 +774,11 @@ struct Config {
   int bonusReelSpins = BONUS_REEL_SPINS; // fs1 per-reel spin start (design default 3)
   int maxMultHits = MAX_MULT_HITS;
   ModeWeightPack pack{};
+
+  /** Live reelset pick weights. Copied from the mode pack by forMode. */
+  std::vector<std::pair<std::string, double>> reelsetW;
+  /** Live base collector-land chance. Copied from the mode pack by forMode. */
+  double pCollector = 0.0;
 
   /**
    * Base board-gen knobs (procedural — NOT reel weight tables).
@@ -629,11 +803,17 @@ struct Config {
    */
   double bb1CostX = BB1_COST_X;
 
+  /**
+   * BB3 buy-bonus cost × total bet. Default 300. Tables are a separate copy
+   * of the current BB1/fs1 pack (user rebalances later — do not invent).
+   */
+  double bb3CostX = BB3_COST_X;
+
   /** Legacy per-reel Coin-slot weight (unused by coin-first). */
   Fs1ScalarByReel fs1CoinLandW = defaultFs1CoinLandWByReel();
   /**
    * Coin-first Bernoulli rates per reel, keyed by coins-on-that-reel brackets.
-   * normal = spinsLeft<=1, reduced = spinsLeft>1. Defaults from defaultFs1CoinLandRateWByReel().
+   * normal = spinsLeft<=1, reduced = spinsLeft>1.
    * Overridden by fs1LowWinCoinLandRate while banked bonus win (×bet) is below
    * fs1LowWinThreshold — see featureLandRate(..., bankedWinX).
    */
@@ -655,7 +835,7 @@ struct Config {
       defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
 
   /**
-   * Low-win coin-land layer (fs1 / BB1 identical).
+   * Low-win coin-land layer (fs1 / BB1 / BB3 identical for now).
    * While banked collector/full-tower pays so far this bonus (× total bet) are
    * strictly below fs1LowWinThreshold, every reel step uses
    * fs1LowWinCoinLandRate instead of the per-reel bracket tables.
@@ -672,41 +852,43 @@ struct Config {
 
   /** True when BB1 cost has been explicitly set (> 0). */
   bool bb1CostIsSet() const { return bb1CostX > 0.0; }
+  bool bb3CostIsSet() const { return bb3CostX > 0.0; }
 
   static Config defaults() { return forMode(SimMode::Main); }
 
   static Config forMode(SimMode mode) {
     Config c;
     c.pack = weightPackForMode(mode);
-    applyModeWeightPack(c);
+    c.reelsetW = c.pack.reelsetW;
+    c.pCollector = c.pack.pCollector;
+    if (c.pack.hasBaseWeights) {
+      c.coinCountW = c.pack.coinCountW;
+      c.baseCoinValueW = c.pack.baseCoinValueW;
+      c.baseMultValues = c.pack.baseMultValues;
+    }
+    if (c.pack.hasRespinWeights) {
+      c.respinCoinCountW = c.pack.respinCoinCountW;
+      c.respinCoinValueW = c.pack.respinCoinValueW;
+      c.respinMultValues = c.pack.respinMultValues;
+    }
+    if (c.pack.hasFs1Weights) {
+      c.fs1CoinLandW = c.pack.fs1CoinLandW;
+      c.fs1CoinLandRateW = c.pack.fs1CoinLandRateW;
+      c.fs1CollectorLandRateW = c.pack.fs1CollectorLandRateW;
+      c.fs1ReplicatorLandRateW = c.pack.fs1ReplicatorLandRateW;
+      c.fs1HeartLandRateW = c.pack.fs1HeartLandRateW;
+      c.fs1MultLandRateW = c.pack.fs1MultLandRateW;
+      c.fs1CoinValueW = c.pack.fs1CoinValueW;
+      c.fs1MultValues = c.pack.fs1MultValues;
+    }
     return c;
   }
-
-  static void applyModeWeightPack(Config& c);
 };
 
-inline void Config::applyModeWeightPack(Config& c) {
-  const ModeWeightPack& p = c.pack;
-  if (p.hasBaseWeights) {
-    c.coinCountW = p.coinCountW;
-    c.baseCoinValueW = p.baseCoinValueW;
-    c.baseMultValues = p.baseMultValues;
-  }
-  if (p.hasRespinWeights) {
-    c.respinCoinCountW = p.respinCoinCountW;
-    c.respinCoinValueW = p.respinCoinValueW;
-    c.respinMultValues = p.respinMultValues;
-  }
-  if (p.hasFs1Weights) {
-    c.fs1CoinLandW = p.fs1CoinLandW;
-    c.fs1CoinLandRateW = p.fs1CoinLandRateW;
-    c.fs1CollectorLandRateW = p.fs1CollectorLandRateW;
-    c.fs1ReplicatorLandRateW = p.fs1ReplicatorLandRateW;
-    c.fs1HeartLandRateW = p.fs1HeartLandRateW;
-    c.fs1MultLandRateW = p.fs1MultLandRateW;
-    c.fs1CoinValueW = p.fs1CoinValueW;
-    c.fs1MultValues = p.fs1MultValues;
-  }
+inline const Reelset& pickReelset(Rng& rng, const Config& cfg) {
+  if (cfg.reelsetW.empty()) return REELSETS().front();
+  const std::string id = rng.pickWeighted(cfg.reelsetW);
+  return reelsetById(id);
 }
 
 /**
@@ -740,6 +922,10 @@ inline double featureLandRate(const Config& cfg, int col, int coinsOnReel,
 
 inline double pickBaseCoinCashValue(Rng& rng, const Config& cfg) {
   return rng.pickWeighted(cfg.baseCoinValueW);
+}
+
+inline double pickRespinCoinCashValue(Rng& rng) {
+  return rng.pickWeighted(RESPIN_COIN_VALUE_W());
 }
 
 inline double pickRespinCoinCashValue(Rng& rng, const Config& cfg) {

@@ -51,7 +51,7 @@ struct Fs1BonusTrace {
   }
 };
 
-enum class Fs1Entry { Natural = 0, Force = 1, Bb1 = 2 };
+enum class Fs1Entry { Natural = 0, Force = 1, Bb1 = 2, Bb3 = 3 };
 
 /** Accumulated fs1 bonus-game stats, pooled across every entry into fs1. */
 struct Fs1BonusStats {
@@ -59,6 +59,7 @@ struct Fs1BonusStats {
   long long entriesNatural = 0;
   long long entriesForce = 0;
   long long entriesBb1 = 0;
+  long long entriesBb3 = 0;
   double winX[COLS]{};
   long long rolls[COLS]{};
   long long sym[COLS][kFs1SymCount]{};
@@ -71,6 +72,7 @@ struct Fs1BonusStats {
   void absorb(const Fs1BonusTrace& t, Fs1Entry entry = Fs1Entry::Natural) {
     bonuses++;
     if (entry == Fs1Entry::Bb1) entriesBb1++;
+    else if (entry == Fs1Entry::Bb3) entriesBb3++;
     else if (entry == Fs1Entry::Force) entriesForce++;
     else entriesNatural++;
     sumSteps += t.steps;
@@ -98,6 +100,7 @@ struct Fs1BonusStats {
     entriesNatural += o.entriesNatural;
     entriesForce += o.entriesForce;
     entriesBb1 += o.entriesBb1;
+    entriesBb3 += o.entriesBb3;
     sumSteps += o.sumSteps;
     if (o.maxSteps > maxSteps) maxSteps = o.maxSteps;
     for (int c = 0; c < COLS; ++c) {
@@ -164,6 +167,7 @@ struct Stats {
   double collectWon = 0.0;  // collector / full-board collects
   double featureWon = 0.0;  // fs1 / Cash-Fall (natural + force)
   double bb1Won = 0.0;      // BB1-buy path fs1 credits (separate from natural)
+  double bb3Won = 0.0;      // BB3-buy path fs1 credits (separate from BB1)
 
   // Hit-frequency counters (paid-spin denominators = spins):
   //   hits          — overall: lineWin > 0 and/or collectWin > 0
@@ -176,10 +180,12 @@ struct Stats {
   long long collectHits = 0;
   long long fs1Hits = 0;
   long long bb1Hits = 0;
+  long long bb3Hits = 0;
   long long collectTrig = 0;
   long long coinRespinTrig = 0;
   long long cashFallTrig = 0; // natural/force fs1 entries
   long long bb1Trig = 0;      // BB1 buy entries
+  long long bb3Trig = 0;      // BB3 buy entries
   double bestX = 0.0;
   HitWin maxWinCap{};
 
@@ -207,6 +213,8 @@ struct Stats {
   double sumFeatX2 = 0.0;
   double sumBb1X = 0.0;
   double sumBb1X2 = 0.0;
+  double sumBb3X = 0.0;
+  double sumBb3X2 = 0.0;
   long long paidCount = 0;
 
   void reset() { *this = Stats{}; }
@@ -219,6 +227,7 @@ struct Stats {
   }
   double varianceFs1() const { return popVariance(sumFeatX, sumFeatX2, paidCount); }
   double varianceBb1() const { return popVariance(sumBb1X, sumBb1X2, paidCount); }
+  double varianceBb3() const { return popVariance(sumBb3X, sumBb3X2, paidCount); }
 
   /**
    * @param totalX   capped total ×bet for the paid spin
@@ -228,7 +237,7 @@ struct Stats {
    * @param bb1X     BB1-buy fs1 ×bet (0 on main/natural path)
    */
   void recordSpin(double totalX, double lineX, double collectX, double featX,
-                  double bb1X = 0.0) {
+                  double bb1X = 0.0, double bb3X = 0.0) {
     const double baseGameX = lineX + collectX;
     sumX += totalX;
     sumX2 += totalX * totalX;
@@ -242,6 +251,8 @@ struct Stats {
     sumFeatX2 += featX * featX;
     sumBb1X += bb1X;
     sumBb1X2 += bb1X * bb1X;
+    sumBb3X += bb3X;
+    sumBb3X2 += bb3X * bb3X;
     paidCount++;
 
     if (totalX > bestX) bestX = totalX;
@@ -266,15 +277,18 @@ struct Stats {
     collectWon = round2(collectWon + o.collectWon);
     featureWon = round2(featureWon + o.featureWon);
     bb1Won = round2(bb1Won + o.bb1Won);
+    bb3Won = round2(bb3Won + o.bb3Won);
     hits += o.hits;
     baseHits += o.baseHits;
     collectHits += o.collectHits;
     fs1Hits += o.fs1Hits;
     bb1Hits += o.bb1Hits;
+    bb3Hits += o.bb3Hits;
     collectTrig += o.collectTrig;
     coinRespinTrig += o.coinRespinTrig;
     cashFallTrig += o.cashFallTrig;
     bb1Trig += o.bb1Trig;
+    bb3Trig += o.bb3Trig;
     if (o.bestX > bestX) bestX = o.bestX;
     maxWinCap.hits += o.maxWinCap.hits;
     maxWinCap.won = round2(maxWinCap.won + o.maxWinCap.won);
@@ -290,6 +304,8 @@ struct Stats {
     sumFeatX2 += o.sumFeatX2;
     sumBb1X += o.sumBb1X;
     sumBb1X2 += o.sumBb1X2;
+    sumBb3X += o.sumBb3X;
+    sumBb3X2 += o.sumBb3X2;
     paidCount += o.paidCount;
     fs1Bonus.add(o.fs1Bonus);
     for (int i = 0; i < kWinRangeCount; ++i) {

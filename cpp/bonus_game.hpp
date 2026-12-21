@@ -11,6 +11,8 @@
  *   - Never from Coin Respin.
  *   - BB1 buy: enters fs1 with the same 6-coin carry as a natural base trigger
  *     (base placement + BASE_COIN_VALUE_W; Config::bb1CostX default 75×).
+ *   - BB3 buy: same 6-coin fs1 entry as BB1 for now (copied BB3 tables;
+ *     Config::bb3CostX default 300×).
  *   - Towers: heights TOWER_H={3,4,5,6,7}; board grows to 7 rows.
  *   - Carry: the same 6 base coins, same reel, cascade/fall into the lowest
  *     empty tower slots (bottom-up stack). Values + mult hits unchanged.
@@ -749,6 +751,13 @@ inline FeatureResult playBb1Buy(Rng& rng, const Config& cfg, Stats& st,
                                 double capX,
                                 const std::vector<CarryCoin>& carryHeld) {
   return playFs1(rng, cfg, st, capX, carryHeld, Fs1Entry::Bb1);
+}
+
+/** BB3 buy with explicit carry — same fs1 flow as BB1. */
+inline FeatureResult playBb3Buy(Rng& rng, const Config& cfg, Stats& st,
+                                double capX,
+                                const std::vector<CarryCoin>& carryHeld) {
+  return playFs1(rng, cfg, st, capX, carryHeld, Fs1Entry::Bb3);
 }
 
 } // namespace bambootower

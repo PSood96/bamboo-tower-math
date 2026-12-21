@@ -24,6 +24,7 @@ This guide describes **how the game is supposed to play** (proto) and **what the
 | Per-reel fs1 spins | **3** (`BONUS_REEL_SPINS`) |
 | Mult boost cap | **3** hits per coin (`MAX_MULT_HITS`) |
 | BB1 cost ×bet | **75×** total bet (`Config::bb1CostX = 75`; 1 unit = 1×) |
+| BB3 cost ×bet | **300×** total bet (`Config::bb3CostX = 300`; tables start as BB1 copies) |
 
 **Sim modes** (`SimMode` in `cpp/types.hpp`):
 
@@ -33,8 +34,9 @@ This guide describes **how the game is supposed to play** (proto) and **what the
 | `Respin` | `--mode respin` | Same base path; pack slot for future coin-respin isolation |
 | `CashFall` | `--mode cashfall` / `fs1` | Force/isolate fs1 (empty carry) via `playCashFallBuy` |
 | `BB1` | `--mode bb1` | Buy → fs1 with same 6-coin carry as natural (`playBb1Buy`; stake 75×) |
+| `BB3` | `--mode bb3` | Same 6-coin fs1 buy as BB1 for now (`playBb3Buy`; stake 300×; separate copied tables) |
 
-Entry: `cpp/main.cpp` → `runSim` (`cpp/sim.hpp`) → `playSpin` → `playBaseRound` / `playCashFallBuy` / `playBb1Buy`.
+Entry: `cpp/main.cpp` → `runSim` (`cpp/sim.hpp`) → `playSpin` → `playBaseRound` / `playCashFallBuy` / `playBb1Buy` / `playBb3Buy`.
 
 ---
 
@@ -120,6 +122,7 @@ playSpin(Main|Respin)
 
 playSpin(CashFall|fs1) → playCashFallBuy → playFs1 (empty carry)
 playSpin(BB1)          → playBb1Buy     → makeFs1EntryCarryLikeBaseTrigger (6 coins) → playFs1 (stake 75×)
+playSpin(BB3)          → playBb3Buy     → same 6-coin carry as BB1 → playFs1 (stake 300×)
 ```
 
 `playBaseRound` credits **line wins + Coin Respin collect + fs1**. After fs1, held feature cells are cleared (`heldAtEnd = 0`).
@@ -132,7 +135,7 @@ playSpin(BB1)          → playBb1Buy     → makeFs1EntryCarryLikeBaseTrigger (
 | Step | Action | Code |
 |------|--------|------|
 | 1 | Create empty board (all `EM`) | `blankBoard(SymId::EM)` |
-| 2 | Decide collector land | `rng.chance(cfg.pack.pCollector)` |
+| 2 | Decide collector land | `rng.chance(cfg.pCollector)` |
 | 3 | If yes, place one `CL` on a random empty cell | `emptyCells` + `rng.nextInt` |
 | 4 | Decide coin count **0–6** | `pickCoinCount(rng, cfg.coinCountW)` |
 | 5 | Place that many `CN` on **empty** cells only; assign cash | shuffle empties + `pickBaseCoinCashValue` → `baseCoinValueW` |
@@ -150,7 +153,7 @@ On `Config` (`cpp/config.hpp`):
 
 | Knob | Default | Meaning |
 |------|---------|---------|
-| `pack.pCollector` | `0.075` on Main and Respin | P(place one collector this spin). CashFall and BB1 leave this at `0`. |
+| `pCollector` | `0.075` on Main and Respin | P(place one collector this spin). CashFall and BB1 leave this at `0`. |
 | `baseRespinStart` | `1` | Respin counter: new coin continues; blank step ends. |
 | `coinCountW[7]` | `{610,250,100,25,15,10,6}` | Weights for counts **0..6** (index = count) |
 | `baseCoinValueW` | `BASE_COIN_VALUE_W()` | Discrete weighted ×bet cash per **base-gen** coin (same as respin). |
@@ -202,15 +205,16 @@ On `Config` (`cpp/config.hpp`):
 
 Coins are cash-table only; jackpots are not part of the game.
 
-`ModeWeightPack.pCollector` is the live base collector-land chance. Main and Respin packs set it to `0.075`. `genBaseBoard` reads `cfg.pack.pCollector`. CashFall and BB1 leave it at `0` and do not generate a base board.
+`Config.pCollector` is the live base collector-land chance. Main and Respin set it to `0.075`. `genBaseBoard` reads `cfg.pCollector`. CashFall, BB1, and BB3 leave it at `0` and do not generate a base board.
 
-`weightPackForMode` now also holds the mode tables. `Config::forMode` copies them onto the live Config fields. Play still reads those fields, so a test override after `forMode` still applies.
+Weight tables are sectioned by bet option in `cpp/config.hpp` (Main, Respin, CashFall, BB1, BB3). `weightPackForMode` is a switch over those sections. `Config::forMode` copies the pack onto the live Config fields (`pCollector`, `reelsetW`, coin / fs1 tables). Play reads those Config fields, so a test override after `forMode` still applies.
 
 | Mode | Pack contents |
 |------|----------------|
 | Main | `reelsetW` Main1/Main2 at 100 and Bad1/Bad2 at 22, `pCollector` 0.075, plus base, coin-respin, and fs1 tables |
 | Respin | empty `reelsetW`, `pCollector` 0.075, plus the same base, coin-respin, and fs1 tables (this mode still plays a base round) |
 | CashFall / BB1 | empty `reelsetW`, `pCollector` left at 0, plus fs1 tables (`fs1CoinLandRateW`, `fs1CoinValueW`, …) |
+| BB3 | same shape as BB1; fs1 tables start as exact copies of the current BB1 pack so later rebalance can diverge |
 
 Base tables on the pack: `coinCountW` `{610,250,100,25,15,10,6}`, `baseCoinValueW`, `baseMultValues`. Coin-respin tables: `respinCoinCountW` `{50,10,4,1}`, `respinCoinValueW`, `respinMultValues`. fs1 tables are **per tower reel**: `fs1CoinLandRateW[col]`, sequential special land-rate brackets (`fs1CollectorLandRateW` / `Replicator` / `Heart` / `Mult`), `fs1CoinLandW[col]` (legacy), `fs1CoinValueW[col]`, `fs1MultValues[col]`. Live values come from the mode pack.
 
@@ -289,7 +293,7 @@ Below is the **draw order** for one `genBaseBoard` call. “Consume” means one
 
 ### 5.1 Collector
 
-1. **`rng.chance(cfg.pack.pCollector)`**  
+1. **`rng.chance(cfg.pCollector)`**  
    - `p ≤ 0` → false, **no draw**  
    - `p ≥ 1` → true, **no draw**  
    - else → one `nextDouble()`, true if `< p`
@@ -311,8 +315,8 @@ Below is the **draw order** for one `genBaseBoard` call. “Consume” means one
 
 ### 5.4 Remaining fill
 
-7. **`pickReelset(rng, cfg.pack)`**  
-   - If `pack.reelsetW` empty → `Main1`, **no draw**  
+7. **`pickReelset(rng, cfg)`**  
+   - If `cfg.reelsetW` empty → `Main1`, **no draw**  
    - else → `pickWeighted(reelsetW)` (one draw) — Main defaults: Main1/Main2 @ 100 each
 8. For each cell still `EM`, left-to-right columns then top-to-bottom rows:  
    **`pickNormalFromReel`**  
@@ -327,7 +331,7 @@ Below is the **draw order** for one `genBaseBoard` call. “Consume” means one
 
 ### 5.6 Default-config note
 
-With stock defaults (`pack.pCollector=0.075`, `coinCountW={610,250,100,25,15,10,6}`, Main `reelsetW` Main1+Main2 @ 100):
+With stock defaults (`pCollector=0.075`, `coinCountW={610,250,100,25,15,10,6}`, Main `reelsetW` Main1+Main2 @ 100):
 
 - Step 1 always draws for the collector chance.  
 - Steps 3–6 draw for count, shuffle, and each coin’s cash value when coins land.  
@@ -417,6 +421,7 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 - Coin cash: `pickFs1CoinValue(col)` (that reel’s cash table). Mult: `fs1MultValues[col]` value + target draws **only when** the reel has ≥1 eligible coin (`hits < maxMultHits`); otherwise Mult still resets the counter with no RNG. Max **3** hits/coin.
 - End: all reels dead → **leftover tower coins forfeited** (no closing collect).
 - **BB1:** buys into fs1 with the **same 6-coin carry** as a natural base trigger (`makeFs1EntryCarryLikeBaseTrigger`: optional Collector + exactly 6 coin cells/`BASE_COIN_VALUE_W` only — **no** coinCount draw, **no** reelset/EM fills); `bb1CostX = **75**` (stake = 75 × total bet). BB1 RTP/HF/variance use that stake as the denominator.
+- **BB3:** same 6-coin fs1 buy flow as BB1 for now, using a separate copied weight pack and `bb3CostX = **300**`. BB3 needs its own sim mode so cost, tables, and stats can diverge later.
 
 **Card vs proto disagreements / open items** (reported, not invented):
 
@@ -429,6 +434,7 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 | Heart with all reels live | (unspecified) | Heart weight 0 until ≥1 reel is dead |
 | Coin / Mult value sets | “0.2x–50x” / “2x–8x” | `FS1_COIN_VALUE_W` / `MULT_VALUES` lists |
 | BB1 cost | — | **75×** total bet (user-set) |
+| BB3 cost | — | **300×** total bet; tables copied from BB1 until rebalanced |
 
 ---
 
@@ -444,8 +450,9 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 | `REELSETS()` Main weights | Authored (WD paste; H4 omitted) | `REELSETS()` — do not retune unless asked |
 | Respin1 / Bonus1 weights | Empty zeros | until authored |
 | Coin Respin loop | **Live** (no fs1 upgrade) | `playCoinRespin` ← `playBaseRound` |
-| fs1 / Cash-Fall loop | **Live** (card roll knobs + proto values) | `playFs1` ← base exactly-6 / BB1 / cashfall |
+| fs1 / Cash-Fall loop | **Live** (card roll knobs + proto values) | `playFs1` ← base exactly-6 / BB1 / BB3 / cashfall |
 | BB1 buy | **Live** (75× stake) | `playBb1Buy` / `--mode bb1` |
+| BB3 buy | **Live** (300× stake; BB1-like flow) | `playBb3Buy` / `--mode bb3` |
 | Mid-respin MULT / extra CL | Stub | no knobs this pass |
 
 ---

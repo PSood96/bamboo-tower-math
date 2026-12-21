@@ -199,14 +199,16 @@ static void test_mode_weight_pack_structure() {
   CHECK(main.reelsetW[1].first == "Main2" && main.reelsetW[1].second == 100.0,
         "main reelsetW Main2=100");
 
-  for (SimMode m : {SimMode::Main, SimMode::Respin, SimMode::CashFall, SimMode::BB1}) {
+  for (SimMode m : {SimMode::Main, SimMode::Respin, SimMode::CashFall, SimMode::BB1,
+                    SimMode::BB3}) {
     const ModeWeightPack pack = weightPackForMode(m);
-    if (m == SimMode::Respin || m == SimMode::CashFall || m == SimMode::BB1)
-      CHECK(pack.reelsetW.empty(), "respin/fs1/bb1 reelsetW empty until authored");
+    if (m == SimMode::Respin || m == SimMode::CashFall || m == SimMode::BB1 ||
+        m == SimMode::BB3)
+      CHECK(pack.reelsetW.empty(), "respin/fs1/bb1/bb3 reelsetW empty until authored");
     if (m == SimMode::Main || m == SimMode::Respin)
       CHECK(pack.pCollector == 0.075, "main/respin pack pCollector is 0.075");
     else
-      CHECK(pack.pCollector == 0.0, "cashfall/bb1 pack has no collector chance");
+      CHECK(pack.pCollector == 0.0, "cashfall/bb1/bb3 pack has no collector chance");
     if (m == SimMode::Main || m == SimMode::Respin) {
       CHECK(pack.hasBaseWeights && pack.hasRespinWeights && pack.hasFs1Weights,
             "main/respin pack carries base, respin, and fs1 tables");
@@ -220,8 +222,8 @@ static void test_mode_weight_pack_structure() {
       CHECK(pack.respinMultValues == MULT_VALUES(), "pack respinMultValues unchanged");
     } else {
       CHECK(!pack.hasBaseWeights && !pack.hasRespinWeights,
-            "fs1/bb1 pack does not carry base or respin tables");
-      CHECK(pack.hasFs1Weights, "fs1/bb1 pack carries fs1 tables");
+            "fs1/bb1/bb3 pack does not carry base or respin tables");
+      CHECK(pack.hasFs1Weights, "fs1/bb1/bb3 pack carries fs1 tables");
     }
     CHECK(pack.fs1CoinLandW == defaultFs1CoinLandWByReel(), "pack fs1CoinLandW is 5 copies");
     CHECK(pack.fs1CoinLandRateW == defaultFs1CoinLandRateWByReel(),
@@ -244,6 +246,8 @@ static void test_mode_weight_pack_structure() {
           "pack fs1MultValues is 5 copies of MULT_VALUES");
     const Config modeCfg = Config::forMode(m);
     CHECK(modeCfg.pack.pCollector == pack.pCollector, "forMode keeps pack pCollector");
+    CHECK(modeCfg.pCollector == pack.pCollector, "forMode copies pCollector onto Config");
+    CHECK(modeCfg.reelsetW == pack.reelsetW, "forMode copies reelsetW onto Config");
     if (pack.hasBaseWeights) {
       CHECK(modeCfg.coinCountW == pack.coinCountW, "forMode copies coinCountW from pack");
       CHECK(modeCfg.baseCoinValueW == pack.baseCoinValueW, "forMode copies baseCoinValueW");
@@ -273,6 +277,24 @@ static void test_mode_weight_pack_structure() {
       CHECK(found, "reelsetW id must exist in REELSETS()");
     }
   }
+
+  const ModeWeightPack bb1 = weightPackForMode(SimMode::BB1);
+  const ModeWeightPack bb3 = weightPackForMode(SimMode::BB3);
+  CHECK(bb3.hasFs1Weights && bb1.hasFs1Weights, "BB1 and BB3 packs carry fs1 tables");
+  CHECK(bb3.fs1CoinLandW == bb1.fs1CoinLandW, "BB3 fs1CoinLandW matches BB1");
+  CHECK(bb3.fs1CoinLandRateW == bb1.fs1CoinLandRateW, "BB3 fs1CoinLandRateW matches BB1");
+  CHECK(bb3.fs1CollectorLandRateW == bb1.fs1CollectorLandRateW,
+        "BB3 collector land rates match BB1");
+  CHECK(bb3.fs1ReplicatorLandRateW == bb1.fs1ReplicatorLandRateW,
+        "BB3 replicator land rates match BB1");
+  CHECK(bb3.fs1HeartLandRateW == bb1.fs1HeartLandRateW, "BB3 heart land rates match BB1");
+  CHECK(bb3.fs1MultLandRateW == bb1.fs1MultLandRateW, "BB3 mult land rates match BB1");
+  CHECK(bb3.fs1CoinValueW == bb1.fs1CoinValueW, "BB3 fs1CoinValueW matches BB1");
+  CHECK(bb3.fs1MultValues == bb1.fs1MultValues, "BB3 fs1MultValues match BB1");
+  const Config bb3Cfg = Config::forMode(SimMode::BB3);
+  CHECK(bb3Cfg.bb3CostX == 300.0 && bb3Cfg.bb3CostIsSet(), "BB3 cost is 300");
+  CHECK(BB3_COST_X == 300.0, "BB3_COST_X is 300");
+  CHECK(bb3Cfg.bb1CostX == 75.0, "BB1 cost stays 75 alongside BB3");
 }
 
 static void test_paytable_scaffold() {
@@ -298,13 +320,15 @@ static void test_paylines_count() {
 
 static void test_config_defaults() {
   const Config cfg = Config::defaults();
-  CHECK(cfg.pack.reelsetW.size() >= 2, "defaults pack includes Main1+Main2");
-  CHECK(cfg.pack.reelsetW[0].first == "Main1" && cfg.pack.reelsetW[1].first == "Main2",
+  CHECK(cfg.reelsetW.size() >= 2, "defaults include Main1+Main2");
+  CHECK(cfg.reelsetW[0].first == "Main1" && cfg.reelsetW[1].first == "Main2",
         "defaults reelsetW ids Main1/Main2");
+  CHECK(cfg.pack.reelsetW == cfg.reelsetW, "defaults copy pack reelsetW onto Config");
   CHECK(cfg.heldBonusTrigger == 6, "held trigger 6");
   CHECK(cfg.baseRespinStart == 1, "base respin start 1");
   CHECK(cfg.bonusReelSpins == 3, "bonus reel spins 3");
-  CHECK(cfg.pack.pCollector == 0.075, "default pack pCollector 0.075");
+  CHECK(cfg.pCollector == 0.075, "default pCollector 0.075");
+  CHECK(cfg.pack.pCollector == cfg.pCollector, "defaults copy pack pCollector onto Config");
   const std::array<double, 7> expectW = BASE_COIN_COUNT_W();
   CHECK(cfg.coinCountW == expectW, "default coinCountW matches authored weights");
   CHECK(cfg.coinCountW[0] == expectW[0] && cfg.coinCountW[6] == expectW[6],
@@ -323,7 +347,10 @@ static void test_config_defaults() {
   CHECK(modeName(SimMode::Respin) == std::string("respin"), "modeName respin");
   CHECK(modeName(SimMode::CashFall) == std::string("cashfall"), "modeName cashfall");
   CHECK(modeName(SimMode::BB1) == std::string("bb1"), "modeName bb1");
+  CHECK(modeName(SimMode::BB3) == std::string("bb3"), "modeName bb3");
   CHECK(cfg.bb1CostX == BB1_COST_X && cfg.bb1CostIsSet(), "BB1 cost default 75×");
+  CHECK(cfg.bb3CostX == BB3_COST_X && cfg.bb3CostIsSet(), "BB3 cost default 300×");
+  CHECK(BB3_COST_X == 300.0, "BB3 cost constant is 300");
   CHECK(cfg.fs1CoinLandRateW == defaultFs1CoinLandRateWByReel(),
         "default fs1CoinLandRateW is per-height brackets");
   CHECK(cfg.fs1CollectorLandRateW ==
@@ -1125,6 +1152,10 @@ static void test_bb1_bonus_stats_pool_into_fs1() {
   CHECK(st.fs1Bonus.bonuses == 2, "BB1 bonuses pool into the same fs1 stats");
   CHECK(st.fs1Bonus.entriesNatural == 1, "natural entry counted once");
   CHECK(st.fs1Bonus.entriesBb1 == 1, "BB1 entry counted once");
+  FeatureResult bought3 = playBb3Buy(rng, cfg, st, cfg.maxWinX);
+  CHECK(bought3.steps > 0, "BB3 fs1 entry runs steps");
+  CHECK(st.fs1Bonus.bonuses == 3, "BB3 bonuses pool into the same fs1 stats");
+  CHECK(st.fs1Bonus.entriesBb3 == 1, "BB3 entry counted once");
   CHECK(st.fs1Bonus.rollsOverall() > 0, "pooled fs1 records reel rolls");
 }
 
@@ -1173,12 +1204,43 @@ static void test_bb1_buy_enters_fs1() {
   CHECK(seeded == 6, "BB1 seeds exactly 6 coins into towers");
 }
 
+static void test_bb3_buy_enters_fs1_same_as_bb1() {
+  Rng rng(7);
+  Config cfg = Config::forMode(SimMode::BB3);
+  Stats st{};
+  CHECK(cfg.bb3CostIsSet() && cfg.bb3CostX == 300.0, "BB3 cost 300×");
+  CHECK(cfg.bb1CostX == 75.0, "BB1 cost stays 75× on BB3 config");
+  const ModeWeightPack bb1 = weightPackForMode(SimMode::BB1);
+  CHECK(cfg.fs1CoinLandRateW == bb1.fs1CoinLandRateW, "BB3 config coin-land tables match BB1");
+  CHECK(cfg.fs1CollectorLandRateW == bb1.fs1CollectorLandRateW,
+        "BB3 config collector rates match BB1");
+  CHECK(cfg.fs1CoinValueW == bb1.fs1CoinValueW, "BB3 config coin values match BB1");
+  CHECK(cfg.fs1MultValues == bb1.fs1MultValues, "BB3 config mult values match BB1");
+  RoundResult res = playSpin(SimMode::BB3, rng, cfg, st);
+  CHECK(res.bb3Buy && res.cashFall && !res.bb1Buy, "BB3 buy flags fs1 entry");
+  CHECK(st.bb3Trig == 1, "bb3Trig counted");
+  CHECK(st.bb1Trig == 0, "BB3 does not count as BB1");
+  CHECK(res.fs1Steps > 0, "BB3 runs fs1 steps");
+  CHECK(stakeForMode(SimMode::BB3, cfg) == cfg.bet * 300.0, "BB3 stake = 300× bet");
+  CHECK(stakeForMode(SimMode::BB1, Config::forMode(SimMode::BB1)) == cfg.bet * 75.0,
+        "BB1 stake stays 75× bet");
+  Rng rng2(7);
+  const auto carry = makeFs1EntryCarryLikeBaseTrigger(rng2);
+  CHECK(carry.size() == 6u, "playSpin BB3 path uses 6-coin entry carry");
+  TowerState towers = makeFreshTowers(cfg);
+  seedTowersFromCarry(towers, carry);
+  int seeded = 0;
+  for (int c = 0; c < COLS; ++c)
+    seeded += static_cast<int>(towers.towers[static_cast<size_t>(c)].size());
+  CHECK(seeded == 6, "BB3 seeds exactly 6 coins into towers");
+}
+
 static void test_play_base_round_default_knobs() {
   Rng rng(1);
   Config cfg = Config::defaults();
   Stats st{};
   // Defaults now land collectors/coins; force them off for a pays/wild-only board.
-  cfg.pack.pCollector = 0.0;
+  cfg.pCollector = 0.0;
   cfg.coinCountW = {{1.0, 0, 0, 0, 0, 0, 0}};
   RoundResult res = playBaseRound(rng, cfg, st);
   CHECK(countSym(res.board, SymId::CL) == 0, "forced-off: no collector");
@@ -1337,7 +1399,7 @@ static void test_coin_respin_six_coins_does_not_cashfall() {
 static void test_play_base_round_collector_triggers_respin() {
   Rng rng(11);
   Config cfg = Config::defaults();
-  cfg.pack.pCollector = 1.0;
+  cfg.pCollector = 1.0;
   cfg.coinCountW = {{0, 0, 1.0, 0, 0, 0, 0}}; // always 2 coins (<6)
   cfg.respinCoinCountW = {{1.0, 0, 0, 0}}; // no mid-respin coins → quick collect
   Stats st{};
@@ -1353,7 +1415,7 @@ static void test_play_base_round_collector_triggers_respin() {
 static void test_play_base_round_collector_alone_no_respin() {
   Rng rng(19);
   Config cfg = Config::defaults();
-  cfg.pack.pCollector = 1.0;
+  cfg.pCollector = 1.0;
   cfg.coinCountW = {{1.0, 0, 0, 0, 0, 0, 0}}; // always 0 coins
   Stats st{};
   RoundResult res = playBaseRound(rng, cfg, st);
@@ -1367,7 +1429,7 @@ static void test_play_base_round_collector_alone_no_respin() {
 static void test_play_base_round_six_coins_plus_collector_cashfall() {
   Rng rng(13);
   Config cfg = Config::defaults();
-  cfg.pack.pCollector = 1.0;
+  cfg.pCollector = 1.0;
   cfg.coinCountW = {{0, 0, 0, 0, 0, 0, 1.0}}; // always 6 coins
   Stats st{};
   RoundResult res = playBaseRound(rng, cfg, st);
@@ -1384,7 +1446,7 @@ static void test_play_base_round_six_coins_plus_collector_cashfall() {
 static void test_play_base_round_six_coins_without_collector_cashfall() {
   Rng rng(29);
   Config cfg = Config::defaults();
-  cfg.pack.pCollector = 0.0;
+  cfg.pCollector = 0.0;
   cfg.coinCountW = {{0, 0, 0, 0, 0, 0, 1.0}}; // always 6 coins, no CL
   Stats st{};
   RoundResult res = playBaseRound(rng, cfg, st);
@@ -1425,7 +1487,7 @@ static void test_base_board_coin_cap_and_exact_trigger() {
   // genBaseBoard never places >6 even across many rolls.
   Rng rng(41);
   Config cfg = Config::defaults();
-  cfg.pack.pCollector = 1.0;
+  cfg.pCollector = 1.0;
   cfg.coinCountW = {{0, 0, 0, 0, 0, 0, 1.0}}; // always request 6
   for (int i = 0; i < 200; ++i) {
     BoardGenResult gen = genBaseBoard(rng, cfg);
@@ -1515,7 +1577,7 @@ static void test_coin_respin_start_requires_collector_and_coin() {
 static void test_play_base_round_no_collector_clears_coins() {
   Rng rng(17);
   Config cfg = Config::defaults();
-  cfg.pack.pCollector = 0.0;
+  cfg.pCollector = 0.0;
   cfg.coinCountW = {{0, 0, 0, 1.0, 0, 0, 0}}; // 3 coins, no collector
   Stats st{};
   RoundResult res = playBaseRound(rng, cfg, st);
@@ -1544,7 +1606,7 @@ static void test_play_base_round_nonzero_line_wins() {
 
 static Config boardGenTestCfg() {
   Config cfg = Config::defaults();
-  cfg.pack.pCollector = 1.0;
+  cfg.pCollector = 1.0;
   cfg.coinCountW = {{0, 0, 0, 1.0, 0, 0, 0}}; // always 3 coins
   return cfg;
 }
@@ -1554,15 +1616,15 @@ static void test_gen_base_board_order_and_counts() {
   Config cfg = boardGenTestCfg();
   const BoardGenResult gen = genBaseBoard(rng, cfg);
 
-  CHECK(gen.collectorLanded, "pack.pCollector=1 → collector landed");
-  CHECK(cfg.pack.pCollector == 1.0, "board gen reads pack.pCollector");
+  CHECK(gen.collectorLanded, "pCollector=1 → collector landed");
+  CHECK(cfg.pCollector == 1.0, "board gen reads pCollector");
   {
     Config off = cfg;
-    off.pack.pCollector = 0.0;
+    off.pCollector = 0.0;
     Rng rngOff(7);
     const BoardGenResult none = genBaseBoard(rngOff, off);
     CHECK(!none.collectorLanded && countSym(none.board, SymId::CL) == 0,
-          "board gen reads pack.pCollector=0 → no collector");
+          "board gen reads pCollector=0 → no collector");
   }
   CHECK(countSym(gen.board, SymId::CL) == 1, "exactly one collector");
   CHECK(gen.collectorCol >= 0 && gen.collectorRow >= 0, "collector position set");
@@ -1605,7 +1667,7 @@ static void test_gen_base_board_coin_values() {
 static void test_gen_base_board_no_collector() {
   Rng rng(3);
   Config cfg = Config::defaults();
-  cfg.pack.pCollector = 0.0;
+  cfg.pCollector = 0.0;
   cfg.coinCountW = {{0, 0, 1.0, 0, 0, 0, 0}}; // always 2 coins
   const BoardGenResult gen = genBaseBoard(rng, cfg);
   CHECK(!gen.collectorLanded, "no collector");
@@ -1641,7 +1703,7 @@ static void test_gen_base_board_uses_main_reelset_not_scaffold_only() {
   // Main1/Main2 reel 1 has WW=0 → never wild on col 0 from reelset path.
   Rng rng(123);
   Config cfg = Config::defaults();
-  cfg.pack.pCollector = 0.0;
+  cfg.pCollector = 0.0;
   cfg.coinCountW = {{1.0, 0, 0, 0, 0, 0, 0}}; // zero coins → full 15-cell fill
   int wildOnReel1 = 0;
   int pays = 0;
@@ -1832,6 +1894,7 @@ int main() {
   test_bb1_bonus_stats_pool_into_fs1();
   test_fs1_carry_cascades_same_reel_bottom_up();
   test_bb1_buy_enters_fs1();
+  test_bb3_buy_enters_fs1_same_as_bb1();
   test_play_base_round_default_knobs();
   test_play_base_round_live_knobs_land_features();
   test_play_base_round_nonzero_line_wins();

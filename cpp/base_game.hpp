@@ -5,7 +5,7 @@
  *
  * Base board-gen order (user-specified):
  *   1. Empty board
- *   2. Roll collector land (cfg.pack.pCollector — not a reel weight table)
+ *   2. Roll collector land (cfg.pCollector — not a reel weight table)
  *   3. If yes, place one collector on a random empty cell
  *   4. Roll coin count 0..6 (Config::coinCountW)
  *   5. Place that many coins on empty cells only; cash from baseCoinValueW
@@ -139,7 +139,7 @@ inline std::vector<std::pair<int, int>> emptyCells(const Board& g) {
  * Skips held cells.
  */
 inline void fillRemainingNormals(Board& g, Rng& rng, const Config& cfg) {
-  const Reelset& rs = pickReelset(rng, cfg.pack);
+  const Reelset& rs = pickReelset(rng, cfg);
   for (int c = 0; c < COLS; ++c) {
     for (int r = 0; r < ROWS; ++r) {
       Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
@@ -164,7 +164,7 @@ inline BoardGenResult genBaseBoard(Rng& rng, const Config& cfg) {
   out.board = blankBoard(SymId::EM);
 
   // 2–3. Collector land?
-  out.collectorLanded = rng.chance(cfg.pack.pCollector);
+  out.collectorLanded = rng.chance(cfg.pCollector);
   if (out.collectorLanded) {
     auto free = emptyCells(out.board);
     if (!free.empty()) {
@@ -260,7 +260,7 @@ inline std::vector<CarryCoin> makeFs1EntryCarryLikeBaseTrigger(Rng& rng) {
 
   // Optional Collector — same as base; occupies a cell so coin placement matches
   // the conditional trigger distribution. Not carried into towers.
-  if (rng.chance(entryCfg.pack.pCollector)) {
+  if (rng.chance(entryCfg.pCollector)) {
     auto free = emptyCells(board);
     if (!free.empty()) {
       const auto& pos =
@@ -306,6 +306,13 @@ inline FeatureResult playBb1Buy(Rng& rng, const Config& cfg, Stats& st,
                                 double capX) {
   const auto carry = makeFs1EntryCarryLikeBaseTrigger(rng);
   return playFs1(rng, cfg, st, capX, carry, Fs1Entry::Bb1);
+}
+
+/** BB3 buy → same 6-coin fs1 entry as BB1; uses BB3 pack tables / 300× cost. */
+inline FeatureResult playBb3Buy(Rng& rng, const Config& cfg, Stats& st,
+                                double capX) {
+  const auto carry = makeFs1EntryCarryLikeBaseTrigger(rng);
+  return playFs1(rng, cfg, st, capX, carry, Fs1Entry::Bb3);
 }
 
 /**

@@ -1,10 +1,10 @@
 # Bamboo Tower — math
 
-Proto version: v0.0.3. The visual proto keeps one live session for manual spins, auto spins, BB1 buys, and browser sims. Reset Session clears it. Certified C++ results stay separate.
+Proto version: v0.0.3. The visual proto keeps one live session for manual spins, auto spins, BB1 buys, BB3 buys, and browser sims. Reset Session clears it. Certified C++ results stay separate. BB3 certified stats stay unavailable until `cpp/results/bamboo_tower_bb3_stats.txt` exists.
 
 Coin Collector · Cash-Fall Towers math pack: modular C++ simulator (wild-descent layout), HTML proto reference, and design notes.
 
-Base `Main1`/`Main2` reelsets authored (wild-descent paste for H1–H3 / L1–L5 / WW; WD H4 omitted); Main pack picks Main1/Main2 @ 100 and Bad1/Bad2 at 22. Scaffold pay+wild pool remains only for empty columns. Base knobs are live: Main and Respin `pack.pCollector=0.075`, `coinCountW={610,250,100,25,15,10,6}`, `BASE_COIN_VALUE_W` (cash only — no jackpots). fs1 knobs are **per tower reel**: coin-first `fs1CoinLandRateW[col]`, then sequential special land-rate brackets (Coll/Repl/Heart/Mult), `fs1CoinValueW[col]`, `fs1MultValues[col]`. Coin Respin is live (collector + ≥1 coin + &lt;6 held → `playCoinRespin`; `baseRespinStart=1`, `respinCoinCountW={50,10,4,1}`). Cash-Fall trigger: **exactly 6** held coins on **base only**, collector optional; base hard cap ≤6; **never** from Coin Respin.
+Base `Main1`/`Main2` reelsets authored (wild-descent paste for H1–H3 / L1–L5 / WW; WD H4 omitted); Main pack picks Main1/Main2 @ 100 and Bad1/Bad2 at 22. Scaffold pay+wild pool remains only for empty columns. Base knobs are live: Main and Respin `pCollector=0.075`, `coinCountW={610,250,100,25,15,10,6}`, `BASE_COIN_VALUE_W` (cash only — no jackpots). fs1 knobs are **per tower reel**: coin-first `fs1CoinLandRateW[col]`, then sequential special land-rate brackets (Coll/Repl/Heart/Mult), `fs1CoinValueW[col]`, `fs1MultValues[col]`. Coin Respin is live (collector + ≥1 coin + &lt;6 held → `playCoinRespin`; `baseRespinStart=1`, `respinCoinCountW={50,10,4,1}`). Cash-Fall trigger: **exactly 6** held coins on **base only**, collector optional; base hard cap ≤6; **never** from Coin Respin.
 
 ## Layout
 

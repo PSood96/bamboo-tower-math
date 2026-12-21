@@ -28,6 +28,7 @@ END = "/* END_SIM_STATS */"
 FILES = {
     "main": "bamboo_tower_main_stats.txt",
     "bb1": "bamboo_tower_bb1_stats.txt",
+    "bb3": "bamboo_tower_bb3_stats.txt",
 }
 
 

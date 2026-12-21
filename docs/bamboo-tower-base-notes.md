@@ -51,13 +51,13 @@ Main1/Main2 column weights are authored (wild-descent paste for H1–H3 / L1–L
 ## Base board-gen order
 
 1. Empty board  
-2. Roll collector via `cfg.pack.pCollector` (not a reel weight table)  
+2. Roll collector via `cfg.pCollector` (not a reel weight table)  
 3. Place one collector on a random empty cell  
 4. Roll coin count 0–6 via `Config::coinCountW` (clamp/cap at 6; never place more)  
 5. Place coins on **empty cells only** (never replace occupied symbols); `pickBaseCoinToken` (`baseCoinValueW` cash only); `requireBaseBoardCoinCap` after place. fs1 uses **per-reel** coin-first `fs1CoinLandRateW[col]` then sequential special land-rate brackets (by round-long land counts), `pickFs1CoinValue(col)`, and `fs1MultValues[col]`. Respin uses `respinCoinCountW`, `pickRespinCoinToken` (`respinCoinValueW` cash), and `respinMultValues`; counter `baseRespinStart=1` (blank ends, new coin continues). No jackpots.
 6. Fill remaining EM with **pays + wild** from reelsets (`pickNormalFromReel`)
 
-Defaults: Main and Respin `pack.pCollector=0.075`, `coinCountW={610,250,100,25,15,10,6}`, `respinCoinCountW={50,10,4,1}`. fs1 packs carry per-reel `fs1CoinLandRateW` and sequential special land-rate placeholders (Coll/Repl/Heart/Mult), plus `FS1_COIN_VALUE_W`. Main fill uses authored Main1/Main2/Bad1/Bad2 weights; **`pickScaffoldNormal`** only when the active column has no positive normal weights. Do not retune `REELSETS()` unless asked.
+Defaults: Main and Respin `pCollector=0.075`, `coinCountW={610,250,100,25,15,10,6}`, `respinCoinCountW={50,10,4,1}`. fs1 packs carry per-reel `fs1CoinLandRateW` and sequential special land-rate placeholders (Coll/Repl/Heart/Mult), plus `FS1_COIN_VALUE_W`. Main fill uses authored Main1/Main2/Bad1/Bad2 weights; **`pickScaffoldNormal`** only when the active column has no positive normal weights. Do not retune `REELSETS()` unless asked.
 
 ## Implemented vs stubbed
 
