@@ -24,7 +24,7 @@ This guide describes **how the game is supposed to play** (proto) and **what the
 | Per-reel fs1 spins | **3** (`BONUS_REEL_SPINS`) |
 | Mult boost cap | **3** hits per coin (`MAX_MULT_HITS`) |
 | BB1 cost ×bet | **75×** total bet (`Config::bb1CostX = 75`; 1 unit = 1×) |
-| BB3 cost ×bet | **300×** total bet (`Config::bb3CostX = 300`; tables start as BB1 copies) |
+| BB3 cost ×bet | **300×** total bet (`Config::bb3CostX = 300`; BB3 uses its own fs3 tables) |
 
 **Sim modes** (`SimMode` in `cpp/types.hpp`):
 
@@ -214,7 +214,7 @@ Weight tables are sectioned by bet option in `cpp/config.hpp` (Main, Respin, Cas
 | Main | `reelsetW` Main1/Main2 at 100 and Bad1/Bad2 at 22, `pCollector` 0.075, plus base, coin-respin, and fs1 tables |
 | Respin | empty `reelsetW`, `pCollector` 0.075, plus the same base, coin-respin, and fs1 tables (this mode still plays a base round) |
 | CashFall / BB1 | empty `reelsetW`, `pCollector` left at 0, plus fs1 tables (`fs1CoinLandRateW`, `fs1CoinValueW`, …) |
-| BB3 | same shape as BB1; fs1 tables start as exact copies of the current BB1 pack so later rebalance can diverge |
+| BB3 | same shape as BB1; live fs3 tables from the BB3 section (`FS3_COIN_VALUE_W`, 0.40/0.35 coin-land, specials 0.05) |
 
 Base tables on the pack: `coinCountW` `{610,250,100,25,15,10,6}`, `baseCoinValueW`, `baseMultValues`. Coin-respin tables: `respinCoinCountW` `{50,10,4,1}`, `respinCoinValueW`, `respinMultValues`. fs1 tables are **per tower reel**: `fs1CoinLandRateW[col]`, sequential special land-rate brackets (`fs1CollectorLandRateW` / `Replicator` / `Heart` / `Mult`), `fs1CoinLandW[col]` (legacy), `fs1CoinValueW[col]`, `fs1MultValues[col]`. Live values come from the mode pack.
 
@@ -434,7 +434,7 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
 | Heart with all reels live | (unspecified) | Heart weight 0 until ≥1 reel is dead |
 | Coin / Mult value sets | “0.2x–50x” / “2x–8x” | `FS1_COIN_VALUE_W` / `MULT_VALUES` lists |
 | BB1 cost | — | **75×** total bet (user-set) |
-| BB3 cost | — | **300×** total bet; tables copied from BB1 until rebalanced |
+| BB3 cost | — | **300×** total bet; own fs3 tables |
 
 ---
 
