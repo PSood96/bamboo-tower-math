@@ -311,6 +311,10 @@ inline const std::vector<int>& MULT_VALUES() {
   static const std::vector<int> v = {2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 8, 8, 10};
   return v;
 }
+inline const std::vector<int>& MULT_VALUES_FS3() {
+  static const std::vector<int> v = {2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 8, 8, 10};
+  return v;
+}
 
 /**
  * Authored coin cash table (×bet) — BASE_COIN_VALUE_W.
@@ -332,6 +336,13 @@ inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
     {0.2, 180.0}, {0.5, 180.0}, {1.0, 100.0}, {2.0, 100.0}, {3.0, 50.0},
     {5.0, 50.0}, {8.0, 50.0}, {15.0, 25.0}, {25.0, 10.0}, {50.0, 5.0}, {75.0, 2.0}, {100.0, 1.0},
+  };
+  return v;
+}
+inline const std::vector<std::pair<double, double>>& FS3_COIN_VALUE_W() {
+  static const std::vector<std::pair<double, double>> v = {
+    {0.2, 45.0}, {0.5, 48.0}, {1.0, 75.0}, {2.0, 200.0}, {3.0, 200.0},
+    {5.0, 200.0}, {8.0, 200.0}, {15.0, 50.0}, {25.0, 40.0}, {50.0, 20.0}, {75.0, 10.0}, {100.0, 5.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
 }
@@ -411,6 +422,18 @@ inline Fs1SpecialLandRateByReel defaultFs1SpecialLandRateWByReel(double rate) {
   return out;
 }
 
+inline Fs1SpecialLandRateTable defaultFs3SpecialLandRates(double rate) {
+  // Brackets: count <1, <2, <3, <4 (else uses last).
+  return {{1, rate}, {2, rate}, {3, rate}, {4, rate}};
+}
+
+inline Fs1SpecialLandRateByReel defaultFs3SpecialLandRateWByReel(double rate) {
+  Fs1SpecialLandRateByReel out{};
+  const auto table = defaultFs3SpecialLandRates(rate);
+  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
+  return out;
+}
+
 /** Legacy Coin-slot scalar (unused by coin-first); keep a fixed placeholder. */
 inline Fs1ScalarByReel defaultFs1CoinLandWByReel() {
   Fs1ScalarByReel out{};
@@ -427,6 +450,11 @@ inline constexpr double kFs1PlaceholderCollectorRate = 0.0485;
 inline constexpr double kFs1PlaceholderReplicatorRate = 0.0340;
 inline constexpr double kFs1PlaceholderHeartRate = 0.0352;
 inline constexpr double kFs1PlaceholderMultRate = 0.0365;
+
+inline constexpr double kFs3PlaceholderCollectorRate = 0.05;
+inline constexpr double kFs3PlaceholderReplicatorRate = 0.05;
+inline constexpr double kFs3PlaceholderHeartRate = 0.05;
+inline constexpr double kFs3PlaceholderMultRate = 0.05;
 
 inline Fs1CoinLandRateTable defaultFs1CoinLandRatesForHeight(int height) {
   if (height < 1) height = 1;
@@ -446,6 +474,24 @@ inline Fs1CoinLandRateByReel defaultFs1CoinLandRateWByReel() {
   return out;
 }
 
+inline Fs1CoinLandRateTable defaultFs3CoinLandRatesForHeight(int height) {
+  if (height < 1) height = 1;
+  Fs1CoinLandRateTable t;
+  t.reserve(static_cast<size_t>(height + 1));
+  for (int k = 1; k <= height; ++k)
+    t.push_back(Fs1CoinLandRateBracket{k, 0.40, 0.35});
+  // else bucket (coinsOnReel >= height, i.e. full tower)
+  t.push_back(Fs1CoinLandRateBracket{height + 1, 0.40, 0.35});
+  return t;
+}
+
+inline Fs1CoinLandRateByReel defaultFs3CoinLandRateWByReel() {
+  Fs1CoinLandRateByReel out{};
+  for (int c = 0; c < COLS; ++c)
+    out[static_cast<size_t>(c)] = defaultFs3CoinLandRatesForHeight(TOWER_H[static_cast<size_t>(c)]);
+  return out;
+}
+
 inline Fs1CoinValueByReel defaultFs1CoinValueWByReel() {
   Fs1CoinValueByReel out{};
   const auto table = FS1_COIN_VALUE_W();
@@ -453,9 +499,23 @@ inline Fs1CoinValueByReel defaultFs1CoinValueWByReel() {
   return out;
 }
 
+inline Fs1CoinValueByReel defaultFs3CoinValueWByReel() {
+  Fs1CoinValueByReel out{};
+  const auto table = FS3_COIN_VALUE_W();
+  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
+  return out;
+}
+
 inline Fs1MultByReel defaultFs1MultValuesByReel() {
   Fs1MultByReel out{};
   const auto table = MULT_VALUES();
+  for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
+  return out;
+}
+
+inline Fs1MultByReel defaultFs3MultValuesByReel() {
+  Fs1MultByReel out{};
+  const auto table = MULT_VALUES_FS3();
   for (int c = 0; c < COLS; ++c) out[static_cast<size_t>(c)] = table;
   return out;
 }
@@ -631,22 +691,22 @@ inline Fs1MultByReel BB1_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel()
 
 inline Fs1ScalarByReel BB3_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
 inline Fs1CoinLandRateByReel BB3_FS1_COIN_LAND_RATE_W() {
-  return defaultFs1CoinLandRateWByReel();
+  return defaultFs3CoinLandRateWByReel();
 }
 inline Fs1SpecialLandRateByReel BB3_FS1_COLLECTOR_LAND_RATE_W() {
-  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate);
+  return defaultFs3SpecialLandRateWByReel(kFs3PlaceholderCollectorRate);
 }
 inline Fs1SpecialLandRateByReel BB3_FS1_REPLICATOR_LAND_RATE_W() {
-  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate);
+  return defaultFs3SpecialLandRateWByReel(kFs3PlaceholderReplicatorRate);
 }
 inline Fs1SpecialLandRateByReel BB3_FS1_HEART_LAND_RATE_W() {
-  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate);
+  return defaultFs3SpecialLandRateWByReel(kFs3PlaceholderHeartRate);
 }
 inline Fs1SpecialLandRateByReel BB3_FS1_MULT_LAND_RATE_W() {
-  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
+  return defaultFs3SpecialLandRateWByReel(kFs3PlaceholderMultRate);
 }
-inline Fs1CoinValueByReel BB3_FS1_COIN_VALUE_W() { return defaultFs1CoinValueWByReel(); }
-inline Fs1MultByReel BB3_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(); }
+inline Fs1CoinValueByReel BB3_FS1_COIN_VALUE_W() { return defaultFs3CoinValueWByReel(); }
+inline Fs1MultByReel BB3_FS1_MULT_VALUES() { return defaultFs3MultValuesByReel(); }
 
 // =============================================================================
 // 8. MODE PACK + CONFIG
