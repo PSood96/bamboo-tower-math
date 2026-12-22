@@ -103,6 +103,6 @@ fs1_spins,reel_5,190,0.000000,15.268255,0.000000
 fs1_spins,overall,236,0.000000,73.657333,0.000000
 fs1_spins,steps,236,0.000000,27.663702,0.000000
 meta,mode,bb3,,,,,
-meta,seconds,92.968,,,,,
+meta,seconds,97.724,,,,,
 meta,note,fs1_live_bb1_cost_set,,,,,
 meta,note,fs1_live_bb3_cost_set,,,,,

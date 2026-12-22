@@ -334,8 +334,8 @@ inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
  */
 inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 180.0}, {0.5, 180.0}, {1.0, 100.0}, {2.0, 100.0}, {3.0, 50.0},
-    {5.0, 50.0}, {8.0, 50.0}, {15.0, 25.0}, {25.0, 10.0}, {50.0, 5.0}, {75.0, 2.0}, {100.0, 1.0},
+    {0.2, 420.0}, {0.5, 420.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
+    {5.0, 200.0}, {8.0, 50.0}, {15.0, 50.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
 }
@@ -557,7 +557,7 @@ inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
 // =============================================================================
 // Paid Main round: reelset pick, collector chance, base / Coin Respin / fs1.
 
-inline constexpr double MAIN_P_COLLECTOR = 0.075;
+inline constexpr double MAIN_P_COLLECTOR = 0.07;
 
 inline std::vector<std::pair<std::string, double>> MAIN_REELSET_W() {
   return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 22.0}, {"Bad2", 22.0}};

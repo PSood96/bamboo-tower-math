@@ -92,14 +92,12 @@ h1{font-size:20px;font-weight:700;margin:0 0 2px;letter-spacing:.01em}
 .ctrl-act{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}
 #spin{flex:1 1 140px;min-width:120px;font-size:18px;font-weight:700;padding:12px 14px;text-transform:uppercase;letter-spacing:.06em;
   background:linear-gradient(180deg,#ffd27a,var(--amber) 55%,#c98418);color:#2a1a04;border-color:#e0a030}
-.buybtn,.speedbtn,.xpressbtn{flex:0 0 auto;min-width:110px;padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;
+.buybtn,.speedbtn{flex:0 0 auto;min-width:110px;padding:10px 12px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;
   text-align:left;line-height:1.1;text-transform:uppercase;letter-spacing:.05em}
-.buybtn .bt,.xpressbtn .bt,.speedbtn .bt{font-size:13px;font-weight:700}
-.buybtn .bd,.xpressbtn .bd,.speedbtn .bd{font-size:10px;font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:none}
+.buybtn .bt,.speedbtn .bt{font-size:13px;font-weight:700}
+.buybtn .bd,.speedbtn .bd{font-size:10px;font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:none}
 .buybtn{background:linear-gradient(180deg,#e35fae,#9a2f6e);border-color:#c45a8a;color:#fff}
 .buybtn .bd{color:#ffd0ea}
-.xpressbtn{background:linear-gradient(180deg,#5fd6f2,#2a8fad);color:#04263a;border-color:var(--ice)}
-.xpressbtn .bd{color:#06354a}
 .speedbtn{background:var(--panel2);border-color:var(--line);min-width:100px;justify-content:center;align-items:center;font-size:12px;font-weight:700;color:var(--dim)}
 .speedrow{display:flex;flex-wrap:wrap;gap:6px}
 .speedrow button{font-size:11px;padding:6px 10px}
@@ -224,6 +222,7 @@ table.stab td.avg{color:var(--amber)}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}}
 
 /* --- proto7 feature / symbol CSS --- */
+.cell{position:relative;overflow:hidden}
 .cell.low{background:linear-gradient(180deg,#2a2442,#1c172e)}
 .cell.high{background:linear-gradient(180deg,#332748,#201832)}
 .cell.wild{background:radial-gradient(120% 120% at 50% 20%,#7d5ff0,#3d1f8c 62%,#241155 100%);
@@ -284,6 +283,13 @@ table.stab td.avg{color:var(--amber)}
   0%{transform:translateY(-72%);filter:blur(5px);opacity:0}
   62%{transform:translateY(6%);filter:blur(0);opacity:1}
   100%{transform:translateY(0);filter:blur(0);opacity:1}
+}
+/* Bonus respin: one short drop on open tower slots. Held coins stay put. */
+.board.bonus-respin .cell:not(.held):not(.locked):not(.noslot) .symwrap{
+  animation:bonusRespin .22s ease-out 1}
+@keyframes bonusRespin{
+  0%{transform:translateY(-34%);opacity:.4}
+  100%{transform:none;opacity:1}
 }
 .cell.pop{animation:cellPop .42s var(--ease)}
 @keyframes cellPop{0%{transform:scale(.72)}55%{transform:scale(1.07)}100%{transform:scale(1)}}
@@ -362,7 +368,7 @@ table.stab td.avg{color:var(--amber)}
   padding:5px 0 4px;transition:.25s;position:relative;overflow:hidden}
 .rc b{display:block;font-size:14px;color:var(--acc2);font-variant-numeric:tabular-nums;line-height:1.15;
   transition:.2s}
-.rc.live{border-color:rgba(245,178,58,.5);box-shadow:0 0 14px rgba(245,178,58,.22)}
+.rc.live{border-color:var(--line);box-shadow:none}
 .rc.dead{opacity:.32;filter:saturate(.3)}
 .rc.dead b{color:var(--bad)}
 .rc.tick b{animation:rcTick .5s var(--ease)}
@@ -542,10 +548,6 @@ table.stab td.avg{color:var(--amber)}
           <span class="bt">BB3 Buy</span>
           <span class="bd">fs1 · 300×</span>
         </button>
-        <button class="xpressbtn" id="xpressBtn" type="button" title="Xpress — awaiting math">
-          <span class="bt">Xpress</span>
-          <span class="bd">awaiting math</span>
-        </button>
       </div>
       <div class="speedrow" id="speedCtl" aria-label="Game speed"></div>
       <div class="simbar" id="simBar">
@@ -636,26 +638,6 @@ table.stab td.avg{color:var(--amber)}
 
 <div class="pane" id="paneCard"><div id="cardBody" class="gc"></div></div>
 <div class="pane" id="paneStats"><div id="statsBody" class="gc"></div></div>
-
-<div class="ov" id="ovBuy"><div class="ovbox" style="max-width:560px">
-  <h2>Bonus Buy</h2>
-  <p>BB1 and BB3 start the <b>Cash-Fall</b> bonus with the same <b>6 coins</b> as a natural trigger. BB1 costs <b>75×</b> your total bet. BB3 costs <b>300×</b> your total bet and uses its own Cash-Fall tables.</p>
-  <div class="buys" id="buyOpts">
-    <button class="buyopt" id="buyBb1" type="button">
-      <span class="n">BB1</span><span class="s">Buy → Cash-Fall</span>
-      <span class="p">75× total bet</span><span class="x">Starts with 6 coins on the towers</span>
-    </button>
-    <button class="buyopt" id="buyBb3" type="button">
-      <span class="n">BB3</span><span class="s">Buy → Cash-Fall</span>
-      <span class="p">300× total bet</span><span class="x">6-coin start · own Cash-Fall tables</span>
-    </button>
-    <button class="buyopt disabled" type="button" disabled>
-      <span class="n">?</span><span class="s">Xpress</span>
-      <span class="p">cost — awaiting math</span><span class="x">pack — awaiting math</span>
-    </button>
-  </div>
-  <button id="buyCancel" type="button">Cancel</button>
-</div></div>
 
 <div class="ov" id="ovIntro"><div class="ovbox">
   <h2 id="inTitle">Cash-Fall Bonus</h2>
@@ -1401,10 +1383,10 @@ function applyCell(el,s,revealing){
     // Sticky held/armed (unchanged sig) stay put; everything else re-lands.
     if(heldLike && !changed) return;
     replay(el,'reveal',sp(46*REELS+340)+120);
-    if(s.lockin) replay(el,'lockin',700);
+    if(s.lockin && !inBonus) replay(el,'lockin',700);
   } else if(changed){
     if(s.pop) replay(el,'pop',460);
-    if(s.lockin) replay(el,'lockin',700);
+    if(s.lockin && !inBonus) replay(el,'lockin',700);
   }
 }
 
@@ -1436,6 +1418,15 @@ function vfxSpinStart(){
   b.classList.add('spin');
 }
 function vfxStopSpin(){ document.querySelector('#board').classList.remove('spin'); }
+function vfxBonusRespinStart(){
+  const b=document.querySelector('#board');
+  vfxClearWins();
+  b.classList.remove('spin');
+  b.classList.add('bonus-respin');
+}
+function vfxBonusRespinStop(){
+  document.querySelector('#board').classList.remove('bonus-respin');
+}
 
 /* ---------- win presentation ---------- */
 let winTok=0;
@@ -1523,6 +1514,7 @@ function rollTo(el,to,ms){
 
 /* ---------- board flares ---------- */
 function flare(kind,ms){
+  if(inBonus && kind!=='pink') return;
   const w=document.querySelector('.boardwrap');
   const cls = kind==='big'?'flarebig' : kind==='pink'?'flarepink' : 'flare';
   w.classList.add(cls);
@@ -1534,7 +1526,6 @@ function vfxTowerPay(c,kind){
     const el=cellEls.get(r+'-'+c);
     if(el) replay(el,'towerpay',900);
   }
-  flare(kind==='coll'?'':'big', 760);
 }
 function vfxReplicate(c){
   for(let o=0;o<REELS;o++) if(o!==c) setTimeout(()=>beamTo(c,o,BONUS_ROWS-1), Math.abs(o-c)*70);
@@ -1626,7 +1617,7 @@ function towerSpec(c,r){
   return { cls:'cell '+(hasCoin?'coin held'+(co.hits?' boosted':''):'')+(reelDead[c]?' locked':'')+
                 (filled>=h?' towerfull':''),
            html:'<div class="symwrap">'+inner+'</div>'+over,
-           sig:sig+(reelDead[c]?'|d':''), lockin:hasCoin };
+           sig:sig+(reelDead[c]?'|d':''), lockin:false };
 }
 
 function renderBoard(){
@@ -1663,11 +1654,6 @@ function renderReelCounters(){
     const html='Reel '+(c+1)+holdTag+'<b>'+val+'</b>';
     if(d.innerHTML!==html) d.innerHTML=html;
     d.className='rc'+(reelDead[c]?' dead':' live');
-    const prev=rcPrev[c];
-    if(prev!==null && prev!==val && !reelDead[c]){
-      if(typeof prev==='number' && typeof val==='number' && val>prev) replay(d,'reset',700);
-      else replay(d,'tick',560);
-    }
     rcPrev[c]=val;
   }
 }
@@ -2219,7 +2205,6 @@ async function animateCoinsFallingFromBase(){
     document.body.appendChild(fly);
     return fly;
   });
-  flare('big', sp(700));
   await wait(620);
   flyers.forEach(f=>f.remove());
   boardEl.classList.remove('cascading');
@@ -2382,7 +2367,7 @@ async function startBonus(){
   setMeters(0);
   await animateTowerCarryDrop();
   document.getElementById('msg').textContent='fs1 Cash-Fall \u2014 towers open; carried coins cascaded to bottoms.';
-  document.getElementById('msg').classList.add('hot'); flare('big',1100);
+  document.getElementById('msg').classList.add('hot');
   log(`<b>fs1 Cash-Fall started.</b> ${carryCount} coin(s) cascaded same-reel → lowest tower slots (values unchanged).`);
   await wait(400);
 
@@ -2460,8 +2445,9 @@ async function flashSpecial(c,type,value){
 }
 
 async function bonusStep(){
-  vfxSpinStart();
-  await wait(360);
+  vfxBonusRespinStart();
+  await wait(sp(220));
+  vfxBonusRespinStop();
   const forced=force;
   let heartUsed=false;
   let cheatConsumed=false;
@@ -3870,7 +3856,6 @@ async function buyFs1(mode){
   const label=isBb3?'BB3':'BB1';
   const costX=isBb3?BB3_COST_X:BB1_COST_X;
   if(balance<cost){ log('<b>'+label+'</b> — insufficient balance.'); return; }
-  document.getElementById('ovBuy').classList.remove('on');
   busy=true; document.getElementById('spin').disabled=true;
   balance-=cost;
   sess.spins++; sess.wagered+=cost;
@@ -3906,14 +3891,8 @@ async function buyFs1(mode){
 async function buyBb1(){ return buyFs1('bb1'); }
 async function buyBb3(){ return buyFs1('bb3'); }
 document.getElementById('spin').onclick=doSpin;
-document.getElementById('buyBtn').onclick=()=>document.getElementById('ovBuy').classList.add('on');
-document.getElementById('buyBb3Btn').onclick=()=>document.getElementById('ovBuy').classList.add('on');
-document.getElementById('xpressBtn').onclick=()=>document.getElementById('ovBuy').classList.add('on');
-const buyBb1Btn=document.getElementById('buyBb1');
-if(buyBb1Btn) buyBb1Btn.onclick=buyBb1;
-const buyBb3Btn=document.getElementById('buyBb3');
-if(buyBb3Btn) buyBb3Btn.onclick=buyBb3;
-document.getElementById('buyCancel').onclick=()=>document.getElementById('ovBuy').classList.remove('on');
+document.getElementById('buyBtn').onclick=buyBb1;
+document.getElementById('buyBb3Btn').onclick=buyBb3;
 document.getElementById('ssReset').onclick=resetSession;
 document.getElementById('autoBtn').onclick=()=>{
   if(autoOn){ autoOn=false; sess.autoLeft=0; const ab=document.getElementById('autoBtn'); ab.classList.remove('on'); ab.textContent='AUTO'; return; }
