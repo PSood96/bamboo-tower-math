@@ -557,7 +557,7 @@ inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
 // =============================================================================
 // Paid Main round: reelset pick, collector chance, base / Coin Respin / fs1.
 
-inline constexpr double MAIN_P_COLLECTOR = 0.07;
+inline constexpr double MAIN_P_COLLECTOR = 0.02;
 
 inline std::vector<std::pair<std::string, double>> MAIN_REELSET_W() {
   return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 22.0}, {"Bad2", 22.0}};
@@ -572,7 +572,7 @@ inline std::array<double, 7> BASE_COIN_COUNT_W() {
 }
 
 inline std::array<double, 4> MAIN_RESPIN_COIN_COUNT_W() {
-  return {{50.0, 10.0, 4.0, 1.0}};
+  return {{68.0, 100.0, 50.0, 40.0}};
 }
 
 inline Fs1ScalarByReel MAIN_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
