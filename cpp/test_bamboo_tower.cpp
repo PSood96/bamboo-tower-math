@@ -351,6 +351,10 @@ static void test_config_defaults() {
   CHECK(cfg.bb1CostX == BB1_COST_X && cfg.bb1CostIsSet(), "BB1 cost default 75×");
   CHECK(cfg.bb3CostX == BB3_COST_X && cfg.bb3CostIsSet(), "BB3 cost default 300×");
   CHECK(BB3_COST_X == 300.0, "BB3 cost constant is 300");
+  CHECK(MAX_WIN_X == 1000000.0, "max win cap is 1000000×");
+  CHECK(cfg.maxWinX == MAX_WIN_X, "Config maxWinX reads config MAX_WIN_X");
+  CHECK(Config::forMode(SimMode::BB1).maxWinX == MAX_WIN_X, "BB1 config keeps the max-win cap");
+  CHECK(Config::forMode(SimMode::BB3).maxWinX == MAX_WIN_X, "BB3 config keeps the max-win cap");
   CHECK(cfg.fs1CoinLandRateW == defaultFs1CoinLandRateWByReel(),
         "default fs1CoinLandRateW is per-height brackets");
   CHECK(cfg.fs1CollectorLandRateW ==
@@ -1857,6 +1861,73 @@ static void test_variance_aggregators() {
   CHECK(csv.find("line_variance") != std::string::npos, "CSV has line_variance");
   CHECK(csv.find("base_coin_variance") != std::string::npos,
         "CSV has base_coin_variance");
+  CHECK(csv.find("max_win") != std::string::npos, "CSV has max_win");
+  CHECK(csv.find("max_win_odds") != std::string::npos, "CSV has max_win_odds");
+  CHECK(sim.bestHits > 0, "max-win hits recorded");
+  CHECK(std::fabs(r.bestX - sim.bestX) < 1e-12, "report bestX matches stats");
+  CHECK(r.bestHits == sim.bestHits, "report bestHits matches stats");
+
+  Stats mx;
+  mx.recordSpin(1.5, 1.5, 0.0, 0.0);
+  mx.recordSpin(4.0, 4.0, 0.0, 0.0);
+  mx.recordSpin(4.0, 4.0, 0.0, 0.0);
+  mx.recordSpin(2.0, 2.0, 0.0, 0.0);
+  CHECK(std::fabs(mx.bestX - 4.0) < 1e-12, "bestX is the highest ×bet return");
+  CHECK(mx.bestHits == 2, "bestHits counts rounds that hit that max");
+  Stats left;
+  left.recordSpin(4.0, 4.0, 0.0, 0.0);
+  Stats right;
+  right.recordSpin(3.0, 3.0, 0.0, 0.0);
+  right.recordSpin(4.0, 4.0, 0.0, 0.0);
+  Stats joined;
+  joined.add(left);
+  joined.add(right);
+  CHECK(std::fabs(joined.bestX - 4.0) < 1e-12, "merged bestX");
+  CHECK(joined.bestHits == 2, "merged bestHits");
+  CHECK(csv.find("zero_win_rate") != std::string::npos, "CSV has zero_win_rate");
+  CHECK(csv.find("cap_hit") != std::string::npos, "CSV has cap_hit");
+  CHECK(csv.find("total_stddev") != std::string::npos, "CSV has total_stddev");
+  CHECK(csv.find("rtp_ci95_low") != std::string::npos, "CSV has rtp_ci95_low");
+  CHECK(csv.find("base_to_bonus_odds") != std::string::npos, "CSV has base_to_bonus_odds");
+  CHECK(csv.find("collector_land") != std::string::npos, "CSV has collector_land");
+  CHECK(csv.find("coin_count_6") != std::string::npos, "CSV has coin_count_6");
+  CHECK(csv.find("reelset_Main1") != std::string::npos, "CSV has reelset_Main1");
+  CHECK(csv.find("win_pct,p50") != std::string::npos, "CSV has median win");
+  CHECK(sim.baseBoards == sim.spins, "main run counts one base board per spin");
+  CHECK(sim.collectorLands <= sim.baseBoards, "collector lands within base boards");
+
+  Stats pct;
+  pct.recordSpin(0.0, 0.0, 0.0, 0.0);
+  pct.recordSpin(1.0, 1.0, 0.0, 0.0);
+  pct.recordSpin(2.0, 2.0, 0.0, 0.0);
+  pct.recordSpin(10.0, 10.0, 0.0, 0.0);
+  CHECK(std::fabs(pct.winPercentile(0.50) - 1.0) < 1e-9, "median of {0,1,2,10} is 1");
+  CHECK(kWinRangeCount == 21, "win_range has 21 buckets");
+  CHECK(winRangeIndex(15000.0) == 18, "15000 stays in (10000-15000]");
+  CHECK(winRangeIndex(15000.01) == 19, "above 15000 enters (15000-20000]");
+  CHECK(winRangeIndex(20000.0) == 19, "20000 stays in (15000-20000]");
+  CHECK(winRangeIndex(20000.01) == 20, "above 20000 enters (20000-)");
+  CHECK(std::string(winRangeName(19)) == "Win = (15000-20000]bet", "bucket 19 name");
+  CHECK(std::string(winRangeName(20)) == "Win = (20000-)bet", "bucket 20 name");
+  Stats capOld;
+  capOld.recordSpin(10000.0, 0.0, 0.0, 10000.0, 0.0, 0.0, MAX_WIN_X);
+  CHECK(capOld.capHits == 0, "10000× is below the current max-win cap");
+  Stats capNow;
+  capNow.recordSpin(MAX_WIN_X, 0.0, 0.0, MAX_WIN_X, 0.0, 0.0, MAX_WIN_X);
+  CHECK(capNow.capHits == 1, "cap hit counts a return that reaches MAX_WIN_X");
+  CHECK(std::fabs(capNow.winPercentile(0.50) - MAX_WIN_X) < 1e-9,
+        "histogram keeps a 1000000× return");
+  Stats bands;
+  bands.recordCostBands(70.0, 75.0);
+  bands.recordCostBands(75.0, 75.0);
+  bands.recordCostBands(80.0, 75.0);
+  bands.recordCostBands(120.0, 75.0);
+  bands.recordCostBands(400.0, 75.0);
+  CHECK(bands.bbUnderCost == 2, "under-cost counts win <= cost");
+  CHECK(bands.bbOverCost == 3, "over-cost counts win > cost");
+  CHECK(bands.bbOver15 == 2, "1.5x over-cost");
+  CHECK(bands.bbOver2 == 1, "2x over-cost");
+  CHECK(bands.bbOver5 == 1, "5x over-cost");
 }
 
 int main() {

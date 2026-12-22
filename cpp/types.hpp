@@ -19,7 +19,6 @@ constexpr int ROWS = 3;           // base game visible rows
 constexpr int BONUS_ROWS = 7;     // tallest tower (reel 5)
 constexpr int LINE_COUNT = 30;
 constexpr double BET = 1.0;
-constexpr double MAX_WIN_X = 10000.0;
 
 /** Per-reel Cash-Fall tower capacities (proto TOWER_H). */
 constexpr std::array<int, COLS> TOWER_H = {{3, 4, 5, 6, 7}};
@@ -163,7 +162,7 @@ inline double round2(double n) {
   return std::round(n * 100.0) / 100.0;
 }
 
-constexpr int kWinRangeCount = 20;
+constexpr int kWinRangeCount = 21;
 constexpr int kBaseWinRangeCount = 7;
 
 inline const char* symName(SymId id) {
@@ -217,7 +216,8 @@ inline const char* winRangeName(int i) {
     "Win = (2000-5000]bet",
     "Win = (5000-10000]bet",
     "Win = (10000-15000]bet",
-    "Win = (15000-)bet"
+    "Win = (15000-20000]bet",
+    "Win = (20000-)bet"
   };
   if (i < 0 || i >= kWinRangeCount) return "?";
   return names[i];
@@ -243,7 +243,8 @@ inline int winRangeIndex(double x) {
   if (x <= 5000.0) return 16;
   if (x <= 10000.0) return 17;
   if (x <= 15000.0) return 18;
-  return 19;
+  if (x <= 20000.0) return 19;
+  return 20;
 }
 
 inline const char* baseWinRangeName(int i) {

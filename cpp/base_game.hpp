@@ -44,6 +44,7 @@ struct BoardGenResult {
   int collectorRow = -1;
   int coinCountRolled = 0;  // requested before clamp to free cells
   int coinsPlaced = 0;
+  std::string reelsetId;
 };
 
 /**
@@ -138,7 +139,7 @@ inline std::vector<std::pair<int, int>> emptyCells(const Board& g) {
  * scaffold pool (`pickScaffoldNormal`) for empty columns only.
  * Skips held cells.
  */
-inline void fillRemainingNormals(Board& g, Rng& rng, const Config& cfg) {
+inline std::string fillRemainingNormals(Board& g, Rng& rng, const Config& cfg) {
   const Reelset& rs = pickReelset(rng, cfg);
   for (int c = 0; c < COLS; ++c) {
     for (int r = 0; r < ROWS; ++r) {
@@ -151,6 +152,7 @@ inline void fillRemainingNormals(Board& g, Rng& rng, const Config& cfg) {
       cell.rolledMult = 0;
     }
   }
+  return rs.id;
 }
 
 /**
@@ -209,7 +211,7 @@ inline BoardGenResult genBaseBoard(Rng& rng, const Config& cfg) {
   requireBaseBoardCoinCap(countSym(out.board, SymId::CN));
 
   // 6. Fill remaining with normal symbols (reelset or scaffold fallback)
-  fillRemainingNormals(out.board, rng, cfg);
+  out.reelsetId = fillRemainingNormals(out.board, rng, cfg);
   requireBaseBoardCoinCap(countSym(out.board, SymId::CN));
 
   return out;
@@ -325,6 +327,7 @@ inline RoundResult playBaseRound(Rng& rng, const Config& cfg, Stats& st) {
   RoundResult res;
   const BoardGenResult gen = genBaseBoard(rng, cfg);
   res.board = gen.board;
+  st.noteBaseBoard(gen.collectorLanded, gen.coinsPlaced, gen.reelsetId);
 
   const LineEvalResult lines = evaluateLines(gen.board, cfg);
   res.lineWin = round2(lines.totalX * cfg.bet);

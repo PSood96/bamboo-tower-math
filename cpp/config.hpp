@@ -714,6 +714,13 @@ inline Fs1MultByReel BB3_FS1_MULT_VALUES() { return defaultFs3MultValuesByReel()
 // Wild-descent layout: weightPackForMode switch, one case per bet option.
 // Config::forMode copies the pack onto Config. Play reads Config fields.
 
+/**
+ * Max win cap × total bet. A paid round's return is clamped to this value.
+ * Authored default: 1,000,000×. Config::maxWinX and the proto read this.
+ * Do not retune unless asked.
+ */
+constexpr double MAX_WIN_X = 20000.0;
+
 struct ModeWeightPack {
   std::vector<std::pair<std::string, double>> reelsetW;
   /** Base collector-land chance. Main and Respin packs set this to 0.075. */

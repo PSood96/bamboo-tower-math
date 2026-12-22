@@ -1,6 +1,13 @@
 #pragma once
 
+#include "config.hpp"
 #include "types.hpp"
+
+#include <cmath>
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
 
 namespace bambootower {
 
@@ -186,8 +193,32 @@ struct Stats {
   long long cashFallTrig = 0; // natural/force fs1 entries
   long long bb1Trig = 0;      // BB1 buy entries
   long long bb3Trig = 0;      // BB3 buy entries
-  double bestX = 0.0;
+  double bestX = 0.0;       // highest capped paid-round return, × total bet
+  long long bestHits = 0;  // paid rounds that landed on that same bestX
   HitWin maxWinCap{};
+  long long capHits = 0;    // paid rounds whose capped return reached the max-win cap
+  long long zeroWins = 0;   // paid rounds with totalX <= 0
+
+  // BB1 / BB3 cost bands. Win is the bonus return in bet units; cost is the buy stake.
+  long long bbUnderCost = 0;  // win <= cost
+  long long bbOverCost = 0;   // win > cost
+  long long bbOver15 = 0;     // win > 1.5 × cost
+  long long bbOver2 = 0;      // win > 2 × cost
+  long long bbOver3 = 0;      // win > 3 × cost
+  long long bbOver5 = 0;      // win > 5 × cost
+
+  // Base-board rates (Main / Respin only; buy modes leave these at 0).
+  long long baseBoards = 0;
+  long long collectorLands = 0;
+  long long coinCountHits[7]{};
+  long long reelMain1 = 0;
+  long long reelMain2 = 0;
+  long long reelBad1 = 0;
+  long long reelBad2 = 0;
+  long long reelOther = 0;
+
+  // Sparse win histogram in 0.01× bet bins, 0 .. cap. Exact for round2 returns.
+  std::map<int, long long> winHist;
 
   HitWin winRange[kWinRangeCount]{};
   HitWin baseWinRange[kBaseWinRangeCount]{};
@@ -237,7 +268,8 @@ struct Stats {
    * @param bb1X     BB1-buy fs1 ×bet (0 on main/natural path)
    */
   void recordSpin(double totalX, double lineX, double collectX, double featX,
-                  double bb1X = 0.0, double bb3X = 0.0) {
+                  double bb1X = 0.0, double bb3X = 0.0,
+                  double maxWinX = MAX_WIN_X) {
     const double baseGameX = lineX + collectX;
     sumX += totalX;
     sumX2 += totalX * totalX;
@@ -254,8 +286,18 @@ struct Stats {
     sumBb3X += bb3X;
     sumBb3X2 += bb3X * bb3X;
     paidCount++;
+    if (totalX <= 0.0) zeroWins++;
+    if (totalX + 1e-9 >= maxWinX) capHits++;
+    noteWinHist(totalX, maxWinX);
 
-    if (totalX > bestX) bestX = totalX;
+    // Max win is the highest capped ×bet return. Hits count rounds that
+    // match that exact max (1e-9), so odds can be reported as 1 in N.
+    if (totalX > bestX + 1e-9) {
+      bestX = totalX;
+      bestHits = 1;
+    } else if (std::fabs(totalX - bestX) <= 1e-9) {
+      bestHits++;
+    }
     const int wi = winRangeIndex(totalX);
     if (wi >= 0 && wi < kWinRangeCount) {
       winRange[wi].hits++;
@@ -266,6 +308,57 @@ struct Stats {
       baseWinRange[bi].hits++;
       baseWinRange[bi].won = round2(baseWinRange[bi].won + lineX * BET);
     }
+  }
+
+  void noteWinHist(double totalX, double maxWinX = MAX_WIN_X) {
+    int bin = 0;
+    if (totalX > 0.0) {
+      long long cents = std::llround(totalX * 100.0);
+      if (cents < 0) cents = 0;
+      long long capCents = std::llround(maxWinX * 100.0);
+      if (capCents < 0) capCents = 0;
+      if (cents > capCents) cents = capCents;
+      bin = static_cast<int>(cents);
+    }
+    winHist[bin]++;
+  }
+
+  /** Nearest-rank percentile of capped paid-round return, × bet. p in 0..1. */
+  double winPercentile(double p) const {
+    if (paidCount <= 0 || winHist.empty()) return 0.0;
+    if (p < 0.0) p = 0.0;
+    if (p > 1.0) p = 1.0;
+    long long target = static_cast<long long>(std::ceil(p * static_cast<double>(paidCount)));
+    if (target < 1) target = 1;
+    long long cum = 0;
+    for (const auto& kv : winHist) {
+      cum += kv.second;
+      if (cum >= target) return static_cast<double>(kv.first) / 100.0;
+    }
+    return bestX;
+  }
+
+  void noteBaseBoard(bool collectorLanded, int coinsPlaced, const std::string& reelsetId) {
+    baseBoards++;
+    if (collectorLanded) collectorLands++;
+    if (coinsPlaced < 0) coinsPlaced = 0;
+    if (coinsPlaced > 6) coinsPlaced = 6;
+    coinCountHits[coinsPlaced]++;
+    if (reelsetId == "Main1") reelMain1++;
+    else if (reelsetId == "Main2") reelMain2++;
+    else if (reelsetId == "Bad1") reelBad1++;
+    else if (reelsetId == "Bad2") reelBad2++;
+    else reelOther++;
+  }
+
+  void recordCostBands(double winX, double costX) {
+    if (!(costX > 0.0)) return;
+    if (winX <= costX) bbUnderCost++;
+    if (winX > costX) bbOverCost++;
+    if (winX > 1.5 * costX) bbOver15++;
+    if (winX > 2.0 * costX) bbOver2++;
+    if (winX > 3.0 * costX) bbOver3++;
+    if (winX > 5.0 * costX) bbOver5++;
   }
 
   void finalizeStreaks() {}
@@ -289,9 +382,31 @@ struct Stats {
     cashFallTrig += o.cashFallTrig;
     bb1Trig += o.bb1Trig;
     bb3Trig += o.bb3Trig;
-    if (o.bestX > bestX) bestX = o.bestX;
+    if (o.bestX > bestX + 1e-9) {
+      bestX = o.bestX;
+      bestHits = o.bestHits;
+    } else if (std::fabs(o.bestX - bestX) <= 1e-9) {
+      bestHits += o.bestHits;
+    }
     maxWinCap.hits += o.maxWinCap.hits;
     maxWinCap.won = round2(maxWinCap.won + o.maxWinCap.won);
+    capHits += o.capHits;
+    zeroWins += o.zeroWins;
+    bbUnderCost += o.bbUnderCost;
+    bbOverCost += o.bbOverCost;
+    bbOver15 += o.bbOver15;
+    bbOver2 += o.bbOver2;
+    bbOver3 += o.bbOver3;
+    bbOver5 += o.bbOver5;
+    baseBoards += o.baseBoards;
+    collectorLands += o.collectorLands;
+    for (int i = 0; i < 7; ++i) coinCountHits[i] += o.coinCountHits[i];
+    reelMain1 += o.reelMain1;
+    reelMain2 += o.reelMain2;
+    reelBad1 += o.reelBad1;
+    reelBad2 += o.reelBad2;
+    reelOther += o.reelOther;
+    for (const auto& kv : o.winHist) winHist[kv.first] += kv.second;
     sumX += o.sumX;
     sumX2 += o.sumX2;
     sumBaseX += o.sumBaseX;

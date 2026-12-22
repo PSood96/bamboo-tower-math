@@ -17,7 +17,7 @@ This guide describes **how the game is supposed to play** (proto) and **what the
 | Paylines | **30** fixed, left → right (`LINE_COUNT`, `PAYLINES()`) |
 | Bet accounting | Line pays are **× total bet** (`paytableTotalBet`) |
 | Default stake | `Config::bet = 1.0` (`BET`) |
-| Max win | `Config::maxWinX = 10000.0` (`MAX_WIN_X`) |
+| Max win | `Config::maxWinX = 1000000.0` (`MAX_WIN_X` in `cpp/config.hpp`) |
 | Cash-Fall towers | Heights `{3,4,5,6,7}` per reel (`TOWER_H`) → bonus grid **7** rows (`BONUS_ROWS`) |
 | Bonus trigger threshold | **Exactly 6** held coins on **base** (`HELD_BONUS_TRIGGER`; CL optional; never 6+; >6 fatal) |
 | Coin Respin start | **1** (`BASE_RESPIN_START`; blank step ends, new coin continues) |

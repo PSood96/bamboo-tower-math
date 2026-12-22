@@ -8,6 +8,7 @@
 #include "types.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <chrono>
 #include <cstdint>
@@ -50,7 +51,8 @@ struct SimReport {
   double bb1HitRate = 0.0;
   double bb3HitRate = 0.0;
   double baseToBonusHf = 0.0;
-  double bestX = 0.0;
+  double bestX = 0.0;      // max win × total bet (capped)
+  long long bestHits = 0;  // rounds that hit that max
   double seconds = 0.0;
   bool bb1CostUnset = false;
   bool bb3CostUnset = false;
@@ -214,7 +216,9 @@ inline void runWorkerSpins(SimMode mode, const Config& cfg, double stake,
       const double featX = (res.bb1Buy || res.bb3Buy) ? 0.0 : res.featureX;
       const double bb1X = res.bb1Buy ? res.featureX : 0.0;
       const double bb3X = res.bb3Buy ? res.featureX : 0.0;
-      st.recordSpin(res.totalX, lineX, collectX, featX, bb1X, bb3X);
+      st.recordSpin(res.totalX, lineX, collectX, featX, bb1X, bb3X, cfg.maxWinX);
+      if (mode == SimMode::BB1) st.recordCostBands(res.totalX, cfg.bb1CostX);
+      else if (mode == SimMode::BB3) st.recordCostBands(res.totalX, cfg.bb3CostX);
     }
 
     const long long done = n + 1;
@@ -347,6 +351,7 @@ inline SimReport runSim(const SimOptions& opts) {
   r.baseToBonusHf =
       st.spins > 0 ? static_cast<double>(st.fs1Bonus.entriesNatural) / st.spins : 0.0;
   r.bestX = st.bestX;
+  r.bestHits = st.bestHits;
   r.seconds = seconds;
   r.bb1CostUnset = (opts.mode == SimMode::BB1 && !cfg.bb1CostIsSet());
   r.bb3CostUnset = (opts.mode == SimMode::BB3 && !cfg.bb3CostIsSet());
@@ -371,7 +376,16 @@ inline SimReport runSim(const SimOptions& opts) {
             << "  fs1=" << st.varianceFs1()
             << "  bb1=" << st.varianceBb1()
             << "  bb3=" << st.varianceBb3()
-            << "  (n=" << st.paidCount << ")\n";
+            << "  (n=" << st.paidCount << ")\n"
+            << "Max win  " << std::setprecision(4) << st.bestX << "× bet"
+            << "  hits=" << st.bestHits;
+  if (st.bestHits > 0 && st.spins > 0) {
+    std::cerr << "  odds=1 in "
+              << (static_cast<double>(st.spins) / static_cast<double>(st.bestHits));
+  } else {
+    std::cerr << "  odds=n/a";
+  }
+  std::cerr << "\n";
   printFs1BonusSummary(st.fs1Bonus);
   std::cerr << std::flush;
 
@@ -532,6 +546,54 @@ inline std::string formatReport(const SimReport& r) {
   csvRow(o, "summary", "bb3_hit_freq", st.bb3Hits, odds(st.bb3Hits), 0.0, 0.0);
   csvRow(o, "summary", "base_to_bonus_hf", st.fs1Bonus.entriesNatural,
          odds(st.fs1Bonus.entriesNatural), 0.0, 0.0);
+  // max_win: avg_x = highest capped return in bet units (× total bet).
+  // max_win_odds: avg_x = N where the max was hit 1 time in N paid rounds.
+  const double maxWinOddsN =
+      st.bestHits > 0 ? spins / static_cast<double>(st.bestHits) : 0.0;
+  csvRow(o, "summary", "max_win", st.bestHits, odds(st.bestHits), st.bestX, 0.0);
+  csvRow(o, "summary", "max_win_odds", st.bestHits, odds(st.bestHits), maxWinOddsN,
+         0.0);
+  auto oneIn = [&](long long h) {
+    return h > 0 ? spins / static_cast<double>(h) : 0.0;
+  };
+  csvRow(o, "summary", "zero_win_rate", st.zeroWins, odds(st.zeroWins), oneIn(st.zeroWins),
+         0.0);
+  csvRow(o, "summary", "cap_hit", st.capHits, odds(st.capHits), oneIn(st.capHits), 0.0);
+  csvRow(o, "summary", "overall_hit_odds", st.hits, odds(st.hits), oneIn(st.hits), 0.0);
+  csvRow(o, "summary", "line_hit_odds", st.baseHits, odds(st.baseHits), oneIn(st.baseHits),
+         0.0);
+  csvRow(o, "summary", "base_coin_odds", st.collectHits, odds(st.collectHits),
+         oneIn(st.collectHits), 0.0);
+  csvRow(o, "summary", "coin_respin_odds", st.coinRespinTrig, odds(st.coinRespinTrig),
+         oneIn(st.coinRespinTrig), 0.0);
+  csvRow(o, "summary", "fs1_odds", st.cashFallTrig, odds(st.cashFallTrig),
+         oneIn(st.cashFallTrig), 0.0);
+  csvRow(o, "summary", "base_to_bonus_odds", st.fs1Bonus.entriesNatural,
+         odds(st.fs1Bonus.entriesNatural), oneIn(st.fs1Bonus.entriesNatural), 0.0);
+  csvRow(o, "summary", "bb1_odds", st.bb1Trig, odds(st.bb1Trig), oneIn(st.bb1Trig), 0.0);
+  csvRow(o, "summary", "bb3_odds", st.bb3Trig, odds(st.bb3Trig), oneIn(st.bb3Trig), 0.0);
+  const double sd = std::sqrt(st.varianceTotal());
+  const double nPaid = static_cast<double>(st.paidCount > 0 ? st.paidCount : 1);
+  const double stakeX = r.stakePerSpin;
+  const double rtpSe =
+      stakeX > 0.0 ? 100.0 * (sd / std::sqrt(nPaid)) / stakeX : 0.0;
+  const double rtpPct = 100.0 * r.rtp;
+  csvRow(o, "summary", "total_stddev", 0, 0.0, sd, 0.0);
+  csvRow(o, "summary", "rtp_se", 0, 0.0, rtpSe, 0.0);
+  csvRow(o, "summary", "rtp_ci95_low", 0, 0.0, rtpPct - 1.96 * rtpSe, 0.0);
+  csvRow(o, "summary", "rtp_ci95_high", 0, 0.0, rtpPct + 1.96 * rtpSe, 0.0);
+  csvRow(o, "summary", "under_cost", st.bbUnderCost, odds(st.bbUnderCost),
+         oneIn(st.bbUnderCost), 0.0);
+  csvRow(o, "summary", "over_cost", st.bbOverCost, odds(st.bbOverCost),
+         oneIn(st.bbOverCost), 0.0);
+  csvRow(o, "summary", "over_cost_1_5x", st.bbOver15, odds(st.bbOver15),
+         oneIn(st.bbOver15), 0.0);
+  csvRow(o, "summary", "over_cost_2x", st.bbOver2, odds(st.bbOver2), oneIn(st.bbOver2),
+         0.0);
+  csvRow(o, "summary", "over_cost_3x", st.bbOver3, odds(st.bbOver3), oneIn(st.bbOver3),
+         0.0);
+  csvRow(o, "summary", "over_cost_5x", st.bbOver5, odds(st.bbOver5), oneIn(st.bbOver5),
+         0.0);
   csvRow(o, "summary", "total_variance", 0, 0.0, st.varianceTotal(), 0.0);
   csvRow(o, "summary", "base_variance", 0, 0.0, st.varianceBase(), 0.0);
   csvRow(o, "summary", "line_variance", 0, 0.0, st.varianceLine(), 0.0);
@@ -553,6 +615,39 @@ inline std::string formatReport(const SimReport& r) {
          avg(st.bb3Trig, st.bb3Won), rtp(st.bb3Won));
   csvRow(o, "summary", "coin_respin", st.coinRespinTrig, odds(st.coinRespinTrig),
          avg(st.coinRespinTrig, st.collectWon), rtp(st.collectWon));
+
+  const double boards = static_cast<double>(st.baseBoards > 0 ? st.baseBoards : 1);
+  auto boardOdds = [&](long long h) {
+    return st.baseBoards > 0 ? 100.0 * static_cast<double>(h) / boards : 0.0;
+  };
+  auto boardOneIn = [&](long long h) {
+    return h > 0 && st.baseBoards > 0
+               ? static_cast<double>(st.baseBoards) / static_cast<double>(h)
+               : 0.0;
+  };
+  csvRow(o, "base_gen", "collector_land", st.collectorLands, boardOdds(st.collectorLands),
+         boardOneIn(st.collectorLands), 0.0);
+  for (int c = 0; c <= 6; ++c) {
+    csvRow(o, "base_gen", std::string("coin_count_") + std::to_string(c),
+           st.coinCountHits[c], boardOdds(st.coinCountHits[c]),
+           boardOneIn(st.coinCountHits[c]), 0.0);
+  }
+  csvRow(o, "base_gen", "reelset_Main1", st.reelMain1, boardOdds(st.reelMain1),
+         boardOneIn(st.reelMain1), 0.0);
+  csvRow(o, "base_gen", "reelset_Main2", st.reelMain2, boardOdds(st.reelMain2),
+         boardOneIn(st.reelMain2), 0.0);
+  csvRow(o, "base_gen", "reelset_Bad1", st.reelBad1, boardOdds(st.reelBad1),
+         boardOneIn(st.reelBad1), 0.0);
+  csvRow(o, "base_gen", "reelset_Bad2", st.reelBad2, boardOdds(st.reelBad2),
+         boardOneIn(st.reelBad2), 0.0);
+  if (st.reelOther > 0)
+    csvRow(o, "base_gen", "reelset_other", st.reelOther, boardOdds(st.reelOther),
+           boardOneIn(st.reelOther), 0.0);
+
+  csvRow(o, "win_pct", "p50", st.paidCount, 0.0, st.winPercentile(0.50), 0.0);
+  csvRow(o, "win_pct", "p90", st.paidCount, 0.0, st.winPercentile(0.90), 0.0);
+  csvRow(o, "win_pct", "p95", st.paidCount, 0.0, st.winPercentile(0.95), 0.0);
+  csvRow(o, "win_pct", "p99", st.paidCount, 0.0, st.winPercentile(0.99), 0.0);
 
   for (int i = 0; i < kWinRangeCount; ++i) {
     csvRow(o, "win_range", winRangeName(i), st.winRange[i].hits, odds(st.winRange[i].hits),
