@@ -1367,6 +1367,58 @@ static void test_bb3_buy_enters_fs1_same_as_bb1() {
   CHECK(seeded == 6, "BB3 seeds exactly 6 coins into towers");
 }
 
+static void test_ante_copies_main_and_stakes_1_5() {
+  const ModeWeightPack main = weightPackForMode(SimMode::Main);
+  const ModeWeightPack ante = weightPackForMode(SimMode::Ante);
+  CHECK(ANTE_COST_X == 1.5, "ANTE_COST_X is 1.5");
+  CHECK(modeName(SimMode::Ante) == std::string("ante"), "modeName ante");
+  CHECK(ante.hasBaseWeights && ante.hasRespinWeights && ante.hasFs1Weights,
+        "ante pack carries base, respin, and fs1 tables");
+  CHECK(ante.reelsetW == main.reelsetW, "ante reelsetW matches Main");
+  CHECK(ante.pCollector == main.pCollector, "ante pCollector matches Main");
+  CHECK(ante.coinCountW == main.coinCountW, "ante coinCountW matches Main");
+  CHECK(ante.baseCoinValueW == main.baseCoinValueW, "ante base coin values match Main");
+  CHECK(ante.respinCoinCountW == main.respinCoinCountW, "ante respin coin count matches Main");
+  CHECK(ante.respinCoinValueW == main.respinCoinValueW, "ante respin coin values match Main");
+  CHECK(ante.fs1CoinLandRateW == main.fs1CoinLandRateW, "ante fs1 coin-land rates match Main");
+  CHECK(ante.fs1CoinValueW == main.fs1CoinValueW, "ante fs1 coin values match Main");
+  CHECK(ANTE_REELSET_W() == MAIN_REELSET_W(), "ANTE_REELSET_W copies MAIN_REELSET_W");
+  CHECK(ANTE_COIN_COUNT_W() == BASE_COIN_COUNT_W(), "ANTE_COIN_COUNT_W copies BASE_COIN_COUNT_W");
+  CHECK(ANTE_COIN_VALUE_W() == BASE_COIN_VALUE_W(), "ANTE_COIN_VALUE_W copies BASE_COIN_VALUE_W");
+  CHECK(ANTE_RESPIN_COIN_COUNT_W() == MAIN_RESPIN_COIN_COUNT_W(),
+        "ANTE_RESPIN_COIN_COUNT_W copies MAIN_RESPIN_COIN_COUNT_W");
+  CHECK(ANTE_RESPIN_COIN_VALUE_W() == BASE_COIN_VALUE_W(),
+        "ANTE_RESPIN_COIN_VALUE_W copies the Main respin cash table");
+
+  const Config cfg = Config::forMode(SimMode::Ante);
+  CHECK(cfg.reelsetW == ante.reelsetW, "ante forMode copies reelsetW");
+  CHECK(cfg.coinCountW == ante.coinCountW, "ante forMode copies coinCountW");
+  CHECK(cfg.baseCoinValueW == ante.baseCoinValueW, "ante forMode copies baseCoinValueW");
+  CHECK(cfg.respinCoinCountW == ante.respinCoinCountW, "ante forMode copies respinCoinCountW");
+  CHECK(cfg.maxWinX == MAX_WIN_X, "ante config keeps the max-win cap");
+  CHECK(stakeForMode(SimMode::Ante, cfg) == cfg.bet * 1.5, "ante stake = 1.5× bet");
+  CHECK(stakeForMode(SimMode::Main, Config::forMode(SimMode::Main)) == cfg.bet,
+        "Main stake stays 1× bet");
+
+  Rng rng(11);
+  Stats st{};
+  RoundResult res = playSpin(SimMode::Ante, rng, cfg, st);
+  CHECK(!res.bb1Buy && !res.bb3Buy, "ante round is not a buy");
+
+  SimOptions opts;
+  opts.mode = SimMode::Ante;
+  opts.cfg = cfg;
+  opts.spins = 8;
+  opts.seed = 3;
+  opts.threads = 1;
+  const SimReport report = runSim(opts);
+  CHECK(report.spins == 8, "ante short sim runs 8 rounds");
+  CHECK(std::abs(report.stakePerSpin - cfg.bet * 1.5) < 1e-9, "ante report stake is 1.5× bet");
+  CHECK(std::abs(report.staked - 8.0 * cfg.bet * 1.5) < 1e-6, "ante staked uses the 1.5 stake");
+  const double expectRtp = report.staked > 0.0 ? report.totalWon / report.staked : 0.0;
+  CHECK(std::abs(report.rtp - expectRtp) < 1e-12, "ante RTP is won / 1.5 stake");
+}
+
 static void test_play_base_round_default_knobs() {
   Rng rng(1);
   Config cfg = Config::defaults();
@@ -2096,6 +2148,7 @@ int main() {
   test_fs1_carry_cascades_same_reel_bottom_up();
   test_bb1_buy_enters_fs1();
   test_bb3_buy_enters_fs1_same_as_bb1();
+  test_ante_copies_main_and_stakes_1_5();
   test_play_base_round_default_knobs();
   test_play_base_round_live_knobs_land_features();
   test_play_base_round_nonzero_line_wins();

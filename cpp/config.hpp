@@ -595,6 +595,62 @@ inline Fs1CoinValueByReel MAIN_FS1_COIN_VALUE_W() { return defaultFs1CoinValueWB
 inline Fs1MultByReel MAIN_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(); }
 
 // =============================================================================
+// ANTE
+// =============================================================================
+// Paid Ante round. Plays like Main. Cost 1.5×.
+// Tables below are exact copies of the current Main values, stored separately
+// so a later rebalance can diverge. Do not retune unless asked.
+
+inline constexpr double ANTE_P_COLLECTOR = 0.02;
+
+inline std::vector<std::pair<std::string, double>> ANTE_REELSET_W() {
+  return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 22.0}, {"Bad2", 22.0}};
+}
+
+/** Ante copy of BASE_COIN_COUNT_W — counts 0..6. */
+inline std::array<double, 7> ANTE_COIN_COUNT_W() {
+  return {{45500.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 1000.0}};
+}
+
+/** Ante copy of BASE_COIN_VALUE_W — base and Coin Respin cash. */
+inline const std::vector<std::pair<double, double>>& ANTE_COIN_VALUE_W() {
+  static const std::vector<std::pair<double, double>> v = {
+    {0.2, 325.0}, {0.5, 330.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
+    {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
+  };
+  return v;
+}
+
+/** Ante copy of MAIN_RESPIN_COIN_COUNT_W — new coins per respin step 0..3. */
+inline std::array<double, 4> ANTE_RESPIN_COIN_COUNT_W() {
+  return {{699.0, 1000.0, 500.0, 400.0}};
+}
+
+/** Ante Coin Respin cash — same authored table as ANTE_COIN_VALUE_W. */
+inline const std::vector<std::pair<double, double>>& ANTE_RESPIN_COIN_VALUE_W() {
+  return ANTE_COIN_VALUE_W();
+}
+
+inline Fs1ScalarByReel ANTE_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
+inline Fs1CoinLandRateByReel ANTE_FS1_COIN_LAND_RATE_W() {
+  return defaultFs1CoinLandRateWByReel();
+}
+inline Fs1SpecialLandRateByReel ANTE_FS1_COLLECTOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderCollectorRate);
+}
+inline Fs1SpecialLandRateByReel ANTE_FS1_REPLICATOR_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderReplicatorRate);
+}
+inline Fs1SpecialLandRateByReel ANTE_FS1_HEART_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderHeartRate);
+}
+inline Fs1SpecialLandRateByReel ANTE_FS1_MULT_LAND_RATE_W() {
+  return defaultFs1SpecialLandRateWByReel(kFs1PlaceholderMultRate);
+}
+inline Fs1CoinValueByReel ANTE_FS1_COIN_VALUE_W() { return defaultFs1CoinValueWByReel(); }
+inline Fs1MultByReel ANTE_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(); }
+
+// =============================================================================
 // 4. RESPIN
 // =============================================================================
 // Isolated Coin Respin still plays a base round. Own copies of the Main tables
@@ -814,6 +870,28 @@ inline ModeWeightPack weightPackForMode(SimMode mode) {
       p.fs1MultLandRateW = BB1_FS1_MULT_LAND_RATE_W();
       p.fs1CoinValueW = BB1_FS1_COIN_VALUE_W();
       p.fs1MultValues = BB1_FS1_MULT_VALUES();
+      break;
+    case SimMode::Ante:
+      // Separate Ante tables: exact copies of the current Main values.
+      p.reelsetW = ANTE_REELSET_W();
+      p.pCollector = ANTE_P_COLLECTOR;
+      p.hasBaseWeights = true;
+      p.coinCountW = ANTE_COIN_COUNT_W();
+      p.baseCoinValueW = ANTE_COIN_VALUE_W();
+      p.baseMultValues = MULT_VALUES();
+      p.hasRespinWeights = true;
+      p.respinCoinCountW = ANTE_RESPIN_COIN_COUNT_W();
+      p.respinCoinValueW = ANTE_RESPIN_COIN_VALUE_W();
+      p.respinMultValues = MULT_VALUES();
+      p.hasFs1Weights = true;
+      p.fs1CoinLandW = ANTE_FS1_COIN_LAND_W();
+      p.fs1CoinLandRateW = ANTE_FS1_COIN_LAND_RATE_W();
+      p.fs1CollectorLandRateW = ANTE_FS1_COLLECTOR_LAND_RATE_W();
+      p.fs1ReplicatorLandRateW = ANTE_FS1_REPLICATOR_LAND_RATE_W();
+      p.fs1HeartLandRateW = ANTE_FS1_HEART_LAND_RATE_W();
+      p.fs1MultLandRateW = ANTE_FS1_MULT_LAND_RATE_W();
+      p.fs1CoinValueW = ANTE_FS1_COIN_VALUE_W();
+      p.fs1MultValues = ANTE_FS1_MULT_VALUES();
       break;
     case SimMode::BB3:
       // Separate BB3 tables: exact copies of the current BB1 values.

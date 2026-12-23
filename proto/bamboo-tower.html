@@ -258,6 +258,27 @@ table.stab td.avg{color:var(--amber)}
              inset 0 -5px 10px rgba(110,10,70,.5),0 3px 12px rgba(224,95,168,.5)}
 .cell.coin.boosted{box-shadow:inset 0 0 0 2px var(--repl),0 0 20px rgba(224,95,168,.45)}
 
+/* ---------- bonus feature coins: same 72% footprint as a coin face ---------- */
+.cell.feat .symwrap,.cell.feat .featface{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.cell.feat .featface{width:72%;height:72%;position:relative;flex:0 0 auto}
+.cell.feat-coll{background:radial-gradient(circle at 50% 38%,#0d5c58,#082824 74%)}
+.cell.feat-repl{background:radial-gradient(circle at 50% 38%,#6a1848,#2a0c1c 74%)}
+.cell.feat-heart{background:radial-gradient(circle at 50% 38%,#6a1830,#280c16 74%)}
+.cell.feat-mult{background:radial-gradient(circle at 50% 40%,#571f57,#25102a 74%)}
+.featface svg{width:100%;height:100%;display:block;overflow:visible}
+.featface .featval{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-weight:900;font-size:calc(var(--c)*.18);color:#3a0a2c;text-shadow:0 1px 0 rgba(255,220,245,.7);
+  pointer-events:none}
+.gcsym{width:54px;height:54px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;
+  vertical-align:middle;margin-right:8px;--c:54px}
+.gcsym .featface,.gcsym .coinface{width:40px;height:40px}
+.gcsym .coinface{border-radius:50%;
+  background:radial-gradient(circle at 36% 28%,#fff3cd,#ffd469 34%,var(--coin) 58%,#a5760f 84%,#6d4c05 100%);
+  display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;color:#4a3105;
+  box-shadow:inset 0 0 0 2px rgba(74,49,5,.85)}
+.symrow{display:flex;align-items:flex-start;gap:4px}
+.symrow .symname{font-weight:700}
+
 /* ---------- multiplier ---------- */
 .cell.mult{background:radial-gradient(circle at 50% 40%,#571f57,#25102a 74%)}
 .cell.mult .multface{width:72%;height:72%;border-radius:22%;transform:rotate(45deg);
@@ -540,6 +561,10 @@ table.stab td.avg{color:var(--amber)}
       </div>
       <div class="ctrl-act" id="baseControls">
         <button id="spin" type="button">Spin</button>
+        <button class="buybtn" id="anteBtn" type="button" title="Ante — plays like Main; cost 1.5×">
+          <span class="bt">Ante</span>
+          <span class="bd">base · 1.5×</span>
+        </button>
         <button class="buybtn" id="buyBtn" type="button" title="BB1 — buy into fs1 (Cash-Fall); cost 75×">
           <span class="bt">BB1 Buy</span>
           <span class="bd">fs1 · 75×</span>
@@ -566,6 +591,7 @@ table.stab td.avg{color:var(--amber)}
         <div class="sim-runs" id="simRunsProto">
           <select id="simAction" aria-label="Simulation action">
             <option value="main" selected>Main</option>
+            <option value="ante">Ante · 1.5×</option>
             <option value="bb1">BB1 · 75×</option>
             <option value="bb3">BB3 · 300×</option>
           </select>
@@ -574,7 +600,7 @@ table.stab td.avg{color:var(--amber)}
           <button class="ghost" id="run10k" type="button">10K</button>
           <button class="ghost" id="run100k" type="button">100K</button>
         </div>
-        <div class="sim-result" id="simActionResult">Choose Main, BB1, or BB3, then run a simulation.</div>
+        <div class="sim-result" id="simActionResult">Choose Main, Ante, BB1, or BB3, then run a simulation.</div>
       </div>
     </div>
   </div>
@@ -836,6 +862,9 @@ function stakeBb1(){ return bet*(bb1CostIsSet()?BB1_COST_X:1); }
 const BB3_COST_X=300;
 function bb3CostIsSet(){ return BB3_COST_X>0; }
 function stakeBb3(){ return bet*(bb3CostIsSet()?BB3_COST_X:1); }
+/* Ante cost × total bet — ANTE_COST_X. Ante plays like Main. */
+const ANTE_COST_X=1.5;
+function stakeAnte(){ return bet*ANTE_COST_X; }
 let autoOn=false;
 
 
@@ -852,19 +881,30 @@ const PAY={ FIRE7:[10,5,3], BELL:[8,4,2], CHR:[6,3,1.5],
 const MULT_VALUES=[2,2,2,2,2,2,2,2,3,3,3,3,3,4,4,4,4,5,5,5,8,8,10];
 /* Authored coin cash ×bet — BASE_COIN_VALUE_W (cpp/config.hpp). */
 const AUTH_COIN_VALUE_W=[
-  [0.2,300],[0.5,300],[1,600],[2,600],[3,600],
+  [0.2,325],[0.5,330],[1,600],[2,600],[3,600],
+  [5,200],[8,67],[15,67],[25,40],[50,10],[75,5],[100,1],
+  [200,1],[300,1],[400,1],[500,1]
+];
+/* Ante copies of the current Main cash table. Separate so Ante can diverge later. */
+const AUTH_ANTE_COIN_VALUE_W=[
+  [0.2,325],[0.5,330],[1,600],[2,600],[3,600],
+  [5,200],[8,67],[15,67],[25,40],[50,10],[75,5],[100,1],
+  [200,1],[300,1],[400,1],[500,1]
+];
+const AUTH_ANTE_FS1_COIN_VALUE_W=[
+  [0.2,325],[0.5,330],[1,600],[2,600],[3,600],
   [5,200],[8,67],[15,67],[25,40],[50,10],[75,5],[100,1],
   [200,1],[300,1],[400,1],[500,1]
 ];
 /* Authored fs1 coin cash ×bet — FS1_COIN_VALUE_W. */
 const AUTH_FS1_COIN_VALUE_W=[
-  [0.2,300],[0.5,300],[1,600],[2,600],[3,600],
+  [0.2,325],[0.5,330],[1,600],[2,600],[3,600],
   [5,200],[8,67],[15,67],[25,40],[50,10],[75,5],[100,1],
   [200,1],[300,1],[400,1],[500,1]
 ];
 /* Authored BB3 / fs3 coin cash ×bet — FS3_COIN_VALUE_W. */
 const AUTH_FS3_COIN_VALUE_W=[
-  [0.2,20],[0.5,30],[1,75],[2,200],[3,200],
+  [0.2,44],[0.5,45],[1,75],[2,200],[3,200],
   [5,200],[8,200],[15,162],[25,40],[50,20],[75,10],[100,5],
   [200,1],[300,1],[400,1],[500,1]
 ];
@@ -945,15 +985,19 @@ function weightPackForMode(mode){
   if(mode==='main'){
     p.reelsetW=[['Main1',100],['Main2',100],['Bad1',22],['Bad2',22]];
   }
-  if(mode==='main' || mode==='respin'){
-    p.pCollector=(mode==='respin')?0.02:0.02; // RESPIN_P_COLLECTOR / MAIN_P_COLLECTOR
+  if(mode==='ante'){
+    // Exact copies of the current Main tables, stored on this pack.
+    p.reelsetW=[['Main1',100],['Main2',100],['Bad1',22],['Bad2',22]];
+  }
+  if(mode==='main' || mode==='respin' || mode==='ante'){
+    p.pCollector=(mode==='respin')?0.02:0.02; // RESPIN_P_COLLECTOR / MAIN_P_COLLECTOR / ANTE_P_COLLECTOR
     p.hasBaseWeights=true;
-    p.coinCountW=[61000,25000,10000,2500,1500,1000,525];
-    p.baseCoinValueW=AUTH_COIN_VALUE_W.map(row=>row.slice());
+    p.coinCountW=(mode==='ante')?[61000,25000,10000,2500,1500,1000,525]:[61000,25000,10000,2500,1500,1000,525];
+    p.baseCoinValueW=(mode==='ante'?AUTH_ANTE_COIN_VALUE_W:AUTH_COIN_VALUE_W).map(row=>row.slice());
     p.baseMultValues=MULT_VALUES.slice();
     p.hasRespinWeights=true;
-    p.respinCoinCountW=(mode==='respin')?[72,100,50,40]:[72,100,50,40]; // RESPIN_COIN_COUNT_W / MAIN_RESPIN_COIN_COUNT_W
-    p.respinCoinValueW=AUTH_COIN_VALUE_W.map(row=>row.slice());
+    p.respinCoinCountW=(mode==='respin')?[699,1000,500,400]:[699,1000,500,400]; // RESPIN / MAIN / ANTE
+    p.respinCoinValueW=(mode==='ante'?AUTH_ANTE_COIN_VALUE_W:AUTH_COIN_VALUE_W).map(row=>row.slice());
     p.respinMultValues=MULT_VALUES.slice();
   }
   if(mode==='bb3'){
@@ -966,7 +1010,7 @@ function weightPackForMode(mode){
     p.fs1MultLandRateW=defaultFs3SpecialLandRateWByReel(FS3_PLACEHOLDER_MULT_RATE);
     p.fs1CoinValueW=fs1CopyPairs(AUTH_FS3_COIN_VALUE_W);
     p.fs1MultValues=fs1CopyRow(MULT_VALUES_FS3);
-  } else if(mode==='main' || mode==='respin' || mode==='cashfall' || mode==='bb1'){
+  } else if(mode==='main' || mode==='respin' || mode==='cashfall' || mode==='bb1' || mode==='ante'){
     p.hasFs1Weights=true;
     p.fs1CoinLandW=fs1CopyScalar(35); // legacy
     p.fs1CoinLandRateW=defaultFs1CoinLandRateWByReel();
@@ -974,12 +1018,17 @@ function weightPackForMode(mode){
     p.fs1ReplicatorLandRateW=defaultFs1SpecialLandRateWByReel(FS1_PLACEHOLDER_REPL_RATE);
     p.fs1HeartLandRateW=defaultFs1SpecialLandRateWByReel(FS1_PLACEHOLDER_HEART_RATE);
     p.fs1MultLandRateW=defaultFs1SpecialLandRateWByReel(FS1_PLACEHOLDER_MULT_RATE);
-    p.fs1CoinValueW=fs1CopyPairs(AUTH_FS1_COIN_VALUE_W);
+    p.fs1CoinValueW=fs1CopyPairs(mode==='ante'?AUTH_ANTE_FS1_COIN_VALUE_W:AUTH_FS1_COIN_VALUE_W);
     p.fs1MultValues=fs1CopyRow(MULT_VALUES);
   }
   return p;
 }
 const MODE_PACK=weightPackForMode('main');
+const ANTE_PACK=weightPackForMode('ante');
+let LIVE_BASE_PACK=MODE_PACK;
+function applyLiveBasePack(mode){
+  LIVE_BASE_PACK=(mode==='ante')?ANTE_PACK:MODE_PACK;
+}
 const COIN_COUNT_W=MODE_PACK.coinCountW; // counts 0..6
 const RESPIN_COIN_COUNT_W=MODE_PACK.respinCoinCountW; // new coins per respin step 0..3
 let FS1_COIN_LAND_W=MODE_PACK.fs1CoinLandW; // [reel] legacy
@@ -1006,7 +1055,7 @@ function applyLiveFs1Pack(mode){
   FS1_COIN_VALUE_W=pack.fs1CoinValueW;
   FS1_MULT_VALUES=pack.fs1MultValues;
 }
-function restoreLiveFs1Pack(){ applyLiveFs1Pack('main'); }
+function restoreLiveFs1Pack(){ applyLiveFs1Pack(LIVE_BASE_PACK===ANTE_PACK?'ante':'main'); }
 const BASE_COIN_VALUE_W=MODE_PACK.baseCoinValueW;
 const RESPIN_COIN_VALUE_W=MODE_PACK.respinCoinValueW;
 const REELSET_W=MODE_PACK.reelsetW;
@@ -1136,8 +1185,8 @@ function shuffleInPlace(arr){
   }
   return arr;
 }
-function pickBoardCoinCashValue(){ return pickWeightedPairs(BASE_COIN_VALUE_W); }
-function pickRespinCoinCashValue(){ return pickWeightedPairs(RESPIN_COIN_VALUE_W); }
+function pickBoardCoinCashValue(){ return pickWeightedPairs(LIVE_BASE_PACK.baseCoinValueW); }
+function pickRespinCoinCashValue(){ return pickWeightedPairs(LIVE_BASE_PACK.respinCoinValueW); }
 function pickFs1CoinCashValue(col){ return pickWeightedPairs(FS1_COIN_VALUE_W[clampFs1Col(col)]); }
 function pickFs1MultValue(col){ return rnd(FS1_MULT_VALUES[clampFs1Col(col)]); }
 /** Base-board coin: cash from BASE_COIN_VALUE_W. */
@@ -1153,15 +1202,15 @@ function pickFs1CoinValue(col){
   return pickFs1CoinCashValue(col);
 }
 function pickCoinCount(){
-  const i=weightedIndex(COIN_COUNT_W);
+  const i=weightedIndex(LIVE_BASE_PACK.coinCountW);
   return i<0 ? 0 : i;
 }
 function pickRespinCoinCount(){
-  const i=weightedIndex(RESPIN_COIN_COUNT_W);
+  const i=weightedIndex(LIVE_BASE_PACK.respinCoinCountW);
   if(i<0) return 0;
   return i>3 ? 3 : i;
 }
-function pickReelsetId(){ return pickWeightedPairs(REELSET_W); }
+function pickReelsetId(){ return pickWeightedPairs(LIVE_BASE_PACK.reelsetW); }
 function pickNormalFromReel(rsId, col){
   const rs=REELSETS[rsId];
   const items=[];
@@ -1193,7 +1242,7 @@ function genBaseBoard(){
   };
 
   let collectorLanded=false;
-  if(Math.random()<MODE_PACK.pCollector){
+  if(Math.random()<LIVE_BASE_PACK.pCollector){
     const free=empties();
     if(free.length){
       const pos=free[Math.floor(Math.random()*free.length)];
@@ -1238,7 +1287,7 @@ function genBaseBoardForcedCoinCount(n){
     for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++) if(b[c][r]==='EM') out.push([c,r]);
     return out;
   };
-  if(Math.random()<MODE_PACK.pCollector){
+  if(Math.random()<LIVE_BASE_PACK.pCollector){
     const free=empties();
     if(free.length){
       const pos=free[Math.floor(Math.random()*free.length)];
@@ -1660,6 +1709,36 @@ function baseSpec(c,r){
    Each column's tower is bottom-aligned: coins land in the lowest empty slot and
    stay exactly where they land, stacking upward, until the whole tower is full.
    Rows above a shorter tower's ceiling are drawn as empty "no slot" cells. */
+function bonusFeatureFace(feat){
+  const ty=feat.type;
+  if(ty==='COLL'){
+    return '<div class="featface" aria-label="Collector"><svg viewBox="0 0 64 64">'+
+      '<circle cx="32" cy="32" r="29" fill="#1aa89f" stroke="#d8fff8" stroke-width="3"/>'+
+      '<path d="M32 14v22" stroke="#04332c" stroke-width="5" stroke-linecap="round"/>'+
+      '<path d="M22 28l10 12 10-12" fill="none" stroke="#04332c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'+
+      '<path d="M16 46h32" stroke="#04332c" stroke-width="5" stroke-linecap="round"/>'+
+      '</svg></div>';
+  }
+  if(ty==='REPL'){
+    return '<div class="featface" aria-label="Replicator"><svg viewBox="0 0 64 64">'+
+      '<circle cx="24" cy="34" r="18" fill="#ff9ed2" stroke="#ffe0ee" stroke-width="3"/>'+
+      '<circle cx="40" cy="28" r="18" fill="#e05fa8" stroke="#fff0f8" stroke-width="3"/>'+
+      '<path d="M40 20v16M32 28h16" stroke="#4d0029" stroke-width="4" stroke-linecap="round"/>'+
+      '</svg></div>';
+  }
+  if(ty==='HEART'){
+    return '<div class="featface" aria-label="Heart"><svg viewBox="0 0 64 64">'+
+      '<path d="M32 54S8 38 8 22c0-8 6-14 14-14 5 0 8 3 10 6 2-3 5-6 10-6 8 0 14 6 14 14 0 16-24 32-24 32z" '+
+      'fill="#ff4d78" stroke="#ffd0dc" stroke-width="3"/>'+
+      '</svg></div>';
+  }
+  const v=feat.value?feat.value+'\u00d7':'';
+  return '<div class="featface" aria-label="Multiplier"><svg viewBox="0 0 64 64">'+
+    '<rect x="14" y="14" width="36" height="36" rx="6" transform="rotate(45 32 32)" '+
+    'fill="#ff8ed4" stroke="#ffe2f7" stroke-width="3"/>'+
+    '</svg><span class="featval">'+v+'</span></div>';
+}
+
 function towerSpec(c,r){
   const t=towers[c]||[];
   const h=TOWER_H[c];
@@ -1679,10 +1758,9 @@ function towerSpec(c,r){
     cls+=' coin held'+(co.hits?' boosted':'');
   } else if(featHere){
     const ty=feat.type;
-    const label = ty==='HEART' ? '\u2665' : ty==='COLL' ? 'C' : ty==='REPL' ? 'R' : ((feat.value||'')+'\u00d7');
-    inner='<div class="symwrap">'+label+'</div>';
+    inner=bonusFeatureFace(feat);
     sig='tfeat|'+ty+'|'+(feat.value||0);
-    cls+=' feat';
+    cls+=' feat feat-'+(ty==='COLL'?'coll':ty==='REPL'?'repl':ty==='HEART'?'heart':'mult');
     if(specialFlash && specialFlash.c===c) cls+=' flash';
   } else {
     sig='tempty';
@@ -1693,7 +1771,7 @@ function towerSpec(c,r){
     sig+='|f'+occ+'/'+h;
   }
   return { cls:cls+(reelDead[c]?' locked':'')+(filled>=h?' towerfull':''),
-           html:(co||!featHere?'<div class="symwrap">'+inner+'</div>':inner)+over,
+           html:'<div class="symwrap">'+inner+'</div>'+over,
            sig:sig+(reelDead[c]?'|d':''), lockin:false };
 }
 
@@ -1914,17 +1992,27 @@ function collectBaseFullBoard(collectorCount){
   return pay;
 }
 
-async function doSpin(){
+function setPlayButtonsDisabled(disabled){
+  const spinBtn=document.getElementById('spin'); if(spinBtn) spinBtn.disabled=disabled;
+  const anteBtn=document.getElementById('anteBtn'); if(anteBtn) anteBtn.disabled=disabled;
+}
+
+async function doSpin(opts){
   if(busy) return;
   if(inBonus){ return; } // bonus runs its own loop
-  if(balance<bet){ log('<b>Balance too low</b> for this bet.'); return; }
-  busy=true; const spinBtn=document.getElementById('spin'); if(spinBtn) spinBtn.disabled=true;
+  const ante=!!(opts && opts.ante);
+  const stake=ante?stakeAnte():bet;
+  if(balance<stake){ log('<b>Balance too low</b> for this '+(ante?'ante':'bet')+'.'); return; }
+  applyLiveBasePack(ante?'ante':'main');
+  applyLiveFs1Pack(ante?'ante':'main');
+  busy=true; setPlayButtonsDisabled(true);
   // Previous feature state must not hide a Collector or carry held coins forward.
   held={}; lockedCollectorCells={}; basePendingCollectorCount=0;
-  balance-=bet; sess.spins++; sess.baseSpins++; sess.wagered+=bet;
+  balance-=stake; sess.spins++; sess.baseSpins++; sess.wagered+=stake;
   if(!sess.startedAt) sess.startedAt=Date.now();
-  sess.modes.main=true;
-  sess.spinBet=bet; sess.spinStake=bet; sess.spinCollectWin=0;
+  sess.modes[ante?'ante':'main']=true;
+  sess.spinBet=bet; sess.spinStake=stake; sess.spinCollectWin=0;
+  if(ante) log('<b>Ante</b> — stake '+ANTE_COST_X+'× bet ('+R2(stake)+').');
   setMeters(0);
   document.getElementById('msg').textContent='Dropping\u2026';
   vfxSpinStart();
@@ -2018,7 +2106,7 @@ async function doSpin(){
     balance+=win; sess.won+=win; if(win>sess.maxWin) sess.maxWin=win;
     sess.lastWin=win; if(win>sess.hiBase) sess.hiBase=win;
     setMeters(win);
-    busy=false; document.getElementById('spin').disabled=false;
+    busy=false; setPlayButtonsDisabled(false);
     await startBonus();
     recordPaidSpin(lineWin, 0, sess.lastBonus||0, 0, false);
     return;
@@ -2032,7 +2120,7 @@ async function doSpin(){
       : `<b>Collector</b> + ${heldCount} coin(s) — Coin Respin armed.`);
     balance+=win; sess.won+=win; if(win>sess.maxWin) sess.maxWin=win;
     setMeters(win);
-    busy=false; document.getElementById('spin').disabled=false;
+    busy=false; setPlayButtonsDisabled(false);
     await runBaseRespins();
     return;
   }
@@ -2055,7 +2143,7 @@ async function doSpin(){
   }
   lockedCollectorCells={};
   renderStats();
-  busy=false; document.getElementById('spin').disabled=false;
+  busy=false; setPlayButtonsDisabled(false);
 
   maybeAutoContinue();
 }
@@ -2124,7 +2212,7 @@ async function runBaseRespins(){
       document.getElementById('msg').textContent='Board full — double pay, Coin Respin ended!';
       recordPaidSpin(sess.spinLineWin||0, sess.spinCollectWin||0, 0, 0, false);
       renderStats();
-      busy=false; document.getElementById('spin').disabled=false;
+      busy=false; setPlayButtonsDisabled(false);
       maybeAutoContinue();
       return;
     }
@@ -2174,7 +2262,7 @@ async function runBaseRespins(){
   setMode();
   recordPaidSpin(sess.spinLineWin||0, sess.spinCollectWin||0, 0, 0, false);
   renderStats();
-  busy=false; document.getElementById('spin').disabled=false;
+  busy=false; setPlayButtonsDisabled(false);
   maybeAutoContinue();
 }
 
@@ -3031,13 +3119,18 @@ function renderCard(){
     </div>
     <div class="bp"><h4>What the specials do</h4>
       <table class="spec">
-        <tr><td><b>Symbol</b></td><td><b>What happens</b></td><td><b>Spin counter</b></td></tr>
-        <tr><td>Coin</td><td>Lands on the next empty cell (${fs1CoinMin}×–${fs1CoinMax}× bet). No empty cell → nothing lands.</td><td>Back to 3</td></tr>
-        <tr><td>Collector</td><td>Lands on an empty cell, then pays that tower’s coins × bet and empties the coins. On an empty tower it waits until this reel's next spin; a coin arriving later in the same step still pays. The Collector disappears on the next spin.</td><td>Back to 3</td></tr>
-        <tr><td>Replicator</td><td>Lands on an empty cell, then copies some bottom coins into empty cells of the other towers (including dead ones).</td><td>Back to 3</td></tr>
-        <tr><td>Heart</td><td>Lands on an empty cell. Only while ≥1 reel is dead. Revives one dead reel that still has coins, giving it 3 spins. If every dead reel is empty, Heart can still land but revives nothing.</td><td>Back to 3</td></tr>
-        <tr><td>Multiplier</td><td>Lands on an empty cell, then if the tower has an eligible coin, rolls ${multMin}×–${multMax}× onto one of them (max ${MAX_MULT_HITS} boosts per coin). The Multiplier does not share a cell with a coin.</td><td>Back to 3</td></tr>
-        <tr><td>Blank</td><td>Nothing lands. At 0 spins the reel dies.</td><td>−1</td></tr>
+        <tr><td><b>Symbol</b></td><td><b>What happens</b></td></tr>
+        <tr><td><div class="symrow"><span class="gcsym cell coin"><span class="coinface">2×</span></span><span class="symname">Coin</span></div></td>
+          <td>A gold circle with its cash value. It lands on the next empty cell and stays in the tower. The value is ${fs1CoinMin}× to ${fs1CoinMax}× your bet. Landing it resets that reel to 3 spins. If the reel has no empty cell, nothing lands.</td></tr>
+        <tr><td><div class="symrow"><span class="gcsym cell feat feat-coll">${bonusFeatureFace({type:'COLL'})}</span><span class="symname">Collector</span></div></td>
+          <td>A teal disc with a down arrow. It lands on an empty cell, then collects that reel’s coins and clears them. If the reel has no coins yet, the Collector waits. A coin that arrives later in the same step still pays. The Collector stays until that reel’s next spin, then disappears. Landing it resets that reel to 3 spins.</td></tr>
+        <tr><td><div class="symrow"><span class="gcsym cell feat feat-repl">${bonusFeatureFace({type:'REPL'})}</span><span class="symname">Replicator</span></div></td>
+          <td>Two overlapping pink discs with a plus. It lands on an empty cell, then copies some of the bottom coins into empty cells on the other reels, including dead reels. It stays until that reel’s next spin, then disappears. Landing it resets that reel to 3 spins.</td></tr>
+        <tr><td><div class="symrow"><span class="gcsym cell feat feat-heart">${bonusFeatureFace({type:'HEART'})}</span><span class="symname">Heart</span></div></td>
+          <td>A pink heart. It lands on an empty cell only when at least one reel is dead. It revives one dead reel that still has coins and gives that reel 3 spins. If every dead reel is empty, the Heart can still land but revives nothing. It stays until that reel’s next spin, then disappears. Landing it resets that reel to 3 spins.</td></tr>
+        <tr><td><div class="symrow"><span class="gcsym cell feat feat-mult">${bonusFeatureFace({type:'MULT', value:3})}</span><span class="symname">Multiplier</span></div></td>
+          <td>A pink diamond with its value. It lands on an empty cell, then boosts one coin on that reel that can still be boosted, by ${multMin}× to ${multMax}×, up to ${MAX_MULT_HITS} times per coin. It does not sit on the coin. It stays until that reel’s next spin, then disappears. Landing it resets that reel to 3 spins.</td></tr>
+        <tr><td>Blank</td><td>Nothing lands. The reel loses 1 spin. At 0 spins the reel dies.</td></tr>
       </table>
     </div>
     <div class="bp"><h4>One bonus step</h4>
@@ -3049,7 +3142,7 @@ function renderCard(){
     <div class="bp"><h4>Worth knowing</h4>
       <ul>
         <li>Dead reels can still receive copied coins. A full dead reel stays full and does not collect. Collection happens only on an active reel.</li>
-        <li>A waiting Collector on a dead reel waits for that revive before it can pay. A full dead reel also waits: once a Heart revives that same reel, the tower can collect.</li>
+        <li>A Collector stays only until that reel’s next spin. A full dead reel waits: once a Heart revives that same reel, the tower can collect.</li>
         <li>A Heart from a reel on the left can revive a reel that then also plays in the same step. Heart only revives dead reels that still hold coins. Reviving a full reel does not pay at the revive instant; the same step’s full-tower collect pays once the reel is active.</li>
       </ul>
     </div>
@@ -3111,6 +3204,7 @@ function recordPaidSpin(lineCredits, collectCredits, featCredits, buyCredits, bu
   const isBb3=buyMode==='bb3';
   const isBuy=isBb1||isBb3;
   const b=sess.spinBet||bet||1;
+  const paidStake=sess.spinStake||b;
   const lineX=lineCredits/b;
   const collectX=collectCredits/b;
   const featX=isBuy?0:featCredits/b;
@@ -3134,7 +3228,7 @@ function recordPaidSpin(lineCredits, collectCredits, featCredits, buyCredits, bu
   sess.sumBb1X+=bb1X; sess.sumBb1X2+=bb1X*bb1X;
   sess.sumBb3X=(sess.sumBb3X||0)+bb3X; sess.sumBb3X2=(sess.sumBb3X2||0)+bb3X*bb3X;
   sess.paidCount=(sess.paidCount||0)+1;
-  const stakeUnits=isBb1?BB1_COST_X:(isBb3?BB3_COST_X:1);
+  const stakeUnits=isBb1?BB1_COST_X:(isBb3?BB3_COST_X:(b?paidStake/b:1));
   const wi=winRangeIndex(totalX);
   const wr=sess.winRange[wi];
   wr.hits++;
@@ -3373,7 +3467,7 @@ function avgStakeBb3(){
 }
 
 /* BEGIN_SIM_STATS */
-const SIM_STATS={"main":{"source":"cpp/results/bamboo_tower_main_stats.txt","mode":"main","spins":1000000000,"sections":{"summary":[{"label":"spins","hits":1000000000,"odds_pct":100,"avg_x":0.96289,"rtp_pct":96.288964},{"label":"total","hits":1000000000,"odds_pct":100,"avg_x":0.96289,"rtp_pct":96.288964},{"label":"overall_hit_freq","hits":261354166,"odds_pct":26.135417,"avg_x":0,"rtp_pct":0},{"label":"line_hit_freq","hits":254882939,"odds_pct":25.488294,"avg_x":0,"rtp_pct":0},{"label":"base_coin_hit_freq","hits":7878338,"odds_pct":0.787834,"avg_x":0,"rtp_pct":0},{"label":"fs1_hit_freq","hits":5169411,"odds_pct":0.516941,"avg_x":0,"rtp_pct":0},{"label":"bb1_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_hf","hits":5170098,"odds_pct":0.51701,"avg_x":0,"rtp_pct":0},{"label":"max_win","hits":13,"odds_pct":1e-06,"avg_x":20000,"rtp_pct":0},{"label":"max_win_odds","hits":13,"odds_pct":1e-06,"avg_x":76923076.923077,"rtp_pct":0},{"label":"zero_win_rate","hits":733844683,"odds_pct":73.384468,"avg_x":1.362686,"rtp_pct":0},{"label":"cap_hit","hits":13,"odds_pct":1e-06,"avg_x":76923076.923077,"rtp_pct":0},{"label":"overall_hit_odds","hits":261354166,"odds_pct":26.135417,"avg_x":3.826226,"rtp_pct":0},{"label":"line_hit_odds","hits":254882939,"odds_pct":25.488294,"avg_x":3.92337,"rtp_pct":0},{"label":"base_coin_odds","hits":7878338,"odds_pct":0.787834,"avg_x":126.930325,"rtp_pct":0},{"label":"coin_respin_odds","hits":7878338,"odds_pct":0.787834,"avg_x":126.930325,"rtp_pct":0},{"label":"fs1_odds","hits":5170098,"odds_pct":0.51701,"avg_x":193.419931,"rtp_pct":0},{"label":"base_to_bonus_odds","hits":5170098,"odds_pct":0.51701,"avg_x":193.419931,"rtp_pct":0},{"label":"bb1_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"total_stddev","hits":0,"odds_pct":0,"avg_x":10.916269,"rtp_pct":0},{"label":"rtp_se","hits":0,"odds_pct":0,"avg_x":0.03452,"rtp_pct":0},{"label":"rtp_ci95_low","hits":0,"odds_pct":0,"avg_x":96.221305,"rtp_pct":0},{"label":"rtp_ci95_high","hits":0,"odds_pct":0,"avg_x":96.356624,"rtp_pct":0},{"label":"under_cost","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"over_cost","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"over_cost_1_5x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"over_cost_2x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"over_cost_3x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"over_cost_5x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"total_variance","hits":0,"odds_pct":0,"avg_x":119.164919,"rtp_pct":0},{"label":"base_variance","hits":0,"odds_pct":0,"avg_x":28.022089,"rtp_pct":0},{"label":"line_variance","hits":0,"odds_pct":0,"avg_x":1.574495,"rtp_pct":0},{"label":"base_coin_variance","hits":0,"odds_pct":0,"avg_x":26.511293,"rtp_pct":0},{"label":"fs1_variance","hits":0,"odds_pct":0,"avg_x":91.527806,"rtp_pct":0},{"label":"bb1_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_lines","hits":254882939,"odds_pct":25.488294,"avg_x":1.56633,"rtp_pct":39.923075},{"label":"collect","hits":7878338,"odds_pct":0.787834,"avg_x":23.9395,"rtp_pct":18.860347},{"label":"fs1","hits":5170098,"odds_pct":0.51701,"avg_x":72.543194,"rtp_pct":37.505542},{"label":"cashfall","hits":5170098,"odds_pct":0.51701,"avg_x":72.543194,"rtp_pct":37.505542},{"label":"bb1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_respin","hits":7878338,"odds_pct":0.787834,"avg_x":23.9395,"rtp_pct":18.860347}],"base_gen":[{"label":"collector_land","hits":19991255,"odds_pct":1.999126,"avg_x":50.021872,"rtp_pct":0},{"label":"coin_count_0","hits":600825846,"odds_pct":60.082585,"avg_x":1.664376,"rtp_pct":0},{"label":"coin_count_1","hits":246257291,"odds_pct":24.625729,"avg_x":4.060793,"rtp_pct":0},{"label":"coin_count_2","hits":98509857,"odds_pct":9.850986,"avg_x":10.151268,"rtp_pct":0},{"label":"coin_count_3","hits":24617254,"odds_pct":2.461725,"avg_x":40.621915,"rtp_pct":0},{"label":"coin_count_4","hits":14772003,"odds_pct":1.4772,"avg_x":67.695627,"rtp_pct":0},{"label":"coin_count_5","hits":9847651,"odds_pct":0.984765,"avg_x":101.547059,"rtp_pct":0},{"label":"coin_count_6","hits":5170098,"odds_pct":0.51701,"avg_x":193.419931,"rtp_pct":0},{"label":"reelset_Main1","hits":409834929,"odds_pct":40.983493,"avg_x":2.440007,"rtp_pct":0},{"label":"reelset_Main2","hits":409841023,"odds_pct":40.984102,"avg_x":2.43997,"rtp_pct":0},{"label":"reelset_Bad1","hits":90168697,"odds_pct":9.01687,"avg_x":11.090323,"rtp_pct":0},{"label":"reelset_Bad2","hits":90155351,"odds_pct":9.015535,"avg_x":11.091965,"rtp_pct":0}],"win_pct":[{"label":"p50","hits":1000000000,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"p90","hits":1000000000,"odds_pct":0,"avg_x":1.5,"rtp_pct":0},{"label":"p95","hits":1000000000,"odds_pct":0,"avg_x":3,"rtp_pct":0},{"label":"p99","hits":1000000000,"odds_pct":0,"avg_x":12.4,"rtp_pct":0}],"win_range":[{"label":"Win = (0)bet","hits":733844683,"odds_pct":73.384468,"avg_x":0,"rtp_pct":0},{"label":"Win = (0-1]bet","hits":147123922,"odds_pct":14.712392,"avg_x":0.500738,"rtp_pct":7.367057},{"label":"Win = (1-2]bet","hits":47732343,"odds_pct":4.773234,"avg_x":1.541976,"rtp_pct":7.360213},{"label":"Win = (2-3]bet","hits":27123067,"odds_pct":2.712307,"avg_x":2.56542,"rtp_pct":6.958205},{"label":"Win = (3-5]bet","hits":20978113,"odds_pct":2.097811,"avg_x":3.923445,"rtp_pct":8.230648},{"label":"Win = (5-10]bet","hits":11487546,"odds_pct":1.148755,"avg_x":6.803405,"rtp_pct":7.815443},{"label":"Win = (10-20]bet","hits":4339772,"odds_pct":0.433977,"avg_x":13.863323,"rtp_pct":6.016366},{"label":"Win = (20-30]bet","hits":1754566,"odds_pct":0.175457,"avg_x":24.520335,"rtp_pct":4.302255},{"label":"Win = (30-40]bet","hits":1141004,"odds_pct":0.1141,"avg_x":34.870118,"rtp_pct":3.978694},{"label":"Win = (40-50]bet","hits":897706,"odds_pct":0.089771,"avg_x":44.917539,"rtp_pct":4.032274},{"label":"Win = (50-75]bet","hits":1591250,"odds_pct":0.159125,"avg_x":61.245846,"rtp_pct":9.745745},{"label":"Win = (75-100]bet","hits":854409,"odds_pct":0.085441,"avg_x":86.268507,"rtp_pct":7.370859},{"label":"Win = (100-150]bet","hits":657255,"odds_pct":0.065726,"avg_x":119.484042,"rtp_pct":7.853148},{"label":"Win = (150-300]bet","hits":296082,"odds_pct":0.029608,"avg_x":196.443441,"rtp_pct":5.816337},{"label":"Win = (300-1000]bet","hits":168424,"odds_pct":0.016842,"avg_x":468.137035,"rtp_pct":7.884551},{"label":"Win = (1000-2000]bet","hits":8052,"odds_pct":0.000805,"avg_x":1212.816456,"rtp_pct":0.97656},{"label":"Win = (2000-5000]bet","hits":1631,"odds_pct":0.000163,"avg_x":2666.446045,"rtp_pct":0.434897},{"label":"Win = (5000-10000]bet","hits":133,"odds_pct":1.3e-05,"avg_x":6235.531579,"rtp_pct":0.082933},{"label":"Win = (10000-15000]bet","hits":21,"odds_pct":2e-06,"avg_x":11471.385714,"rtp_pct":0.02409},{"label":"Win = (15000-20000]bet","hits":21,"odds_pct":2e-06,"avg_x":18423.752381,"rtp_pct":0.03869},{"label":"Win = (20000-)bet","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_win_range":[{"label":"No win","hits":745117061,"odds_pct":74.511706,"avg_x":0,"rtp_pct":0},{"label":"Under 1x","hits":140529087,"odds_pct":14.052909,"avg_x":0.474154,"rtp_pct":6.663237},{"label":"1x to 5x","hits":101053265,"odds_pct":10.105327,"avg_x":2.221102,"rtp_pct":22.444959},{"label":"5x to 20x","hits":12936520,"odds_pct":1.293652,"avg_x":7.671603,"rtp_pct":9.924385},{"label":"20x to 100x","hits":364064,"odds_pct":0.036406,"avg_x":24.458917,"rtp_pct":0.890461},{"label":"100x to 1,000x","hits":3,"odds_pct":0,"avg_x":113,"rtp_pct":3.4e-05},{"label":"1,000x+","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1":[{"label":"entries","hits":5170098,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_natural","hits":5170098,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1_win":[{"label":"reel_1","hits":5170098,"odds_pct":0,"avg_x":17.30256,"rtp_pct":0},{"label":"reel_2","hits":5170098,"odds_pct":0,"avg_x":16.188838,"rtp_pct":0},{"label":"reel_3","hits":5170098,"odds_pct":0,"avg_x":14.652902,"rtp_pct":0},{"label":"reel_4","hits":5170098,"odds_pct":0,"avg_x":12.991229,"rtp_pct":0},{"label":"reel_5","hits":5170098,"odds_pct":0,"avg_x":11.414243,"rtp_pct":0},{"label":"overall","hits":5170098,"odds_pct":0,"avg_x":72.549772,"rtp_pct":0}],"fs1_odds":[{"label":"reel_1_coin","hits":18991316,"odds_pct":36.592491,"avg_x":3.673299,"rtp_pct":92.460917},{"label":"reel_1_collector","hits":1595518,"odds_pct":3.074246,"avg_x":0.308605,"rtp_pct":24.309849},{"label":"reel_1_replicator","hits":643631,"odds_pct":1.240149,"avg_x":0.124491,"rtp_pct":11.220774},{"label":"reel_1_heart","hits":374407,"odds_pct":0.721408,"avg_x":0.072418,"rtp_pct":6.472044},{"label":"reel_1_multiplier","hits":653072,"odds_pct":1.25834,"avg_x":0.126317,"rtp_pct":11.227215},{"label":"reel_1_blank","hits":29641545,"odds_pct":57.113366,"avg_x":5.733266,"rtp_pct":100},{"label":"reel_2_coin","hits":19172299,"odds_pct":36.321589,"avg_x":3.708305,"rtp_pct":91.964214},{"label":"reel_2_collector","hits":1674288,"odds_pct":3.17191,"avg_x":0.323841,"rtp_pct":25.408629},{"label":"reel_2_replicator","hits":750072,"odds_pct":1.420998,"avg_x":0.145079,"rtp_pct":12.914784},{"label":"reel_2_heart","hits":449379,"odds_pct":0.851341,"avg_x":0.086919,"rtp_pct":7.670222},{"label":"reel_2_multiplier","hits":761954,"odds_pct":1.443509,"avg_x":0.147377,"rtp_pct":12.918401},{"label":"reel_2_blank","hits":29976866,"odds_pct":56.790654,"avg_x":5.798123,"rtp_pct":100},{"label":"reel_3_coin","hits":19312150,"odds_pct":36.179425,"avg_x":3.735355,"rtp_pct":91.331576},{"label":"reel_3_collector","hits":1722472,"odds_pct":3.226883,"avg_x":0.33316,"rtp_pct":26.099989},{"label":"reel_3_replicator","hits":834570,"odds_pct":1.563485,"avg_x":0.161422,"rtp_pct":14.267583},{"label":"reel_3_heart","hits":512992,"odds_pct":0.96104,"avg_x":0.099223,"rtp_pct":8.675309},{"label":"reel_3_multiplier","hits":846552,"odds_pct":1.585932,"avg_x":0.16374,"rtp_pct":14.213232},{"label":"reel_3_blank","hits":30150083,"odds_pct":56.483234,"avg_x":5.831627,"rtp_pct":100},{"label":"reel_4_coin","hits":19376344,"odds_pct":36.062468,"avg_x":3.747771,"rtp_pct":91.063361},{"label":"reel_4_collector","hits":1749735,"odds_pct":3.256536,"avg_x":0.338434,"rtp_pct":26.459092},{"label":"reel_4_replicator","hits":896329,"odds_pct":1.668211,"avg_x":0.173368,"rtp_pct":15.235939},{"label":"reel_4_heart","hits":572518,"odds_pct":1.065547,"avg_x":0.110736,"rtp_pct":9.630765},{"label":"reel_4_multiplier","hits":907893,"odds_pct":1.689734,"avg_x":0.175605,"rtp_pct":15.144239},{"label":"reel_4_blank","hits":30227126,"odds_pct":56.257504,"avg_x":5.846529,"rtp_pct":100},{"label":"reel_5_coin","hits":19372940,"odds_pct":35.966048,"avg_x":3.747113,"rtp_pct":90.916284},{"label":"reel_5_collector","hits":1763403,"odds_pct":3.273774,"avg_x":0.341077,"rtp_pct":26.664504},{"label":"reel_5_replicator","hits":934548,"odds_pct":1.734997,"avg_x":0.18076,"rtp_pct":15.835328},{"label":"reel_5_heart","hits":619822,"odds_pct":1.150705,"avg_x":0.119886,"rtp_pct":10.385509},{"label":"reel_5_multiplier","hits":946432,"odds_pct":1.75706,"avg_x":0.183059,"rtp_pct":15.712255},{"label":"reel_5_blank","hits":30227378,"odds_pct":56.117415,"avg_x":5.846577,"rtp_pct":100},{"label":"overall_coin","hits":96225049,"odds_pct":36.221451,"avg_x":18.611842,"rtp_pct":99.991567},{"label":"overall_collector","hits":8505416,"odds_pct":3.201646,"avg_x":1.645117,"rtp_pct":76.7728},{"label":"overall_replicator","hits":4059150,"odds_pct":1.527963,"avg_x":0.785121,"rtp_pct":52.883272},{"label":"overall_heart","hits":2529118,"odds_pct":0.952022,"avg_x":0.489182,"rtp_pct":33.579286},{"label":"overall_multiplier","hits":4115903,"odds_pct":1.549326,"avg_x":0.796098,"rtp_pct":51.931994},{"label":"overall_blank","hits":150222998,"odds_pct":56.547593,"avg_x":29.056122,"rtp_pct":100}],"fs1_spins":[{"label":"reel_1","hits":94,"odds_pct":0,"avg_x":10.038396,"rtp_pct":0},{"label":"reel_2","hits":94,"odds_pct":0,"avg_x":10.209644,"rtp_pct":0},{"label":"reel_3","hits":89,"odds_pct":0,"avg_x":10.324528,"rtp_pct":0},{"label":"reel_4","hits":93,"odds_pct":0,"avg_x":10.392442,"rtp_pct":0},{"label":"reel_5","hits":94,"odds_pct":0,"avg_x":10.418472,"rtp_pct":0},{"label":"overall","hits":117,"odds_pct":0,"avg_x":51.383481,"rtp_pct":0},{"label":"steps","hits":117,"odds_pct":0,"avg_x":17.931337,"rtp_pct":0}],"meta":[{"label":"mode","value":"main"},{"label":"seconds","value":"135.259"},{"label":"note","value":"fs1_live_bb1_cost_set"}]}},"bb1":{"source":"cpp/results/bamboo_tower_bb1_stats.txt","mode":"bb1","spins":100000000,"sections":{"summary":[{"label":"spins","hits":100000000,"odds_pct":100,"avg_x":72.465194,"rtp_pct":96.620258},{"label":"total","hits":100000000,"odds_pct":100,"avg_x":72.465194,"rtp_pct":96.620258},{"label":"overall_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_hit_freq","hits":99986042,"odds_pct":99.986042,"avg_x":0,"rtp_pct":0},{"label":"bb3_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_hf","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"max_win","hits":162,"odds_pct":0.000162,"avg_x":20000,"rtp_pct":0},{"label":"max_win_odds","hits":162,"odds_pct":0.000162,"avg_x":617283.950617,"rtp_pct":0},{"label":"zero_win_rate","hits":13958,"odds_pct":0.013958,"avg_x":7164.350193,"rtp_pct":0},{"label":"cap_hit","hits":162,"odds_pct":0.000162,"avg_x":617283.950617,"rtp_pct":0},{"label":"overall_hit_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_hit_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_respin_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_odds","hits":100000000,"odds_pct":100,"avg_x":1,"rtp_pct":0},{"label":"bb3_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"total_stddev","hits":0,"odds_pct":0,"avg_x":110.269205,"rtp_pct":0},{"label":"rtp_se","hits":0,"odds_pct":0,"avg_x":0.014703,"rtp_pct":0},{"label":"rtp_ci95_low","hits":0,"odds_pct":0,"avg_x":96.591441,"rtp_pct":0},{"label":"rtp_ci95_high","hits":0,"odds_pct":0,"avg_x":96.649075,"rtp_pct":0},{"label":"under_cost","hits":71108979,"odds_pct":71.108979,"avg_x":1.406292,"rtp_pct":0},{"label":"over_cost","hits":28891021,"odds_pct":28.891021,"avg_x":3.461283,"rtp_pct":0},{"label":"over_cost_1_5x","hits":12995733,"odds_pct":12.995733,"avg_x":7.694833,"rtp_pct":0},{"label":"over_cost_2x","hits":6810069,"odds_pct":6.810069,"avg_x":14.684139,"rtp_pct":0},{"label":"over_cost_3x","hits":3465245,"odds_pct":3.465245,"avg_x":28.857988,"rtp_pct":0},{"label":"over_cost_5x","hits":1761446,"odds_pct":1.761446,"avg_x":56.771539,"rtp_pct":0},{"label":"total_variance","hits":0,"odds_pct":0,"avg_x":12159.297534/(75*75),"rtp_pct":0},{"label":"base_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_variance","hits":0,"odds_pct":0,"avg_x":12159.297534/(75*75),"rtp_pct":0},{"label":"bb3_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_lines","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"collect","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"cashfall","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1","hits":100000000,"odds_pct":100,"avg_x":0.966203,"rtp_pct":96.620258},{"label":"bb3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_respin","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_gen":[{"label":"collector_land","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_0","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_4","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_5","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_6","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Main1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Main2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Bad1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Bad2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"win_pct":[{"label":"p50","hits":100000000,"odds_pct":0,"avg_x":51,"rtp_pct":0},{"label":"p90","hits":100000000,"odds_pct":0,"avg_x":126.4,"rtp_pct":0},{"label":"p95","hits":100000000,"odds_pct":0,"avg_x":175.4,"rtp_pct":0},{"label":"p99","hits":100000000,"odds_pct":0,"avg_x":492.2,"rtp_pct":0}],"win_range":[{"label":"Win = (0)bet","hits":13958,"odds_pct":0.013958,"avg_x":0,"rtp_pct":0},{"label":"Win = (0-1]bet","hits":1233,"odds_pct":0.001233,"avg_x":0.009385,"rtp_pct":1.2e-05},{"label":"Win = (1-2]bet","hits":1921,"odds_pct":0.001921,"avg_x":0.022896,"rtp_pct":4.4e-05},{"label":"Win = (2-3]bet","hits":3361,"odds_pct":0.003361,"avg_x":0.035665,"rtp_pct":0.00012},{"label":"Win = (3-5]bet","hits":12084,"odds_pct":0.012084,"avg_x":0.056208,"rtp_pct":0.000679},{"label":"Win = (5-10]bet","hits":1720646,"odds_pct":1.720646,"avg_x":0.117006,"rtp_pct":0.201327},{"label":"Win = (10-20]bet","hits":8960947,"odds_pct":8.960947,"avg_x":0.208137,"rtp_pct":1.865104},{"label":"Win = (20-30]bet","hits":12638542,"odds_pct":12.638542,"avg_x":0.336248,"rtp_pct":4.249688},{"label":"Win = (30-40]bet","hits":13350756,"odds_pct":13.350756,"avg_x":0.467244,"rtp_pct":6.238062},{"label":"Win = (40-50]bet","hits":12258612,"odds_pct":12.258612,"avg_x":0.59923,"rtp_pct":7.345733},{"label":"Win = (50-75]bet","hits":22146919,"odds_pct":22.146919,"avg_x":0.818701,"rtp_pct":18.131708},{"label":"Win = (75-100]bet","hits":12138585,"odds_pct":12.138585,"avg_x":1.150132,"rtp_pct":13.960969},{"label":"Win = (100-150]bet","hits":9942367,"odds_pct":9.942367,"avg_x":1.598473,"rtp_pct":15.892601},{"label":"Win = (150-300]bet","hits":4377133,"odds_pct":4.377133,"avg_x":2.61145,"rtp_pct":11.430662},{"label":"Win = (300-1000]bet","hits":2316688,"odds_pct":2.316688,"avg_x":6.206385,"rtp_pct":14.378257},{"label":"Win = (1000-2000]bet","hits":81149,"odds_pct":0.081149,"avg_x":17.731659,"rtp_pct":1.438906},{"label":"Win = (2000-5000]bet","hits":31813,"odds_pct":0.031813,"avg_x":35.597176,"rtp_pct":1.132453},{"label":"Win = (5000-10000]bet","hits":2587,"odds_pct":0.002587,"avg_x":84.478643,"rtp_pct":0.218546},{"label":"Win = (10000-15000]bet","hits":386,"odds_pct":0.000386,"avg_x":153.468591,"rtp_pct":0.059239},{"label":"Win = (15000-20000]bet","hits":313,"odds_pct":0.000313,"avg_x":243.289235,"rtp_pct":0.07615},{"label":"Win = (20000-)bet","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_win_range":[{"label":"No win","hits":100000000,"odds_pct":100,"avg_x":0,"rtp_pct":0},{"label":"Under 1x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"1x to 5x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"5x to 20x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"20x to 100x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"100x to 1,000x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"1,000x+","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1":[{"label":"entries","hits":100000000,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_natural","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb1","hits":100000000,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1_win":[{"label":"reel_1","hits":100000000,"odds_pct":0,"avg_x":17.28048,"rtp_pct":0},{"label":"reel_2","hits":100000000,"odds_pct":0,"avg_x":16.184404,"rtp_pct":0},{"label":"reel_3","hits":100000000,"odds_pct":0,"avg_x":14.646265,"rtp_pct":0},{"label":"reel_4","hits":100000000,"odds_pct":0,"avg_x":12.975481,"rtp_pct":0},{"label":"reel_5","hits":100000000,"odds_pct":0,"avg_x":11.392903,"rtp_pct":0},{"label":"overall","hits":100000000,"odds_pct":0,"avg_x":72.479533,"rtp_pct":0}],"fs1_odds":[{"label":"reel_1_coin","hits":367157106,"odds_pct":36.5867,"avg_x":3.671571,"rtp_pct":92.464889},{"label":"reel_1_collector","hits":30858291,"odds_pct":3.074986,"avg_x":0.308583,"rtp_pct":24.312442},{"label":"reel_1_replicator","hits":12436998,"odds_pct":1.23933,"avg_x":0.12437,"rtp_pct":11.215316},{"label":"reel_1_heart","hits":7234081,"odds_pct":0.720866,"avg_x":0.072341,"rtp_pct":6.467442},{"label":"reel_1_multiplier","hits":12635829,"odds_pct":1.259143,"avg_x":0.126358,"rtp_pct":11.233949},{"label":"reel_1_blank","hits":573203854,"odds_pct":57.118975,"avg_x":5.732039,"rtp_pct":99.999999},{"label":"reel_2_coin","hits":370795920,"odds_pct":36.313349,"avg_x":3.707959,"rtp_pct":91.963941},{"label":"reel_2_collector","hits":32388702,"odds_pct":3.17194,"avg_x":0.323887,"rtp_pct":25.408983},{"label":"reel_2_replicator","hits":14515828,"odds_pct":1.421586,"avg_x":0.145158,"rtp_pct":12.92825},{"label":"reel_2_heart","hits":8705016,"odds_pct":0.852513,"avg_x":0.08705,"rtp_pct":7.673699},{"label":"reel_2_multiplier","hits":14749935,"odds_pct":1.444513,"avg_x":0.147499,"rtp_pct":12.925966},{"label":"reel_2_blank","hits":579945463,"odds_pct":56.7961,"avg_x":5.799455,"rtp_pct":99.999998},{"label":"reel_3_coin","hits":373409799,"odds_pct":36.173003,"avg_x":3.734098,"rtp_pct":91.339598},{"label":"reel_3_collector","hits":33338742,"odds_pct":3.229595,"avg_x":0.333387,"rtp_pct":26.101198},{"label":"reel_3_replicator","hits":16151802,"odds_pct":1.564659,"avg_x":0.161518,"rtp_pct":14.269536},{"label":"reel_3_heart","hits":9930954,"odds_pct":0.962033,"avg_x":0.09931,"rtp_pct":8.687552},{"label":"reel_3_multiplier","hits":16377555,"odds_pct":1.586529,"avg_x":0.163776,"rtp_pct":14.220869},{"label":"reel_3_blank","hits":583079795,"odds_pct":56.484182,"avg_x":5.830798,"rtp_pct":99.999999},{"label":"reel_4_coin","hits":374686330,"odds_pct":36.059553,"avg_x":3.746863,"rtp_pct":91.073214},{"label":"reel_4_collector","hits":33887024,"odds_pct":3.261264,"avg_x":0.33887,"rtp_pct":26.501368},{"label":"reel_4_replicator","hits":17308399,"odds_pct":1.665748,"avg_x":0.173084,"rtp_pct":15.211926},{"label":"reel_4_heart","hits":11058631,"odds_pct":1.064275,"avg_x":0.110586,"rtp_pct":9.626048},{"label":"reel_4_multiplier","hits":17553322,"odds_pct":1.68932,"avg_x":0.175533,"rtp_pct":15.139142},{"label":"reel_4_blank","hits":584582769,"odds_pct":56.259841,"avg_x":5.845828,"rtp_pct":99.999999},{"label":"reel_5_coin","hits":374867076,"odds_pct":35.968635,"avg_x":3.748671,"rtp_pct":90.893122},{"label":"reel_5_collector","hits":34093696,"odds_pct":3.271303,"avg_x":0.340937,"rtp_pct":26.651827},{"label":"reel_5_replicator","hits":18091332,"odds_pct":1.73587,"avg_x":0.180913,"rtp_pct":15.837687},{"label":"reel_5_heart","hits":11991188,"odds_pct":1.150559,"avg_x":0.119912,"rtp_pct":10.391757},{"label":"reel_5_multiplier","hits":18322352,"odds_pct":1.758036,"avg_x":0.183224,"rtp_pct":15.729939},{"label":"reel_5_blank","hits":584839809,"odds_pct":56.115597,"avg_x":5.848398,"rtp_pct":99.999999},{"label":"overall_coin","hits":1860916231,"odds_pct":36.217296,"avg_x":18.609162,"rtp_pct":99.991083},{"label":"overall_collector","hits":164566455,"odds_pct":3.202805,"avg_x":1.645665,"rtp_pct":76.775071},{"label":"overall_replicator","hits":78504359,"odds_pct":1.527858,"avg_x":0.785044,"rtp_pct":52.862021},{"label":"overall_heart","hits":48919870,"odds_pct":0.952082,"avg_x":0.489199,"rtp_pct":33.582208},{"label":"overall_multiplier","hits":79638993,"odds_pct":1.54994,"avg_x":0.79639,"rtp_pct":51.944537},{"label":"overall_blank","hits":2905651690,"odds_pct":56.550018,"avg_x":29.056517,"rtp_pct":100}],"fs1_spins":[{"label":"reel_1","hits":116,"odds_pct":0,"avg_x":10.035262,"rtp_pct":0},{"label":"reel_2","hits":119,"odds_pct":0,"avg_x":10.211009,"rtp_pct":0},{"label":"reel_3","hits":120,"odds_pct":0,"avg_x":10.322886,"rtp_pct":0},{"label":"reel_4","hits":107,"odds_pct":0,"avg_x":10.390765,"rtp_pct":0},{"label":"reel_5","hits":112,"odds_pct":0,"avg_x":10.422055,"rtp_pct":0},{"label":"overall","hits":133,"odds_pct":0,"avg_x":51.381976,"rtp_pct":0},{"label":"steps","hits":133,"odds_pct":0,"avg_x":17.93001,"rtp_pct":0}],"meta":[{"label":"mode","value":"bb1"},{"label":"seconds","value":"84.565"},{"label":"note","value":"fs1_live_bb1_cost_set"}]}},"bb3":{"source":"cpp/results/bamboo_tower_bb3_stats.txt","mode":"bb3","spins":100000000,"sections":{"summary":[{"label":"spins","hits":100000000,"odds_pct":100,"avg_x":290.108299,"rtp_pct":96.702766},{"label":"total","hits":100000000,"odds_pct":100,"avg_x":290.108299,"rtp_pct":96.702766},{"label":"overall_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_hit_freq","hits":99991886,"odds_pct":99.991886,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_hf","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"max_win","hits":1628,"odds_pct":0.001628,"avg_x":20000,"rtp_pct":0},{"label":"max_win_odds","hits":1628,"odds_pct":0.001628,"avg_x":61425.061425,"rtp_pct":0},{"label":"zero_win_rate","hits":8114,"odds_pct":0.008114,"avg_x":12324.377619,"rtp_pct":0},{"label":"cap_hit","hits":1628,"odds_pct":0.001628,"avg_x":61425.061425,"rtp_pct":0},{"label":"overall_hit_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_hit_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_respin_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_odds","hits":100000000,"odds_pct":100,"avg_x":1,"rtp_pct":0},{"label":"total_stddev","hits":0,"odds_pct":0,"avg_x":310.496598,"rtp_pct":0},{"label":"rtp_se","hits":0,"odds_pct":0,"avg_x":0.01035,"rtp_pct":0},{"label":"rtp_ci95_low","hits":0,"odds_pct":0,"avg_x":96.682481,"rtp_pct":0},{"label":"rtp_ci95_high","hits":0,"odds_pct":0,"avg_x":96.723052,"rtp_pct":0},{"label":"under_cost","hits":66648141,"odds_pct":66.648141,"avg_x":1.500417,"rtp_pct":0},{"label":"over_cost","hits":33351859,"odds_pct":33.351859,"avg_x":2.998334,"rtp_pct":0},{"label":"over_cost_1_5x","hits":17045832,"odds_pct":17.045832,"avg_x":5.866537,"rtp_pct":0},{"label":"over_cost_2x","hits":9280476,"odds_pct":9.280476,"avg_x":10.775309,"rtp_pct":0},{"label":"over_cost_3x","hits":2858344,"odds_pct":2.858344,"avg_x":34.985292,"rtp_pct":0},{"label":"over_cost_5x","hits":604724,"odds_pct":0.604724,"avg_x":165.364695,"rtp_pct":0},{"label":"total_variance","hits":0,"odds_pct":0,"avg_x":96408.137291/(300*300),"rtp_pct":0},{"label":"base_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_variance","hits":0,"odds_pct":0,"avg_x":96408.137291/(300*300),"rtp_pct":0},{"label":"base_lines","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"collect","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"cashfall","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3","hits":100000000,"odds_pct":100,"avg_x":0.967028,"rtp_pct":96.702766},{"label":"coin_respin","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_gen":[{"label":"collector_land","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_0","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_4","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_5","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_6","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Main1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Main2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Bad1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Bad2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"win_pct":[{"label":"p50","hits":100000000,"odds_pct":0,"avg_x":216.2,"rtp_pct":0},{"label":"p90","hits":100000000,"odds_pct":0,"avg_x":581.7,"rtp_pct":0},{"label":"p95","hits":100000000,"odds_pct":0,"avg_x":751.7,"rtp_pct":0},{"label":"p99","hits":100000000,"odds_pct":0,"avg_x":1257.4,"rtp_pct":0}],"win_range":[{"label":"Win = (0)bet","hits":8114,"odds_pct":0.008114,"avg_x":0,"rtp_pct":0},{"label":"Win = (0-1]bet","hits":484,"odds_pct":0.000484,"avg_x":0.002357,"rtp_pct":1e-06},{"label":"Win = (1-2]bet","hits":529,"odds_pct":0.000529,"avg_x":0.006003,"rtp_pct":3e-06},{"label":"Win = (2-3]bet","hits":765,"odds_pct":0.000765,"avg_x":0.009237,"rtp_pct":7e-06},{"label":"Win = (3-5]bet","hits":2282,"odds_pct":0.002282,"avg_x":0.014229,"rtp_pct":3.2e-05},{"label":"Win = (5-10]bet","hits":192010,"odds_pct":0.19201,"avg_x":0.029242,"rtp_pct":0.005615},{"label":"Win = (10-20]bet","hits":726889,"odds_pct":0.726889,"avg_x":0.051658,"rtp_pct":0.03755},{"label":"Win = (20-30]bet","hits":1032169,"odds_pct":1.032169,"avg_x":0.084904,"rtp_pct":0.087636},{"label":"Win = (30-40]bet","hits":1406390,"odds_pct":1.40639,"avg_x":0.117864,"rtp_pct":0.165762},{"label":"Win = (40-50]bet","hits":1745838,"odds_pct":1.745838,"avg_x":0.151015,"rtp_pct":0.263648},{"label":"Win = (50-75]bet","hits":5592651,"odds_pct":5.592651,"avg_x":0.21064,"rtp_pct":1.178038},{"label":"Win = (75-100]bet","hits":6747143,"odds_pct":6.747143,"avg_x":0.292949,"rtp_pct":1.976567},{"label":"Win = (100-150]bet","hits":14703781,"odds_pct":14.703781,"avg_x":0.41742,"rtp_pct":6.137651},{"label":"Win = (150-300]bet","hits":34489096,"odds_pct":34.489096,"avg_x":0.724754,"rtp_pct":24.99612},{"label":"Win = (300-1000]bet","hits":31307450,"odds_pct":31.30745,"avg_x":1.634182,"rtp_pct":51.16207},{"label":"Win = (1000-2000]bet","hits":1750271,"odds_pct":1.750271,"avg_x":4.237161,"rtp_pct":7.41618},{"label":"Win = (2000-5000]bet","hits":264287,"odds_pct":0.264287,"avg_x":9.259142,"rtp_pct":2.447071},{"label":"Win = (5000-10000]bet","hits":23128,"odds_pct":0.023128,"avg_x":21.475242,"rtp_pct":0.496679},{"label":"Win = (10000-15000]bet","hits":3713,"odds_pct":0.003713,"avg_x":39.396584,"rtp_pct":0.14628},{"label":"Win = (15000-20000]bet","hits":3010,"odds_pct":0.00301,"avg_x":61.746409,"rtp_pct":0.185857},{"label":"Win = (20000-)bet","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_win_range":[{"label":"No win","hits":100000000,"odds_pct":100,"avg_x":0,"rtp_pct":0},{"label":"Under 1x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"1x to 5x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"5x to 20x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"20x to 100x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"100x to 1,000x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"1,000x+","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1":[{"label":"entries","hits":100000000,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_natural","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb3","hits":100000000,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1_win":[{"label":"reel_1","hits":100000000,"odds_pct":0,"avg_x":61.999346,"rtp_pct":0},{"label":"reel_2","hits":100000000,"odds_pct":0,"avg_x":61.07976,"rtp_pct":0},{"label":"reel_3","hits":100000000,"odds_pct":0,"avg_x":58.75362,"rtp_pct":0},{"label":"reel_4","hits":100000000,"odds_pct":0,"avg_x":55.819797,"rtp_pct":0},{"label":"reel_5","hits":100000000,"odds_pct":0,"avg_x":52.589187,"rtp_pct":0},{"label":"overall","hits":100000000,"odds_pct":0,"avg_x":290.241711,"rtp_pct":0}],"fs1_odds":[{"label":"reel_1_coin","hits":551638704,"odds_pct":39.571947,"avg_x":5.516387,"rtp_pct":94.230887},{"label":"reel_1_collector","hits":42112850,"odds_pct":3.020976,"avg_x":0.421129,"rtp_pct":30.652031},{"label":"reel_1_replicator","hits":24451862,"odds_pct":1.754061,"avg_x":0.244519,"rtp_pct":20.039631},{"label":"reel_1_heart","hits":15235585,"odds_pct":1.092929,"avg_x":0.152356,"rtp_pct":12.548311},{"label":"reel_1_multiplier","hits":22458285,"odds_pct":1.611051,"avg_x":0.224583,"rtp_pct":18.435643},{"label":"reel_1_blank","hits":738117275,"odds_pct":52.949036,"avg_x":7.381173,"rtp_pct":99.999993},{"label":"reel_2_coin","hits":564897596,"odds_pct":39.321729,"avg_x":5.648976,"rtp_pct":93.731402},{"label":"reel_2_collector","hits":45330955,"odds_pct":3.155424,"avg_x":0.45331,"rtp_pct":32.597163},{"label":"reel_2_replicator","hits":29199374,"odds_pct":2.032527,"avg_x":0.291994,"rtp_pct":23.29124},{"label":"reel_2_heart","hits":18545491,"odds_pct":1.290926,"avg_x":0.185455,"rtp_pct":14.854471},{"label":"reel_2_multiplier","hits":26813115,"odds_pct":1.866423,"avg_x":0.268131,"rtp_pct":21.41759},{"label":"reel_2_blank","hits":751817635,"odds_pct":52.332971,"avg_x":7.518176,"rtp_pct":99.999993},{"label":"reel_3_coin","hits":573205312,"odds_pct":39.147277,"avg_x":5.732053,"rtp_pct":93.384042},{"label":"reel_3_collector","hits":47590366,"odds_pct":3.250202,"avg_x":0.475904,"rtp_pct":33.948615},{"label":"reel_3_replicator","hits":32431982,"odds_pct":2.214955,"avg_x":0.32432,"rtp_pct":25.432206},{"label":"reel_3_heart","hits":21061424,"odds_pct":1.438398,"avg_x":0.210614,"rtp_pct":16.585005},{"label":"reel_3_multiplier","hits":29765890,"odds_pct":2.032873,"avg_x":0.297659,"rtp_pct":23.371629},{"label":"reel_3_blank","hits":760172819,"odds_pct":51.916295,"avg_x":7.601728,"rtp_pct":99.999997},{"label":"reel_4_coin","hits":578066876,"odds_pct":39.006104,"avg_x":5.780669,"rtp_pct":93.202931},{"label":"reel_4_collector","hits":49174221,"odds_pct":3.318119,"avg_x":0.491742,"rtp_pct":34.896414},{"label":"reel_4_replicator","hits":34664530,"odds_pct":2.339052,"avg_x":0.346645,"rtp_pct":26.862586},{"label":"reel_4_heart","hits":23074848,"odds_pct":1.557017,"avg_x":0.230748,"rtp_pct":17.961006},{"label":"reel_4_multiplier","hits":31777117,"odds_pct":2.144218,"avg_x":0.317771,"rtp_pct":24.658968},{"label":"reel_4_blank","hits":765233202,"odds_pct":51.63549,"avg_x":7.652332,"rtp_pct":99.999995},{"label":"reel_5_coin","hits":580687898,"odds_pct":38.903212,"avg_x":5.806879,"rtp_pct":93.070644},{"label":"reel_5_collector","hits":50180755,"odds_pct":3.361862,"avg_x":0.501808,"rtp_pct":35.493165},{"label":"reel_5_replicator","hits":36195186,"odds_pct":2.424898,"avg_x":0.361952,"rtp_pct":27.805948},{"label":"reel_5_heart","hits":24674452,"odds_pct":1.653066,"avg_x":0.246745,"rtp_pct":19.043311},{"label":"reel_5_multiplier","hits":33160977,"odds_pct":2.221621,"avg_x":0.33161,"rtp_pct":25.509835},{"label":"reel_5_blank","hits":767748421,"odds_pct":51.43534,"avg_x":7.677484,"rtp_pct":99.999998},{"label":"overall_coin","hits":2848496386,"odds_pct":39.184294,"avg_x":28.484964,"rtp_pct":99.998779},{"label":"overall_collector","hits":234389147,"odds_pct":3.224288,"avg_x":2.343891,"rtp_pct":85.012991},{"label":"overall_replicator","hits":156942934,"odds_pct":2.158928,"avg_x":1.569429,"rtp_pct":74.827536},{"label":"overall_heart","hits":102591800,"odds_pct":1.411266,"avg_x":1.025918,"rtp_pct":52.660906},{"label":"overall_multiplier","hits":143975384,"odds_pct":1.980544,"avg_x":1.439754,"rtp_pct":70.557049},{"label":"overall_blank","hits":3783089352,"odds_pct":52.040679,"avg_x":37.830894,"rtp_pct":100}],"fs1_spins":[{"label":"reel_1","hits":206,"odds_pct":0,"avg_x":13.940146,"rtp_pct":0},{"label":"reel_2","hits":167,"odds_pct":0,"avg_x":14.366042,"rtp_pct":0},{"label":"reel_3","hits":183,"odds_pct":0,"avg_x":14.642278,"rtp_pct":0},{"label":"reel_4","hits":185,"odds_pct":0,"avg_x":14.819908,"rtp_pct":0},{"label":"reel_5","hits":191,"odds_pct":0,"avg_x":14.926477,"rtp_pct":0},{"label":"overall","hits":232,"odds_pct":0,"avg_x":72.69485,"rtp_pct":0},{"label":"steps","hits":232,"odds_pct":0,"avg_x":27.323229,"rtp_pct":0}],"meta":[{"label":"mode","value":"bb3"},{"label":"seconds","value":"93.377"},{"label":"note","value":"fs1_live_bb1_cost_set"},{"label":"note","value":"fs1_live_bb3_cost_set"}]}}};
+const SIM_STATS={"main":{"source":"cpp/results/bamboo_tower_main_stats.txt","mode":"main","spins":1000000000,"sections":{"summary":[{"label":"spins","hits":1000000000,"odds_pct":100,"avg_x":0.963616,"rtp_pct":96.361573},{"label":"total","hits":1000000000,"odds_pct":100,"avg_x":0.963616,"rtp_pct":96.361573},{"label":"overall_hit_freq","hits":261349479,"odds_pct":26.134948,"avg_x":0,"rtp_pct":0},{"label":"line_hit_freq","hits":254878849,"odds_pct":25.487885,"avg_x":0,"rtp_pct":0},{"label":"base_coin_hit_freq","hits":7877959,"odds_pct":0.787796,"avg_x":0,"rtp_pct":0},{"label":"fs1_hit_freq","hits":5172015,"odds_pct":0.517201,"avg_x":0,"rtp_pct":0},{"label":"bb1_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_hf","hits":5172733,"odds_pct":0.517273,"avg_x":0,"rtp_pct":0},{"label":"max_win","hits":7,"odds_pct":1e-06,"avg_x":20000,"rtp_pct":0},{"label":"max_win_odds","hits":7,"odds_pct":1e-06,"avg_x":142857142.857143,"rtp_pct":0},{"label":"zero_win_rate","hits":733846538,"odds_pct":73.384654,"avg_x":1.362683,"rtp_pct":0},{"label":"cap_hit","hits":7,"odds_pct":1e-06,"avg_x":142857142.857143,"rtp_pct":0},{"label":"overall_hit_odds","hits":261349479,"odds_pct":26.134948,"avg_x":3.826294,"rtp_pct":0},{"label":"line_hit_odds","hits":254878849,"odds_pct":25.487885,"avg_x":3.923433,"rtp_pct":0},{"label":"base_coin_odds","hits":7877959,"odds_pct":0.787796,"avg_x":126.936431,"rtp_pct":0},{"label":"coin_respin_odds","hits":7877959,"odds_pct":0.787796,"avg_x":126.936431,"rtp_pct":0},{"label":"fs1_odds","hits":5172733,"odds_pct":0.517273,"avg_x":193.321403,"rtp_pct":0},{"label":"base_to_bonus_odds","hits":5172733,"odds_pct":0.517273,"avg_x":193.321403,"rtp_pct":0},{"label":"bb1_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"total_stddev","hits":0,"odds_pct":0,"avg_x":10.853865,"rtp_pct":0},{"label":"rtp_se","hits":0,"odds_pct":0,"avg_x":0.034323,"rtp_pct":0},{"label":"rtp_ci95_low","hits":0,"odds_pct":0,"avg_x":96.2943,"rtp_pct":0},{"label":"rtp_ci95_high","hits":0,"odds_pct":0,"avg_x":96.428845,"rtp_pct":0},{"label":"under_cost","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"over_cost","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"over_cost_1_5x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"over_cost_2x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"over_cost_3x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"over_cost_5x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"total_variance","hits":0,"odds_pct":0,"avg_x":117.806392,"rtp_pct":0},{"label":"base_variance","hits":0,"odds_pct":0,"avg_x":28.425588,"rtp_pct":0},{"label":"line_variance","hits":0,"odds_pct":0,"avg_x":1.574373,"rtp_pct":0},{"label":"base_coin_variance","hits":0,"odds_pct":0,"avg_x":26.915152,"rtp_pct":0},{"label":"fs1_variance","hits":0,"odds_pct":0,"avg_x":89.76624,"rtp_pct":0},{"label":"bb1_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_lines","hits":254878849,"odds_pct":25.487885,"avg_x":1.566269,"rtp_pct":39.920879},{"label":"collect","hits":7877959,"odds_pct":0.787796,"avg_x":24.087534,"rtp_pct":18.97606},{"label":"fs1","hits":5172733,"odds_pct":0.517273,"avg_x":72.427155,"rtp_pct":37.464633},{"label":"cashfall","hits":5172733,"odds_pct":0.517273,"avg_x":72.427155,"rtp_pct":37.464633},{"label":"bb1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_respin","hits":7877959,"odds_pct":0.787796,"avg_x":24.087534,"rtp_pct":18.97606}],"base_gen":[{"label":"collector_land","hits":19994185,"odds_pct":1.999418,"avg_x":50.014542,"rtp_pct":0},{"label":"coin_count_0","hits":600817672,"odds_pct":60.081767,"avg_x":1.664398,"rtp_pct":0},{"label":"coin_count_1","hits":246259941,"odds_pct":24.625994,"avg_x":4.06075,"rtp_pct":0},{"label":"coin_count_2","hits":98514225,"odds_pct":9.851422,"avg_x":10.150818,"rtp_pct":0},{"label":"coin_count_3","hits":24613323,"odds_pct":2.461332,"avg_x":40.628403,"rtp_pct":0},{"label":"coin_count_4","hits":14768174,"odds_pct":1.476817,"avg_x":67.713178,"rtp_pct":0},{"label":"coin_count_5","hits":9853932,"odds_pct":0.985393,"avg_x":101.482332,"rtp_pct":0},{"label":"coin_count_6","hits":5172733,"odds_pct":0.517273,"avg_x":193.321403,"rtp_pct":0},{"label":"reelset_Main1","hits":409838015,"odds_pct":40.983801,"avg_x":2.439988,"rtp_pct":0},{"label":"reelset_Main2","hits":409840556,"odds_pct":40.984056,"avg_x":2.439973,"rtp_pct":0},{"label":"reelset_Bad1","hits":90163566,"odds_pct":9.016357,"avg_x":11.090954,"rtp_pct":0},{"label":"reelset_Bad2","hits":90157863,"odds_pct":9.015786,"avg_x":11.091656,"rtp_pct":0}],"win_pct":[{"label":"p50","hits":1000000000,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"p90","hits":1000000000,"odds_pct":0,"avg_x":1.5,"rtp_pct":0},{"label":"p95","hits":1000000000,"odds_pct":0,"avg_x":3,"rtp_pct":0},{"label":"p99","hits":1000000000,"odds_pct":0,"avg_x":12.4,"rtp_pct":0}],"win_range":[{"label":"Win = (0)bet","hits":733846538,"odds_pct":73.384654,"avg_x":0,"rtp_pct":0},{"label":"Win = (0-1]bet","hits":147130767,"odds_pct":14.713077,"avg_x":0.500725,"rtp_pct":7.367204},{"label":"Win = (1-2]bet","hits":47733088,"odds_pct":4.773309,"avg_x":1.541864,"rtp_pct":7.359794},{"label":"Win = (2-3]bet","hits":27118379,"odds_pct":2.711838,"avg_x":2.565264,"rtp_pct":6.956579},{"label":"Win = (3-5]bet","hits":20970083,"odds_pct":2.097008,"avg_x":3.922849,"rtp_pct":8.226246},{"label":"Win = (5-10]bet","hits":11479609,"odds_pct":1.147961,"avg_x":6.802404,"rtp_pct":7.808894},{"label":"Win = (10-20]bet","hits":4340538,"odds_pct":0.434054,"avg_x":13.858946,"rtp_pct":6.015528},{"label":"Win = (20-30]bet","hits":1749972,"odds_pct":0.174997,"avg_x":24.512221,"rtp_pct":4.28957},{"label":"Win = (30-40]bet","hits":1142936,"odds_pct":0.114294,"avg_x":34.875121,"rtp_pct":3.986003},{"label":"Win = (40-50]bet","hits":904467,"odds_pct":0.090447,"avg_x":44.91322,"rtp_pct":4.062253},{"label":"Win = (50-75]bet","hits":1595800,"odds_pct":0.15958,"avg_x":61.212434,"rtp_pct":9.76828},{"label":"Win = (75-100]bet","hits":856144,"odds_pct":0.085614,"avg_x":86.264087,"rtp_pct":7.385448},{"label":"Win = (100-150]bet","hits":656071,"odds_pct":0.065607,"avg_x":119.499456,"rtp_pct":7.840013},{"label":"Win = (150-300]bet","hits":297877,"odds_pct":0.029788,"avg_x":196.451254,"rtp_pct":5.851831},{"label":"Win = (300-1000]bet","hits":167634,"odds_pct":0.016763,"avg_x":468.773298,"rtp_pct":7.858234},{"label":"Win = (1000-2000]bet","hits":8233,"odds_pct":0.000823,"avg_x":1211.246848,"rtp_pct":0.99722},{"label":"Win = (2000-5000]bet","hits":1693,"odds_pct":0.000169,"avg_x":2678.130951,"rtp_pct":0.453408},{"label":"Win = (5000-10000]bet","hits":137,"odds_pct":1.4e-05,"avg_x":6272.856204,"rtp_pct":0.085938},{"label":"Win = (10000-15000]bet","hits":19,"odds_pct":2e-06,"avg_x":11672.7,"rtp_pct":0.022178},{"label":"Win = (15000-20000]bet","hits":15,"odds_pct":2e-06,"avg_x":17967.766667,"rtp_pct":0.026952},{"label":"Win = (20000-)bet","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_win_range":[{"label":"No win","hits":745121151,"odds_pct":74.512115,"avg_x":0,"rtp_pct":0},{"label":"Under 1x","hits":140530145,"odds_pct":14.053014,"avg_x":0.474178,"rtp_pct":6.663625},{"label":"1x to 5x","hits":101051279,"odds_pct":10.105128,"avg_x":2.221043,"rtp_pct":22.443923},{"label":"5x to 20x","hits":12934213,"odds_pct":1.293421,"avg_x":7.673133,"rtp_pct":9.924594},{"label":"20x to 100x","hits":363211,"odds_pct":0.036321,"avg_x":24.468575,"rtp_pct":0.888726},{"label":"100x to 1,000x","hits":1,"odds_pct":0,"avg_x":114,"rtp_pct":1.1e-05},{"label":"1,000x+","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1":[{"label":"entries","hits":5172733,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_natural","hits":5172733,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1_win":[{"label":"reel_1","hits":5172733,"odds_pct":0,"avg_x":17.215798,"rtp_pct":0},{"label":"reel_2","hits":5172733,"odds_pct":0,"avg_x":16.124436,"rtp_pct":0},{"label":"reel_3","hits":5172733,"odds_pct":0,"avg_x":14.629037,"rtp_pct":0},{"label":"reel_4","hits":5172733,"odds_pct":0,"avg_x":12.991148,"rtp_pct":0},{"label":"reel_5","hits":5172733,"odds_pct":0,"avg_x":11.469912,"rtp_pct":0},{"label":"overall","hits":5172733,"odds_pct":0,"avg_x":72.430332,"rtp_pct":0}],"fs1_odds":[{"label":"reel_1_coin","hits":19360103,"odds_pct":36.493079,"avg_x":3.742722,"rtp_pct":92.665637},{"label":"reel_1_collector","hits":1634746,"odds_pct":3.081436,"avg_x":0.316031,"rtp_pct":24.727567},{"label":"reel_1_replicator","hits":677474,"odds_pct":1.277013,"avg_x":0.13097,"rtp_pct":11.575235},{"label":"reel_1_heart","hits":403166,"odds_pct":0.759953,"avg_x":0.077941,"rtp_pct":6.924367},{"label":"reel_1_multiplier","hits":686721,"odds_pct":1.294444,"avg_x":0.132758,"rtp_pct":11.73544},{"label":"reel_1_blank","hits":30289227,"odds_pct":57.094075,"avg_x":5.855556,"rtp_pct":100},{"label":"reel_2_coin","hits":19539273,"odds_pct":36.229899,"avg_x":3.77736,"rtp_pct":92.177385},{"label":"reel_2_collector","hits":1662006,"odds_pct":3.081707,"avg_x":0.321301,"rtp_pct":25.082621},{"label":"reel_2_replicator","hits":781448,"odds_pct":1.448968,"avg_x":0.151071,"rtp_pct":13.167275},{"label":"reel_2_heart","hits":477999,"odds_pct":0.88631,"avg_x":0.092407,"rtp_pct":8.105077},{"label":"reel_2_multiplier","hits":793637,"odds_pct":1.471569,"avg_x":0.153427,"rtp_pct":13.375676},{"label":"reel_2_blank","hits":30676985,"odds_pct":56.881547,"avg_x":5.930518,"rtp_pct":100},{"label":"reel_3_coin","hits":19671994,"odds_pct":36.108808,"avg_x":3.803017,"rtp_pct":91.595623},{"label":"reel_3_collector","hits":1678938,"odds_pct":3.081764,"avg_x":0.324575,"rtp_pct":25.306313},{"label":"reel_3_replicator","hits":861484,"odds_pct":1.581292,"avg_x":0.166543,"rtp_pct":14.393822},{"label":"reel_3_heart","hits":539523,"odds_pct":0.990318,"avg_x":0.104301,"rtp_pct":9.079011},{"label":"reel_3_multiplier","hits":872999,"odds_pct":1.602428,"avg_x":0.168769,"rtp_pct":14.579082},{"label":"reel_3_blank","hits":30854828,"odds_pct":56.63539,"avg_x":5.964899,"rtp_pct":100},{"label":"reel_4_coin","hits":19753422,"odds_pct":36.006398,"avg_x":3.818759,"rtp_pct":91.361201},{"label":"reel_4_collector","hits":1689378,"odds_pct":3.079386,"avg_x":0.326593,"rtp_pct":25.434504},{"label":"reel_4_replicator","hits":919766,"odds_pct":1.676543,"avg_x":0.17781,"rtp_pct":15.276702},{"label":"reel_4_heart","hits":595954,"odds_pct":1.086301,"avg_x":0.115211,"rtp_pct":9.979715},{"label":"reel_4_multiplier","hits":931759,"odds_pct":1.698404,"avg_x":0.180129,"rtp_pct":15.460647},{"label":"reel_4_blank","hits":30970587,"odds_pct":56.452968,"avg_x":5.987277,"rtp_pct":100},{"label":"reel_5_coin","hits":19765571,"odds_pct":35.918608,"avg_x":3.821108,"rtp_pct":91.20057},{"label":"reel_5_collector","hits":1695981,"odds_pct":3.081989,"avg_x":0.327869,"rtp_pct":25.547849},{"label":"reel_5_replicator","hits":959099,"odds_pct":1.742904,"avg_x":0.185414,"rtp_pct":15.864515},{"label":"reel_5_heart","hits":642037,"odds_pct":1.16673,"avg_x":0.124119,"rtp_pct":10.705907},{"label":"reel_5_multiplier","hits":969938,"odds_pct":1.762601,"avg_x":0.18751,"rtp_pct":16.028297},{"label":"reel_5_blank","hits":30996152,"odds_pct":56.327168,"avg_x":5.99222,"rtp_pct":100},{"label":"overall_coin","hits":98090363,"odds_pct":36.148727,"avg_x":18.962967,"rtp_pct":99.991165},{"label":"overall_collector","hits":8361049,"odds_pct":3.081253,"avg_x":1.61637,"rtp_pct":75.927812},{"label":"overall_replicator","hits":4199271,"odds_pct":1.547535,"avg_x":0.811809,"rtp_pct":53.535201},{"label":"overall_heart","hits":2658679,"odds_pct":0.979789,"avg_x":0.51398,"rtp_pct":34.837116},{"label":"overall_multiplier","hits":4255054,"odds_pct":1.568093,"avg_x":0.822593,"rtp_pct":52.998328},{"label":"overall_blank","hits":153787779,"odds_pct":56.674603,"avg_x":29.730469,"rtp_pct":100}],"fs1_spins":[{"label":"reel_1","hits":91,"odds_pct":0,"avg_x":10.255978,"rtp_pct":0},{"label":"reel_2","hits":98,"odds_pct":0,"avg_x":10.426084,"rtp_pct":0},{"label":"reel_3","hits":100,"odds_pct":0,"avg_x":10.532105,"rtp_pct":0},{"label":"reel_4","hits":104,"odds_pct":0,"avg_x":10.60578,"rtp_pct":0},{"label":"reel_5","hits":102,"odds_pct":0,"avg_x":10.638241,"rtp_pct":0},{"label":"overall","hits":117,"odds_pct":0,"avg_x":52.458187,"rtp_pct":0},{"label":"steps","hits":117,"odds_pct":0,"avg_x":18.442293,"rtp_pct":0}],"meta":[{"label":"mode","value":"main"},{"label":"seconds","value":"136.454"},{"label":"note","value":"fs1_live_bb1_cost_set"}]}},"bb1":{"source":"cpp/results/bamboo_tower_bb1_stats.txt","mode":"bb1","spins":100000000,"sections":{"summary":[{"label":"spins","hits":100000000,"odds_pct":100,"avg_x":72.419621,"rtp_pct":96.559495},{"label":"total","hits":100000000,"odds_pct":100,"avg_x":72.419621,"rtp_pct":96.559495},{"label":"overall_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_hit_freq","hits":99986313,"odds_pct":99.986313,"avg_x":0,"rtp_pct":0},{"label":"bb3_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_hf","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"max_win","hits":165,"odds_pct":0.000165,"avg_x":20000,"rtp_pct":0},{"label":"max_win_odds","hits":165,"odds_pct":0.000165,"avg_x":606060.606061,"rtp_pct":0},{"label":"zero_win_rate","hits":13687,"odds_pct":0.013687,"avg_x":7306.202966,"rtp_pct":0},{"label":"cap_hit","hits":165,"odds_pct":0.000165,"avg_x":606060.606061,"rtp_pct":0},{"label":"overall_hit_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_hit_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_respin_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_odds","hits":100000000,"odds_pct":100,"avg_x":1,"rtp_pct":0},{"label":"bb3_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"total_stddev","hits":0,"odds_pct":0,"avg_x":110.968432,"rtp_pct":0},{"label":"rtp_se","hits":0,"odds_pct":0,"avg_x":0.014796,"rtp_pct":0},{"label":"rtp_ci95_low","hits":0,"odds_pct":0,"avg_x":96.530495,"rtp_pct":0},{"label":"rtp_ci95_high","hits":0,"odds_pct":0,"avg_x":96.588495,"rtp_pct":0},{"label":"under_cost","hits":71178331,"odds_pct":71.178331,"avg_x":1.404922,"rtp_pct":0},{"label":"over_cost","hits":28821669,"odds_pct":28.821669,"avg_x":3.469612,"rtp_pct":0},{"label":"over_cost_1_5x","hits":13002424,"odds_pct":13.002424,"avg_x":7.690874,"rtp_pct":0},{"label":"over_cost_2x","hits":6827691,"odds_pct":6.827691,"avg_x":14.64624,"rtp_pct":0},{"label":"over_cost_3x","hits":3469968,"odds_pct":3.469968,"avg_x":28.81871,"rtp_pct":0},{"label":"over_cost_5x","hits":1758884,"odds_pct":1.758884,"avg_x":56.854233,"rtp_pct":0},{"label":"total_variance","hits":0,"odds_pct":0,"avg_x":12313.992958/(75*75),"rtp_pct":0},{"label":"base_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_variance","hits":0,"odds_pct":0,"avg_x":12313.992958/(75*75),"rtp_pct":0},{"label":"bb3_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_lines","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"collect","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"cashfall","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1","hits":100000000,"odds_pct":100,"avg_x":0.965595,"rtp_pct":96.559495},{"label":"bb3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_respin","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_gen":[{"label":"collector_land","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_0","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_4","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_5","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_6","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Main1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Main2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Bad1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Bad2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"win_pct":[{"label":"p50","hits":100000000,"odds_pct":0,"avg_x":50.9,"rtp_pct":0},{"label":"p90","hits":100000000,"odds_pct":0,"avg_x":126.5,"rtp_pct":0},{"label":"p95","hits":100000000,"odds_pct":0,"avg_x":175.7,"rtp_pct":0},{"label":"p99","hits":100000000,"odds_pct":0,"avg_x":492.1,"rtp_pct":0}],"win_range":[{"label":"Win = (0)bet","hits":13687,"odds_pct":0.013687,"avg_x":0,"rtp_pct":0},{"label":"Win = (0-1]bet","hits":1181,"odds_pct":0.001181,"avg_x":0.009313,"rtp_pct":1.1e-05},{"label":"Win = (1-2]bet","hits":1986,"odds_pct":0.001986,"avg_x":0.022709,"rtp_pct":4.5e-05},{"label":"Win = (2-3]bet","hits":3463,"odds_pct":0.003463,"avg_x":0.035336,"rtp_pct":0.000122},{"label":"Win = (3-5]bet","hits":12377,"odds_pct":0.012377,"avg_x":0.055913,"rtp_pct":0.000692},{"label":"Win = (5-10]bet","hits":1739874,"odds_pct":1.739874,"avg_x":0.116881,"rtp_pct":0.203358},{"label":"Win = (10-20]bet","hits":9043065,"odds_pct":9.043065,"avg_x":0.208062,"rtp_pct":1.88152},{"label":"Win = (20-30]bet","hits":12705570,"odds_pct":12.70557,"avg_x":0.336125,"rtp_pct":4.270658},{"label":"Win = (30-40]bet","hits":13366361,"odds_pct":13.366361,"avg_x":0.467139,"rtp_pct":6.243952},{"label":"Win = (40-50]bet","hits":12234178,"odds_pct":12.234178,"avg_x":0.599158,"rtp_pct":7.3302},{"label":"Win = (50-75]bet","hits":22056589,"odds_pct":22.056589,"avg_x":0.81862,"rtp_pct":18.055956},{"label":"Win = (75-100]bet","hits":12074818,"odds_pct":12.074818,"avg_x":1.150143,"rtp_pct":13.887767},{"label":"Win = (100-150]bet","hits":9919160,"odds_pct":9.91916,"avg_x":1.598671,"rtp_pct":15.857474},{"label":"Win = (150-300]bet","hits":4395000,"odds_pct":4.395,"avg_x":2.612417,"rtp_pct":11.481572},{"label":"Win = (300-1000]bet","hits":2314350,"odds_pct":2.31435,"avg_x":6.204899,"rtp_pct":14.360309},{"label":"Win = (1000-2000]bet","hits":82539,"odds_pct":0.082539,"avg_x":17.760126,"rtp_pct":1.465903},{"label":"Win = (2000-5000]bet","hits":32496,"odds_pct":0.032496,"avg_x":35.740712,"rtp_pct":1.16143},{"label":"Win = (5000-10000]bet","hits":2610,"odds_pct":0.00261,"avg_x":85.055567,"rtp_pct":0.221995},{"label":"Win = (10000-15000]bet","hits":369,"odds_pct":0.000369,"avg_x":154.961265,"rtp_pct":0.057181},{"label":"Win = (15000-20000]bet","hits":327,"odds_pct":0.000327,"avg_x":242.663123,"rtp_pct":0.079351},{"label":"Win = (20000-)bet","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_win_range":[{"label":"No win","hits":100000000,"odds_pct":100,"avg_x":0,"rtp_pct":0},{"label":"Under 1x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"1x to 5x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"5x to 20x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"20x to 100x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"100x to 1,000x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"1,000x+","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1":[{"label":"entries","hits":100000000,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_natural","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb1","hits":100000000,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1_win":[{"label":"reel_1","hits":100000000,"odds_pct":0,"avg_x":17.209037,"rtp_pct":0},{"label":"reel_2","hits":100000000,"odds_pct":0,"avg_x":16.136316,"rtp_pct":0},{"label":"reel_3","hits":100000000,"odds_pct":0,"avg_x":14.628578,"rtp_pct":0},{"label":"reel_4","hits":100000000,"odds_pct":0,"avg_x":13.004499,"rtp_pct":0},{"label":"reel_5","hits":100000000,"odds_pct":0,"avg_x":11.453989,"rtp_pct":0},{"label":"overall","hits":100000000,"odds_pct":0,"avg_x":72.43242,"rtp_pct":0}],"fs1_odds":[{"label":"reel_1_coin","hits":374232000,"odds_pct":36.493192,"avg_x":3.74232,"rtp_pct":92.661907},{"label":"reel_1_collector","hits":31581481,"odds_pct":3.079665,"avg_x":0.315815,"rtp_pct":24.722778},{"label":"reel_1_replicator","hits":13083429,"odds_pct":1.275829,"avg_x":0.130834,"rtp_pct":11.56216},{"label":"reel_1_heart","hits":7784082,"odds_pct":0.759064,"avg_x":0.077841,"rtp_pct":6.918402},{"label":"reel_1_multiplier","hits":13279444,"odds_pct":1.294943,"avg_x":0.132794,"rtp_pct":11.737301},{"label":"reel_1_blank","hits":585523997,"odds_pct":57.097307,"avg_x":5.85524,"rtp_pct":99.999999},{"label":"reel_2_coin","hits":377722842,"odds_pct":36.229473,"avg_x":3.777228,"rtp_pct":92.171733},{"label":"reel_2_collector","hits":32138683,"odds_pct":3.082598,"avg_x":0.321387,"rtp_pct":25.087779},{"label":"reel_2_replicator","hits":15106026,"odds_pct":1.448902,"avg_x":0.15106,"rtp_pct":13.167378},{"label":"reel_2_heart","hits":9244906,"odds_pct":0.88673,"avg_x":0.092449,"rtp_pct":8.106345},{"label":"reel_2_multiplier","hits":15344819,"odds_pct":1.471806,"avg_x":0.153448,"rtp_pct":13.376293},{"label":"reel_2_blank","hits":593027140,"odds_pct":56.880491,"avg_x":5.930271,"rtp_pct":99.999999},{"label":"reel_3_coin","hits":380342678,"odds_pct":36.101001,"avg_x":3.803427,"rtp_pct":91.599223},{"label":"reel_3_collector","hits":32461580,"odds_pct":3.081157,"avg_x":0.324616,"rtp_pct":25.301804},{"label":"reel_3_replicator","hits":16665818,"odds_pct":1.58187,"avg_x":0.166658,"rtp_pct":14.406069},{"label":"reel_3_heart","hits":10431553,"odds_pct":0.990132,"avg_x":0.104316,"rtp_pct":9.081043},{"label":"reel_3_multiplier","hits":16906348,"odds_pct":1.604701,"avg_x":0.169063,"rtp_pct":14.606166},{"label":"reel_3_blank","hits":596743635,"odds_pct":56.641139,"avg_x":5.967436,"rtp_pct":100},{"label":"reel_4_coin","hits":381818360,"odds_pct":36.002887,"avg_x":3.818184,"rtp_pct":91.363481},{"label":"reel_4_collector","hits":32663300,"odds_pct":3.079928,"avg_x":0.326633,"rtp_pct":25.444774},{"label":"reel_4_replicator","hits":17788996,"odds_pct":1.677382,"avg_x":0.17789,"rtp_pct":15.281937},{"label":"reel_4_heart","hits":11525661,"odds_pct":1.086792,"avg_x":0.115257,"rtp_pct":9.983494},{"label":"reel_4_multiplier","hits":18029305,"odds_pct":1.700041,"avg_x":0.180293,"rtp_pct":15.480621},{"label":"reel_4_blank","hits":598695882,"odds_pct":56.45297,"avg_x":5.986959,"rtp_pct":100},{"label":"reel_5_coin","hits":382399642,"odds_pct":35.926164,"avg_x":3.823996,"rtp_pct":91.2025},{"label":"reel_5_collector","hits":32800280,"odds_pct":3.081562,"avg_x":0.328003,"rtp_pct":25.538268},{"label":"reel_5_replicator","hits":18546939,"odds_pct":1.742471,"avg_x":0.185469,"rtp_pct":15.863292},{"label":"reel_5_heart","hits":12429013,"odds_pct":1.167697,"avg_x":0.12429,"rtp_pct":10.725267},{"label":"reel_5_multiplier","hits":18780513,"odds_pct":1.764415,"avg_x":0.187805,"rtp_pct":16.054603},{"label":"reel_5_blank","hits":599447934,"odds_pct":56.317691,"avg_x":5.994479,"rtp_pct":99.999999},{"label":"overall_coin","hits":1896515522,"odds_pct":36.147885,"avg_x":18.965155,"rtp_pct":99.991919},{"label":"overall_collector","hits":161645324,"odds_pct":3.080985,"avg_x":1.616453,"rtp_pct":75.909855},{"label":"overall_replicator","hits":81191208,"odds_pct":1.547517,"avg_x":0.811912,"rtp_pct":53.520898},{"label":"overall_heart","hits":51415215,"odds_pct":0.979982,"avg_x":0.514152,"rtp_pct":34.826134},{"label":"overall_multiplier","hits":82340429,"odds_pct":1.569422,"avg_x":0.823404,"rtp_pct":53.023482},{"label":"overall_blank","hits":2973438588,"odds_pct":56.674209,"avg_x":29.734386,"rtp_pct":100}],"fs1_spins":[{"label":"reel_1","hits":117,"odds_pct":0,"avg_x":10.254844,"rtp_pct":0},{"label":"reel_2","hits":133,"odds_pct":0,"avg_x":10.425844,"rtp_pct":0},{"label":"reel_3","hits":117,"odds_pct":0,"avg_x":10.535516,"rtp_pct":0},{"label":"reel_4","hits":132,"odds_pct":0,"avg_x":10.605215,"rtp_pct":0},{"label":"reel_5","hits":116,"odds_pct":0,"avg_x":10.644043,"rtp_pct":0},{"label":"overall","hits":144,"odds_pct":0,"avg_x":52.465463,"rtp_pct":0},{"label":"steps","hits":144,"odds_pct":0,"avg_x":18.444228,"rtp_pct":0}],"meta":[{"label":"mode","value":"bb1"},{"label":"seconds","value":"83.828"},{"label":"note","value":"fs1_live_bb1_cost_set"}]}},"bb3":{"source":"cpp/results/bamboo_tower_bb3_stats.txt","mode":"bb3","spins":100000000,"sections":{"summary":[{"label":"spins","hits":100000000,"odds_pct":100,"avg_x":289.902968,"rtp_pct":96.634323},{"label":"total","hits":100000000,"odds_pct":100,"avg_x":289.902968,"rtp_pct":96.634323},{"label":"overall_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_hit_freq","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_hit_freq","hits":99992244,"odds_pct":99.992244,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_hf","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"max_win","hits":1694,"odds_pct":0.001694,"avg_x":20000,"rtp_pct":0},{"label":"max_win_odds","hits":1694,"odds_pct":0.001694,"avg_x":59031.877214,"rtp_pct":0},{"label":"zero_win_rate","hits":7756,"odds_pct":0.007756,"avg_x":12893.24394,"rtp_pct":0},{"label":"cap_hit","hits":1694,"odds_pct":0.001694,"avg_x":59031.877214,"rtp_pct":0},{"label":"overall_hit_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_hit_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_respin_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_to_bonus_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_odds","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_odds","hits":100000000,"odds_pct":100,"avg_x":1,"rtp_pct":0},{"label":"total_stddev","hits":0,"odds_pct":0,"avg_x":313.070596,"rtp_pct":0},{"label":"rtp_se","hits":0,"odds_pct":0,"avg_x":0.010436,"rtp_pct":0},{"label":"rtp_ci95_low","hits":0,"odds_pct":0,"avg_x":96.613869,"rtp_pct":0},{"label":"rtp_ci95_high","hits":0,"odds_pct":0,"avg_x":96.654777,"rtp_pct":0},{"label":"under_cost","hits":66752124,"odds_pct":66.752124,"avg_x":1.49808,"rtp_pct":0},{"label":"over_cost","hits":33247876,"odds_pct":33.247876,"avg_x":3.007711,"rtp_pct":0},{"label":"over_cost_1_5x","hits":17027758,"odds_pct":17.027758,"avg_x":5.872764,"rtp_pct":0},{"label":"over_cost_2x","hits":9288737,"odds_pct":9.288737,"avg_x":10.765726,"rtp_pct":0},{"label":"over_cost_3x","hits":2879675,"odds_pct":2.879675,"avg_x":34.726141,"rtp_pct":0},{"label":"over_cost_5x","hits":614663,"odds_pct":0.614663,"avg_x":162.690775,"rtp_pct":0},{"label":"total_variance","hits":0,"odds_pct":0,"avg_x":98013.198073/(300*300),"rtp_pct":0},{"label":"base_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"line_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"base_coin_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1_variance","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3_variance","hits":0,"odds_pct":0,"avg_x":98013.198073/(300*300),"rtp_pct":0},{"label":"base_lines","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"collect","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"fs1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"cashfall","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"bb3","hits":100000000,"odds_pct":100,"avg_x":0.966343,"rtp_pct":96.634323},{"label":"coin_respin","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_gen":[{"label":"collector_land","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_0","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_3","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_4","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_5","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"coin_count_6","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Main1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Main2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Bad1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"reelset_Bad2","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"win_pct":[{"label":"p50","hits":100000000,"odds_pct":0,"avg_x":215.5,"rtp_pct":0},{"label":"p90","hits":100000000,"odds_pct":0,"avg_x":581.9,"rtp_pct":0},{"label":"p95","hits":100000000,"odds_pct":0,"avg_x":752.6,"rtp_pct":0},{"label":"p99","hits":100000000,"odds_pct":0,"avg_x":1263,"rtp_pct":0}],"win_range":[{"label":"Win = (0)bet","hits":7756,"odds_pct":0.007756,"avg_x":0,"rtp_pct":0},{"label":"Win = (0-1]bet","hits":502,"odds_pct":0.000502,"avg_x":0.00223,"rtp_pct":1e-06},{"label":"Win = (1-2]bet","hits":541,"odds_pct":0.000541,"avg_x":0.005861,"rtp_pct":3e-06},{"label":"Win = (2-3]bet","hits":846,"odds_pct":0.000846,"avg_x":0.008994,"rtp_pct":8e-06},{"label":"Win = (3-5]bet","hits":2446,"odds_pct":0.002446,"avg_x":0.014004,"rtp_pct":3.4e-05},{"label":"Win = (5-10]bet","hits":192231,"odds_pct":0.192231,"avg_x":0.029191,"rtp_pct":0.005612},{"label":"Win = (10-20]bet","hits":730281,"odds_pct":0.730281,"avg_x":0.051613,"rtp_pct":0.037692},{"label":"Win = (20-30]bet","hits":1045759,"odds_pct":1.045759,"avg_x":0.084822,"rtp_pct":0.088703},{"label":"Win = (30-40]bet","hits":1423069,"odds_pct":1.423069,"avg_x":0.117762,"rtp_pct":0.167584},{"label":"Win = (40-50]bet","hits":1765265,"odds_pct":1.765265,"avg_x":0.150898,"rtp_pct":0.266375},{"label":"Win = (50-75]bet","hits":5643086,"odds_pct":5.643086,"avg_x":0.210519,"rtp_pct":1.187979},{"label":"Win = (75-100]bet","hits":6793588,"odds_pct":6.793588,"avg_x":0.292819,"rtp_pct":1.989289},{"label":"Win = (100-150]bet","hits":14746949,"odds_pct":14.746949,"avg_x":0.417281,"rtp_pct":6.153621},{"label":"Win = (150-300]bet","hits":34399805,"odds_pct":34.399805,"avg_x":0.724401,"rtp_pct":24.91925},{"label":"Win = (300-1000]bet","hits":31184194,"odds_pct":31.184194,"avg_x":1.635011,"rtp_pct":50.986513},{"label":"Win = (1000-2000]bet","hits":1764078,"odds_pct":1.764078,"avg_x":4.240008,"rtp_pct":7.479705},{"label":"Win = (2000-5000]bet","hits":268439,"odds_pct":0.268439,"avg_x":9.265643,"rtp_pct":2.48726},{"label":"Win = (5000-10000]bet","hits":24221,"odds_pct":0.024221,"avg_x":21.465752,"rtp_pct":0.519922},{"label":"Win = (10000-15000]bet","hits":3773,"odds_pct":0.003773,"avg_x":39.529189,"rtp_pct":0.149144},{"label":"Win = (15000-20000]bet","hits":3171,"odds_pct":0.003171,"avg_x":61.693414,"rtp_pct":0.19563},{"label":"Win = (20000-)bet","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"base_win_range":[{"label":"No win","hits":100000000,"odds_pct":100,"avg_x":0,"rtp_pct":0},{"label":"Under 1x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"1x to 5x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"5x to 20x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"20x to 100x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"100x to 1,000x","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"1,000x+","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1":[{"label":"entries","hits":100000000,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_natural","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb1","hits":0,"odds_pct":0,"avg_x":0,"rtp_pct":0},{"label":"entries_bb3","hits":100000000,"odds_pct":0,"avg_x":0,"rtp_pct":0}],"fs1_win":[{"label":"reel_1","hits":100000000,"odds_pct":0,"avg_x":61.974746,"rtp_pct":0},{"label":"reel_2","hits":100000000,"odds_pct":0,"avg_x":61.041356,"rtp_pct":0},{"label":"reel_3","hits":100000000,"odds_pct":0,"avg_x":58.697982,"rtp_pct":0},{"label":"reel_4","hits":100000000,"odds_pct":0,"avg_x":55.761181,"rtp_pct":0},{"label":"reel_5","hits":100000000,"odds_pct":0,"avg_x":52.562624,"rtp_pct":0},{"label":"overall","hits":100000000,"odds_pct":0,"avg_x":290.037888,"rtp_pct":0}],"fs1_odds":[{"label":"reel_1_coin","hits":568836348,"odds_pct":39.489898,"avg_x":5.688363,"rtp_pct":94.463091},{"label":"reel_1_collector","hits":43587196,"odds_pct":3.025921,"avg_x":0.435872,"rtp_pct":31.360406},{"label":"reel_1_replicator","hits":25951350,"odds_pct":1.801601,"avg_x":0.259514,"rtp_pct":20.675115},{"label":"reel_1_heart","hits":16473012,"odds_pct":1.143594,"avg_x":0.16473,"rtp_pct":13.410023},{"label":"reel_1_multiplier","hits":23821016,"odds_pct":1.653708,"avg_x":0.23821,"rtp_pct":19.341912},{"label":"reel_1_blank","hits":761791503,"odds_pct":52.885278,"avg_x":7.617915,"rtp_pct":99.999995},{"label":"reel_2_coin","hits":581325684,"odds_pct":39.251576,"avg_x":5.813257,"rtp_pct":93.984634},{"label":"reel_2_collector","hits":44761228,"odds_pct":3.022314,"avg_x":0.447612,"rtp_pct":31.988597},{"label":"reel_2_replicator","hits":30562077,"odds_pct":2.063576,"avg_x":0.305621,"rtp_pct":23.66972},{"label":"reel_2_heart","hits":19735134,"odds_pct":1.332532,"avg_x":0.197351,"rtp_pct":15.639958},{"label":"reel_2_multiplier","hits":28044607,"odds_pct":1.893594,"avg_x":0.280446,"rtp_pct":22.178082},{"label":"reel_2_blank","hits":776596332,"odds_pct":52.436407,"avg_x":7.765963,"rtp_pct":99.999995},{"label":"reel_3_coin","hits":588725362,"odds_pct":39.094603,"avg_x":5.887254,"rtp_pct":93.670227},{"label":"reel_3_collector","hits":45433913,"odds_pct":3.017062,"avg_x":0.454339,"rtp_pct":32.340881},{"label":"reel_3_replicator","hits":33624747,"odds_pct":2.232868,"avg_x":0.336247,"rtp_pct":25.591057},{"label":"reel_3_heart","hits":22146376,"odds_pct":1.470641,"avg_x":0.221464,"rtp_pct":17.273504},{"label":"reel_3_multiplier","hits":30831534,"odds_pct":2.047383,"avg_x":0.308315,"rtp_pct":23.99137},{"label":"reel_3_blank","hits":785137388,"odds_pct":52.137442,"avg_x":7.851374,"rtp_pct":99.999998},{"label":"reel_4_coin","hits":592726588,"odds_pct":38.973257,"avg_x":5.927266,"rtp_pct":93.523955},{"label":"reel_4_collector","hits":45838851,"odds_pct":3.014019,"avg_x":0.458389,"rtp_pct":32.546366},{"label":"reel_4_replicator","hits":35684955,"odds_pct":2.346375,"avg_x":0.35685,"rtp_pct":26.833298},{"label":"reel_4_heart","hits":24024074,"odds_pct":1.579643,"avg_x":0.240241,"rtp_pct":18.541517},{"label":"reel_4_multiplier","hits":32694416,"odds_pct":2.14974,"avg_x":0.326944,"rtp_pct":25.16852},{"label":"reel_4_blank","hits":789885746,"odds_pct":51.936966,"avg_x":7.898857,"rtp_pct":99.999995},{"label":"reel_5_coin","hits":594803130,"odds_pct":38.884823,"avg_x":5.948031,"rtp_pct":93.398206},{"label":"reel_5_collector","hits":46081607,"odds_pct":3.012552,"avg_x":0.460816,"rtp_pct":32.669425},{"label":"reel_5_replicator","hits":37109628,"odds_pct":2.426015,"avg_x":0.371096,"rtp_pct":27.662334},{"label":"reel_5_heart","hits":25498576,"odds_pct":1.666951,"avg_x":0.254986,"rtp_pct":19.540211},{"label":"reel_5_multiplier","hits":33969666,"odds_pct":2.220742,"avg_x":0.339697,"rtp_pct":25.941036},{"label":"reel_5_blank","hits":792191082,"odds_pct":51.788917,"avg_x":7.921911,"rtp_pct":99.999999},{"label":"overall_coin","hits":2926417112,"odds_pct":39.134246,"avg_x":29.264171,"rtp_pct":99.998983},{"label":"overall_collector","hits":225702795,"odds_pct":3.018267,"avg_x":2.257028,"rtp_pct":83.82433},{"label":"overall_replicator","hits":162932757,"odds_pct":2.178859,"avg_x":1.629328,"rtp_pct":75.44196},{"label":"overall_heart","hits":107877172,"odds_pct":1.442615,"avg_x":1.078772,"rtp_pct":54.17111},{"label":"overall_multiplier","hits":149361239,"odds_pct":1.997371,"avg_x":1.493612,"rtp_pct":71.670246},{"label":"overall_blank","hits":3905602051,"odds_pct":52.228642,"avg_x":39.056021,"rtp_pct":100}],"fs1_spins":[{"label":"reel_1","hits":175,"odds_pct":0,"avg_x":14.404604,"rtp_pct":0},{"label":"reel_2","hits":198,"odds_pct":0,"avg_x":14.810251,"rtp_pct":0},{"label":"reel_3","hits":176,"odds_pct":0,"avg_x":15.058993,"rtp_pct":0},{"label":"reel_4","hits":221,"odds_pct":0,"avg_x":15.208546,"rtp_pct":0},{"label":"reel_5","hits":192,"odds_pct":0,"avg_x":15.296537,"rtp_pct":0},{"label":"overall","hits":258,"odds_pct":0,"avg_x":74.778931,"rtp_pct":0},{"label":"steps","hits":258,"odds_pct":0,"avg_x":28.316254,"rtp_pct":0}],"meta":[{"label":"mode","value":"bb3"},{"label":"seconds","value":"104.232"},{"label":"note","value":"fs1_live_bb1_cost_set"},{"label":"note","value":"fs1_live_bb3_cost_set"}]}}};
 /* END_SIM_STATS */
 
 let certStatsMode='main';
@@ -3632,9 +3726,9 @@ function renderStatsTab(){
   body.innerHTML=`<div class="card"><h3>Bamboo Tower <span class="ver">${PROTO_VERSION}</span></h3></div>`+`
   <div class="card">
     <h3>Quick browser simulation <span class="placeholder-tag">visual · live C++ knobs</span></h3>
-    <p>Adds Main, BB1, or BB3 rounds to the live session stats. Certified C++ results stay separate. Only Reset Session clears the live session.</p>
+    <p>Adds Main, Ante, BB1, or BB3 rounds to the live session stats. Certified C++ results stay separate. Only Reset Session clears the live session.</p>
     <div class="simctl">
-      <select id="simMode"><option value="main"${browserSimMode==='main'||!browserSimMode?' selected':''}>Main</option><option value="bb1"${browserSimMode==='bb1'?' selected':''}>BB1</option><option value="bb3"${browserSimMode==='bb3'?' selected':''}>BB3</option></select>
+      <select id="simMode"><option value="main"${browserSimMode==='main'||!browserSimMode?' selected':''}>Main</option><option value="ante"${browserSimMode==='ante'?' selected':''}>Ante · 1.5×</option><option value="bb1"${browserSimMode==='bb1'?' selected':''}>BB1</option><option value="bb3"${browserSimMode==='bb3'?' selected':''}>BB3</option></select>
       <select id="simN"><option value="1000"${simCountSel==='1000'?' selected':''}>1k</option><option value="5000"${simCountSel==='5000'?' selected':''}>5k</option><option value="10000"${simCountSel==='10000'?' selected':''}>10k</option><option value="100000"${simCountSel==='100000'?' selected':''}>100k</option></select>
       <button type="button" id="simGo">${browserSimRunning?'Running…':'Run simulation'}</button>
     </div>
@@ -3657,7 +3751,7 @@ function renderStatsTab(){
     go.onclick=()=>{
       const modeEl=document.getElementById('simMode');
       const nEl=document.getElementById('simN');
-      if(modeEl) setSimAction((modeEl.value==='bb1'||modeEl.value==='bb3')?modeEl.value:'main');
+      if(modeEl) setSimAction(modeEl.value);
       if(nEl) simCountSel=nEl.value;
       runVisualSim(+(nEl?nEl.value:simCountSel), browserSimMode);
     };
@@ -3732,18 +3826,19 @@ function noteSessionWin(credits, stake){
   if(credits>sess.hiBase) sess.hiBase=credits;
 }
 
-function recordSimMain(round){
+function recordSimMain(round, ante){
   const lineCredits=round.lineX*bet;
   const collectCredits=round.collectX*bet;
   const featCredits=round.featX*bet;
   const total=lineCredits+collectCredits+featCredits;
+  const stake=ante?stakeAnte():bet;
   sess.spins++;
   sess.baseSpins++;
-  sess.wagered+=bet;
+  sess.wagered+=stake;
   if(!sess.startedAt) sess.startedAt=Date.now();
-  sess.modes.main=true;
+  sess.modes[ante?'ante':'main']=true;
   sess.spinBet=bet;
-  sess.spinStake=bet;
+  sess.spinStake=stake;
   sess.lineWon+=lineCredits;
   sess.respinWon+=collectCredits;
   sess.won+=total;
@@ -3768,7 +3863,7 @@ function recordSimMain(round){
   noteSessionWin(total, bet);
   if(collectCredits>sess.hiBase) sess.hiBase=collectCredits;
   recordPaidSpin(lineCredits, collectCredits, featCredits, 0, false);
-  balance-=bet;
+  balance-=stake;
   balance+=total;
 }
 
@@ -4047,7 +4142,7 @@ function simBb3Round(){
 }
 
 function setSimAction(mode){
-  browserSimMode=(mode==='bb1'||mode==='bb3')?mode:'main';
+  browserSimMode=(mode==='bb1'||mode==='bb3'||mode==='ante')?mode:'main';
   const actionEl=document.getElementById('simAction');
   if(actionEl && actionEl.value!==browserSimMode) actionEl.value=browserSimMode;
   const modeEl=document.getElementById('simMode');
@@ -4057,6 +4152,7 @@ function setSimAction(mode){
 function simActionStakeX(mode){
   if(mode==='bb1') return BB1_COST_X;
   if(mode==='bb3') return BB3_COST_X;
+  if(mode==='ante') return ANTE_COST_X;
   return 1;
 }
 
@@ -4068,8 +4164,8 @@ function showSimActionResult(text){
 function runVisualSim(n, mode){
   n=+n;
   const rawMode=mode||browserSimMode||'main';
-  const simMode=(rawMode==='bb1'||rawMode==='bb3') ? rawMode : 'main';
-  const simLabel=simMode==='bb1'?'BB1':(simMode==='bb3'?'BB3':'Main');
+  const simMode=(rawMode==='bb1'||rawMode==='bb3'||rawMode==='ante') ? rawMode : 'main';
+  const simLabel=simMode==='bb1'?'BB1':(simMode==='bb3'?'BB3':(simMode==='ante'?'Ante':'Main'));
   if(!isFinite(n) || n<1) return;
   n=Math.floor(n);
   if(browserSimRunning || busy || inBonus || inBaseRespin) return;
@@ -4091,6 +4187,8 @@ function runVisualSim(n, mode){
     browserSimRunning=false;
     cellCoinVal=savedVals;
     board=savedBoard;
+    applyLiveBasePack('main');
+    applyLiveFs1Pack('main');
     setSimProgress(err ? lastSimProgress : '100%');
     refreshLiveSession();
     setMeters(0);
@@ -4116,6 +4214,13 @@ function runVisualSim(n, mode){
       for(;i<end;i++){
         if(simMode==='bb1') recordSimBb1(simBb1Round());
         else if(simMode==='bb3') recordSimBb3(simBb3Round());
+        else if(simMode==='ante'){
+          applyLiveBasePack('ante');
+          applyLiveFs1Pack('ante');
+          recordSimMain(simMainRound(), true);
+          applyLiveBasePack('main');
+          applyLiveFs1Pack('main');
+        }
         else recordSimMain(simMainRound());
       }
       setSimProgress(((i/n)*100)+'%');
@@ -4136,9 +4241,9 @@ function maybeAutoContinue(){
     const ab=document.getElementById('autoBtn');
     if(ab) ab.textContent = sess.autoLeft>0 ? ('STOP · '+sess.autoLeft) : 'AUTO';
     if(sess.autoLeft<=0){ autoOn=false; if(ab){ ab.classList.remove('on'); ab.textContent='AUTO'; } }
-    else setTimeout(()=>{ if(autoOn && !busy && !inBonus) doSpin(); }, sp(450));
+    else setTimeout(()=>{ if(autoOn && !busy && !inBonus) doSpin({ante:browserSimMode==='ante'}); }, sp(450));
   } else {
-    setTimeout(()=>{ if(autoOn && !busy && !inBonus) doSpin(); }, sp(450));
+    setTimeout(()=>{ if(autoOn && !busy && !inBonus) doSpin({ante:browserSimMode==='ante'}); }, sp(450));
   }
 }
 
@@ -4158,7 +4263,7 @@ async function buyFs1(mode){
   const label=isBb3?'BB3':'BB1';
   const costX=isBb3?BB3_COST_X:BB1_COST_X;
   if(balance<cost){ log('<b>'+label+'</b> — insufficient balance.'); return; }
-  busy=true; document.getElementById('spin').disabled=true;
+  busy=true; setPlayButtonsDisabled(true);
   balance-=cost;
   sess.spins++; sess.wagered+=cost;
   if(isBb3){ sess.bb3Buys=(sess.bb3Buys||0)+1; sess.bb3Wagered=(sess.bb3Wagered||0)+cost; }
@@ -4188,11 +4293,12 @@ async function buyFs1(mode){
   }
   recordPaidSpin(0, 0, 0, gained, isBb3?'bb3':'bb1');
   updateSessionUI();
-  busy=false; document.getElementById('spin').disabled=false;
+  busy=false; setPlayButtonsDisabled(false);
 }
 async function buyBb1(){ return buyFs1('bb1'); }
 async function buyBb3(){ return buyFs1('bb3'); }
-document.getElementById('spin').onclick=doSpin;
+document.getElementById('spin').onclick=()=>doSpin();
+document.getElementById('anteBtn').onclick=()=>doSpin({ante:true});
 document.getElementById('buyBtn').onclick=buyBb1;
 document.getElementById('buyBb3Btn').onclick=buyBb3;
 document.getElementById('ssReset').onclick=resetSession;
@@ -4200,7 +4306,7 @@ document.getElementById('autoBtn').onclick=()=>{
   if(autoOn){ autoOn=false; sess.autoLeft=0; const ab=document.getElementById('autoBtn'); ab.classList.remove('on'); ab.textContent='AUTO'; return; }
   autoOn=true; sess.autoLeft=+document.getElementById('autoCount').value;
   const ab=document.getElementById('autoBtn'); ab.classList.add('on'); ab.textContent='STOP · '+sess.autoLeft;
-  if(!busy && !inBonus) doSpin();
+  if(!busy && !inBonus) doSpin({ante:browserSimMode==='ante'});
 };
 document.querySelectorAll('#simsBox button, #simRunsProto button').forEach(btn=>{
   btn.onclick=()=>{

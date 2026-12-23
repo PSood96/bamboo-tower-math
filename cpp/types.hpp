@@ -41,6 +41,12 @@ constexpr double BB1_COST_X = 75.0;
 constexpr double BB3_COST_X = 300.0;
 
 /**
+ * Ante cost × total bet (1 unit = 1× total bet).
+ * Ante plays like Main. Default 1.5 units → stake = 1.5 × bet.
+ */
+constexpr double ANTE_COST_X = 1.5;
+
+/**
  * Symbol list (math ids). Proto labels in comments.
  * Strip / landable tokens must stay inside this set ∪ engine specials.
  */
@@ -144,8 +150,9 @@ struct RoundResult {
  * CashFall / FS1 = force / isolate natural fs1 path (no base).
  * BB1 = buy-bonus → fs1 with same 6-coin carry as natural (cost = bb1CostX, default 75×).
  * BB3 = same flow as BB1 for now (separate copied tables; cost = bb3CostX, default 300×).
+ * Ante = paid base round like Main (separate copied tables; cost = ANTE_COST_X, default 1.5×).
  */
-enum class SimMode { Main, Respin, CashFall, BB1, BB3 };
+enum class SimMode { Main, Respin, CashFall, BB1, BB3, Ante };
 
 inline const char* modeName(SimMode m) {
   switch (m) {
@@ -153,6 +160,7 @@ inline const char* modeName(SimMode m) {
     case SimMode::CashFall: return "cashfall"; // alias: fs1 force/isolate
     case SimMode::BB1: return "bb1";
     case SimMode::BB3: return "bb3";
+    case SimMode::Ante: return "ante";
     case SimMode::Main:
     default: return "main";
   }

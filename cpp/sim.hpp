@@ -72,6 +72,8 @@ inline double stakeForMode(SimMode mode, const Config& cfg) {
     case SimMode::BB3:
       if (cfg.bb3CostIsSet()) return cfg.bet * cfg.bb3CostX;
       return cfg.bet * 1.0;
+    case SimMode::Ante:
+      return cfg.bet * ANTE_COST_X;
     case SimMode::CashFall:
     case SimMode::Main:
     case SimMode::Respin:
@@ -115,7 +117,8 @@ inline void printProgress(int pct, long long spinsDone, long long totalSpins, co
 
 /**
  * One paid round.
- * Main/Respin: base → Coin Respin and/or natural fs1 (exactly 6 coins).
+ * Main/Respin/Ante: base → Coin Respin and/or natural fs1 (exactly 6 coins).
+ * Ante uses the Ante pack and stakes bet × ANTE_COST_X (default 1.5×).
  * CashFall/fs1: force fs1 with empty carry.
  * BB1: buy → fs1 with the same 6-coin base carry as a natural trigger
  *       (stake = bet × bb1CostX, default 75×).
