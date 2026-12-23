@@ -627,10 +627,10 @@ static void test_fs1_coin_first_land_rates() {
   CHECK(coinsFromNormal == 200, "normal band (spinsLeft<=1) uses rateNormal");
   CHECK(coinsFromReduced == 0, "reduced band (spinsLeft>1) uses rateReduced");
 
-  // Full tower + coin success → Collector.
+  // Full tower has no empty cell, so a successful coin check lands nothing.
   const Fs1Roll full =
       pickFs1StepRoll(rng, force, 0, TOWER_H[0], /*spinsLeft=*/1, false, true);
-  CHECK(full == Fs1Roll::Collector, "coin success on full tower → Collector");
+  CHECK(full == Fs1Roll::Blank, "coin success on full tower lands nothing");
 
   // Non-coin / coin-rate-0 path never returns Coin.
   Config noCoin = Config::defaults();
@@ -1122,7 +1122,8 @@ static void test_fs1_special_land_counts_persist() {
   }
   CHECK(hearts == 100, "brackets use persisted Heart land count");
 
-  // Coin-on-full → Collector increments Collector land history (not Coin).
+  // Full reel has no empty cell: coin check lands nothing, Collector count stays 0.
+  // The live full tower still pays on the end-of-step full-tower pass.
   TowerState full = makeFreshTowers(cfg);
   for (int i = 0; i < TOWER_H[0]; ++i) {
     Coin co;
@@ -1140,11 +1141,12 @@ static void test_fs1_special_land_counts_persist() {
   double paidX = 0.0;
   int cashed = 0;
   fs1Step(frng, forceCoin, full, paidX, cashed);
-  CHECK(fs1SpecialCountsOnReel(full, 0).collector >= 1,
-        "full-tower coin→Collector increments Collector land count");
+  CHECK(fs1SpecialCountsOnReel(full, 0).collector == 0,
+        "full reel does not land a Collector, so Collector count stays 0");
   CHECK(fs1SpecialCountsOnReel(full, 0).collector ==
             full.specialLandCounts[0].collector,
         "fs1SpecialCountsOnReel reads TowerState history");
+  CHECK(cashed >= 1, "live full tower still pays on the full-tower pass");
 
   // Entry full-tower pay does not land a special.
   Config blankCfg = cfg;
@@ -1189,6 +1191,87 @@ static void test_fs1_mult_empty_tower_skips_draw() {
   CHECK(cashed == 0, "empty-tower Mult path cashes no towers");
   // Mult gated → Blank → counter -1 (not a Mult reset).
   CHECK(t.spinsLeft[0] == startSpins - 1, "empty Mult gate yields Blank (−1 spin)");
+}
+
+/** Feature coins land on an empty cell, act, reset the reel, and leave on the next spin. */
+static void test_fs1_feature_coin_lands_on_empty_cell() {
+  Config cfg = Config::defaults();
+  cfg.fs1LowWinThreshold = 0.0;
+  for (auto& table : cfg.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  const int startSpins =
+      cfg.bonusReelSpins > 0 ? cfg.bonusReelSpins : BONUS_REEL_SPINS;
+
+  // Multiplier needs an eligible coin and an empty cell. It occupies its own cell.
+  Config multCfg = cfg;
+  zeroAllFs1SpecialRates(multCfg);
+  setFs1SpecialRate(multCfg.fs1MultLandRateW, 1.0);
+  TowerState mult = makeFreshTowers(multCfg);
+  Coin seed;
+  seed.value = 2.0;
+  mult.towers[0].push_back(seed);
+  mult.spinsLeft[0] = 1;
+  double paidX = 0.0;
+  int cashed = 0;
+  Rng mrng(4);
+  fs1Step(mrng, multCfg, mult, paidX, cashed);
+  CHECK(mult.landedFeature[0].kind == Fs1Roll::Mult,
+        "Multiplier lands as its own tower cell");
+  CHECK(mult.landedFeature[0].slot == 1, "Multiplier takes the empty cell above the coin");
+  CHECK(mult.towers[0].size() == 1u, "Multiplier does not replace or share the coin cell");
+  CHECK(mult.towers[0][0].hits == 1, "Multiplier boosts the existing coin");
+  CHECK(mult.towers[0][0].value > 2.0, "boosted coin value increased");
+  CHECK(mult.spinsLeft[0] == startSpins, "Multiplier land resets the reel spin count");
+
+  // Next spin of that reel removes the Multiplier before the new roll.
+  // Force Blank so this step does not land another feature.
+  Config blankCfg = cfg;
+  zeroAllFs1SpecialRates(blankCfg);
+  Rng brng(5);
+  fs1Step(brng, blankCfg, mult, paidX, cashed);
+  CHECK(mult.landedFeature[0].kind == Fs1Roll::Blank,
+        "Multiplier disappears on the reel's next spin");
+  CHECK(mult.towers[0].size() == 1u, "boosted coin stays after the Multiplier leaves");
+
+  // Replicator also lands on an empty cell and now resets the spin count.
+  Config replCfg = cfg;
+  zeroAllFs1SpecialRates(replCfg);
+  setFs1SpecialRate(replCfg.fs1ReplicatorLandRateW, 1.0);
+  TowerState repl = makeFreshTowers(replCfg);
+  repl.towers[0].push_back(seed);
+  repl.spinsLeft[0] = 1;
+  repl.dead[1] = true;
+  repl.dead[2] = true;
+  repl.dead[3] = true;
+  repl.dead[4] = true;
+  Rng rrng(6);
+  fs1Step(rrng, replCfg, repl, paidX, cashed);
+  CHECK(repl.landedFeature[0].kind == Fs1Roll::Replicator,
+        "Replicator lands on an empty cell");
+  CHECK(repl.spinsLeft[0] == startSpins, "Replicator land resets the reel spin count");
+
+  // Full reel: Collector cannot land. The full-tower pass still pays the coins.
+  Config collCfg = cfg;
+  zeroAllFs1SpecialRates(collCfg);
+  setFs1SpecialRate(collCfg.fs1CollectorLandRateW, 1.0);
+  TowerState full = makeFreshTowers(collCfg);
+  for (int i = 0; i < TOWER_H[0]; ++i) {
+    Coin co;
+    co.value = 1.0;
+    full.towers[0].push_back(co);
+  }
+  full.dead[1] = full.dead[2] = full.dead[3] = full.dead[4] = true;
+  Rng crng(8);
+  paidX = 0.0;
+  cashed = 0;
+  fs1Step(crng, collCfg, full, paidX, cashed);
+  CHECK(full.specialLandCounts[0].collector == 0,
+        "Collector cannot land when the reel has no empty cell");
+  CHECK(cashed == 1, "full live reel still collects on the full-tower pass");
+  CHECK(full.towers[0].empty(), "full-tower pass empties the coins");
 }
 
 static void test_bb1_bonus_stats_pool_into_fs1() {
@@ -2008,6 +2091,7 @@ int main() {
   test_fs1_sequential_special_land_rates();
   test_fs1_special_land_counts_persist();
   test_fs1_mult_empty_tower_skips_draw();
+  test_fs1_feature_coin_lands_on_empty_cell();
   test_bb1_bonus_stats_pool_into_fs1();
   test_fs1_carry_cascades_same_reel_bottom_up();
   test_bb1_buy_enters_fs1();

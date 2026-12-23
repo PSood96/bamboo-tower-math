@@ -26,15 +26,21 @@
  *          normal=spinsLeft<=1, bankedWinX) — while banked pays (×bet) are
  *          below fs1LowWinThreshold use fs1LowWinCoinLandRate; else brackets
  *          from Config::fs1CoinLandRateW[col].
- *          Success + room → Coin; success + full → Collector.
+ *          Success + empty cell → Coin. No empty cell → nothing lands.
  *       2) Else sequential Bernoulli specials (Coll → Repl → Heart → Mult)
  *          from per-reel count brackets; first hit wins, else Blank. Gated
  *          symbols (empty→skip Repl/Heart; no dead→skip Heart; no eligible
  *          Mult→skip Mult) cost no draw.
+ *   - Normal coins and feature coins (Collector, Replicator, Heart,
+ *     Multiplier) land on an empty cell first. A feature then does its
+ *     action and stays in that cell until this reel's next spin, then it
+ *     disappears. A feature that lands resets this reel's spin count.
+ *     No empty cell → the feature cannot land. There is no full-reel
+ *     conversion of a coin into a Collector.
  *   - Coin cash: pickFs1CoinValue(col).
- *   - Mult: Config::fs1MultValues[col] — value + target draws only when the
- *     tower has at least one eligible coin (hits < maxMultHits); otherwise
- *     the symbol still resets the counter with no RNG.
+ *   - Mult: lands on an empty cell, then Config::fs1MultValues[col] —
+ *     value + target draws only when the tower has at least one eligible
+ *     coin (hits < maxMultHits). Mult is skipped when no coin can be boosted.
  *   - End: all reels dead → leftover tower coins forfeited (no closing collect).
  *   - BB1 entry carry: collector + exactly 6 coin positions/values only
  *     (no coinCount draw, no reelset/EM fills) — see
@@ -50,6 +56,7 @@
 #include "types.hpp"
 
 #include <array>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -89,8 +96,18 @@ struct Fs1SpecialCounts {
   int mult = 0;
 };
 
+/** Feature coin sitting in one tower cell until that reel's next spin. */
+struct Fs1LandedFeature {
+  Fs1Roll kind = Fs1Roll::Blank; // Blank = no feature coin in the tower
+  int slot = -1;                 // cell index from the bottom
+  int rolledMult = 0;            // Multiplier face value, else 0
+};
+
 struct TowerState {
   std::array<std::vector<Coin>, COLS> towers{};
+  /** Slot of towers[c][i], from the bottom. Empty means dense 0..size-1. */
+  std::array<std::vector<int>, COLS> coinSlots{};
+  std::array<Fs1LandedFeature, COLS> landedFeature{};
   std::array<int, COLS> spinsLeft{};
   std::array<bool, COLS> dead{};
   std::array<bool, COLS> pendingCollector{};
@@ -109,6 +126,8 @@ inline TowerState makeFreshTowers(const Config& cfg) {
     t.spinsLeft[static_cast<size_t>(c)] = spins;
     t.dead[static_cast<size_t>(c)] = false;
     t.pendingCollector[static_cast<size_t>(c)] = false;
+    t.landedFeature[static_cast<size_t>(c)] = Fs1LandedFeature{};
+    t.coinSlots[static_cast<size_t>(c)].clear();
     t.specialLandCounts[static_cast<size_t>(c)] = Fs1SpecialCounts{};
   }
   return t;
@@ -237,16 +256,96 @@ inline std::vector<CarryCoin> extractCarryCoins(const Board& g) {
   return out;
 }
 
+/** Direct test pushes leave coinSlots empty; treat those coins as dense from the bottom. */
+inline void syncCoinSlots(TowerState& t, int c) {
+  if (c < 0 || c >= COLS) return;
+  auto& coins = t.towers[static_cast<size_t>(c)];
+  auto& slots = t.coinSlots[static_cast<size_t>(c)];
+  if (slots.size() == coins.size()) return;
+  slots.resize(coins.size());
+  for (size_t i = 0; i < coins.size(); ++i) slots[i] = static_cast<int>(i);
+}
+
+inline bool towerSlotOccupied(TowerState& t, int c, int slot) {
+  syncCoinSlots(t, c);
+  const auto& feat = t.landedFeature[static_cast<size_t>(c)];
+  if (feat.kind != Fs1Roll::Blank && feat.slot == slot) return true;
+  for (int s : t.coinSlots[static_cast<size_t>(c)])
+    if (s == slot) return true;
+  return false;
+}
+
+inline int towerOccupiedCount(TowerState& t, int c) {
+  if (c < 0 || c >= COLS) return 0;
+  syncCoinSlots(t, c);
+  int n = static_cast<int>(t.towers[static_cast<size_t>(c)].size());
+  if (t.landedFeature[static_cast<size_t>(c)].kind != Fs1Roll::Blank) ++n;
+  return n;
+}
+
+inline bool towerHasEmptyCell(TowerState& t, int c) {
+  return towerOccupiedCount(t, c) < towerCapacity(c);
+}
+
+inline int lowestEmptyTowerSlot(TowerState& t, int c) {
+  if (c < 0 || c >= COLS) return -1;
+  const int cap = towerCapacity(c);
+  for (int slot = 0; slot < cap; ++slot)
+    if (!towerSlotOccupied(t, c, slot)) return slot;
+  return -1;
+}
+
+inline bool placeCoinOnReel(TowerState& t, int c, const Coin& coin) {
+  const int slot = lowestEmptyTowerSlot(t, c);
+  if (slot < 0) return false;
+  auto& coins = t.towers[static_cast<size_t>(c)];
+  auto& slots = t.coinSlots[static_cast<size_t>(c)];
+  size_t at = slots.size();
+  for (size_t i = 0; i < slots.size(); ++i) {
+    if (slots[i] > slot) {
+      at = i;
+      break;
+    }
+  }
+  coins.insert(coins.begin() + static_cast<std::ptrdiff_t>(at), coin);
+  slots.insert(slots.begin() + static_cast<std::ptrdiff_t>(at), slot);
+  return true;
+}
+
+inline bool placeFeatureOnReel(TowerState& t, int c, Fs1Roll kind, int rolledMult) {
+  const int slot = lowestEmptyTowerSlot(t, c);
+  if (slot < 0) return false;
+  Fs1LandedFeature feat;
+  feat.kind = kind;
+  feat.slot = slot;
+  feat.rolledMult = rolledMult;
+  t.landedFeature[static_cast<size_t>(c)] = feat;
+  return true;
+}
+
+/** Next spin of this reel: the previous feature coin disappears. */
+inline void clearLandedFeature(TowerState& t, int c) {
+  if (c < 0 || c >= COLS) return;
+  const size_t ci = static_cast<size_t>(c);
+  if (t.landedFeature[ci].kind == Fs1Roll::Collector)
+    t.pendingCollector[ci] = false;
+  t.landedFeature[ci] = Fs1LandedFeature{};
+}
+
+/** Coins from the bottom slot upward (replicator source order). */
+inline std::vector<Coin> coinsBottomUp(TowerState& t, int c) {
+  syncCoinSlots(t, c);
+  return t.towers[static_cast<size_t>(c)];
+}
+
 /** Seed towers from carry — same reel, lowest empty slot, values unchanged. */
 inline void seedTowersFromCarry(TowerState& t, const std::vector<CarryCoin>& carry) {
   for (const CarryCoin& cc : carry) {
     if (cc.col < 0 || cc.col >= COLS) continue;
-    auto& tower = t.towers[static_cast<size_t>(cc.col)];
-    if (static_cast<int>(tower.size()) >= towerCapacity(cc.col)) continue;
     Coin coin;
     coin.value = cc.value; // unchanged from base
     coin.hits = cc.hits;
-    tower.push_back(coin);
+    placeCoinOnReel(t, cc.col, coin);
   }
 }
 
@@ -263,8 +362,12 @@ inline double towerSumX(const std::vector<Coin>& tower) {
 }
 
 inline void forfeitTowerCoins(TowerState& t) {
-  for (int c = 0; c < COLS; ++c)
+  for (int c = 0; c < COLS; ++c) {
     t.towers[static_cast<size_t>(c)].clear();
+    t.coinSlots[static_cast<size_t>(c)].clear();
+    t.landedFeature[static_cast<size_t>(c)] = Fs1LandedFeature{};
+    t.pendingCollector[static_cast<size_t>(c)] = false;
+  }
 }
 
 /**
@@ -439,8 +542,10 @@ inline Fs1Roll pickFs1NonCoinRoll(Rng& rng, const Config& cfg, int col,
 
 /**
  * One live-reel fs1 outcome (coin-first):
- *   Bernoulli featureLandRate(…, bankedWinX) → Coin (or Collector if tower full);
+ *   Bernoulli featureLandRate(…, bankedWinX) → Coin when an empty cell exists;
  *   else pickFs1NonCoinRoll (sequential specials).
+ *   No empty cell → Blank. A coin or feature cannot land, and a full reel
+ *   does not turn the coin check into a Collector.
  */
 inline Fs1Roll pickFs1StepRoll(Rng& rng, const Config& cfg, int col,
                                int coinsOnReel, int spinsLeft, bool towerEmpty,
@@ -451,9 +556,11 @@ inline Fs1Roll pickFs1StepRoll(Rng& rng, const Config& cfg, int col,
   const bool normal = spinsLeft <= 1;
   const double rate = featureLandRate(cfg, col, coinsOnReel, normal, bankedWinX);
   if (rng.chance(rate))
-    return towerFull ? Fs1Roll::Collector : Fs1Roll::Coin;
-  return pickFs1NonCoinRoll(rng, cfg, col, towerEmpty, anyDeadReel, counts,
-                            multEligible);
+    return towerFull ? Fs1Roll::Blank : Fs1Roll::Coin;
+  const Fs1Roll special = pickFs1NonCoinRoll(
+      rng, cfg, col, towerEmpty, anyDeadReel, counts, multEligible);
+  if (towerFull && special != Fs1Roll::Blank) return Fs1Roll::Blank;
+  return special;
 }
 
 /** Convenience for tests: empty counts, mult eligible unless tower empty. */
@@ -497,6 +604,7 @@ inline double payAndEmptyTower(TowerState& t, int c, int& towersCashed) {
   if (tower.empty()) return 0.0;
   const double x = towerSumX(tower);
   tower.clear();
+  t.coinSlots[static_cast<size_t>(c)].clear();
   t.pendingCollector[static_cast<size_t>(c)] = false;
   ++towersCashed;
   return x;
@@ -560,10 +668,13 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
     const size_t ci = static_cast<size_t>(c);
     if (t.dead[ci]) continue;
 
+    // Previous feature coin disappears with this reel's next spin, then the reel rolls.
+    clearLandedFeature(t, c);
+
     auto& tower = t.towers[ci];
     const int coinsOnReel = static_cast<int>(tower.size());
     const bool towerEmpty = coinsOnReel == 0;
-    const bool towerFull = coinsOnReel >= towerCapacity(c);
+    const bool towerFull = !towerHasEmptyCell(t, c);
     // Heart gate uses deaths as of this reel's roll (earlier same-step deaths count).
     const bool anyDead = anyFs1ReelDead(t);
     const Fs1SpecialCounts counts = fs1SpecialCountsOnReel(t, c);
@@ -577,8 +688,7 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
         rng, cfg, c, coinsOnReel, t.spinsLeft[ci], towerEmpty, towerFull, paidX,
         anyDead, counts, multEligible);
     if (trace) trace->noteRoll(c, static_cast<int>(roll));
-    // Land history uses pre-roll counts above; increment after resolve outcome.
-    // Coin-on-full → Collector counts as a Collector land (not Coin).
+    // Land history uses pre-roll counts above; increment only what actually landed.
     noteFs1SpecialLand(t, c, roll);
 
     bool resetCounter = false;
@@ -586,16 +696,18 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
 
     switch (roll) {
       case Fs1Roll::Coin: {
-        if (static_cast<int>(tower.size()) < towerCapacity(c)) {
-          Coin co;
-          co.value = pickFs1CoinValue(rng, cfg, c);
-          co.hits = 0;
-          tower.push_back(co);
-        }
-        resetCounter = true;
+        Coin co;
+        co.value = pickFs1CoinValue(rng, cfg, c);
+        co.hits = 0;
+        if (placeCoinOnReel(t, c, co)) resetCounter = true;
+        else decrementOnBlank = true;
         break;
       }
       case Fs1Roll::Collector: {
+        if (!placeFeatureOnReel(t, c, Fs1Roll::Collector, 0)) {
+          decrementOnBlank = true;
+          break;
+        }
         if (tower.empty()) {
           t.pendingCollector[ci] = true;
         } else {
@@ -607,25 +719,29 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
         break;
       }
       case Fs1Roll::Replicator: {
-        // Counter unchanged (card). Needs a coin; empty already converted/zeroed.
+        if (!placeFeatureOnReel(t, c, Fs1Roll::Replicator, 0)) {
+          decrementOnBlank = true;
+          break;
+        }
+        // Needs a coin; empty already gated. Copies land on empty cells only.
         if (!tower.empty()) {
-          const int n = 1 + rng.nextInt(static_cast<int>(tower.size())); // 1..all
-          std::vector<Coin> bottom;
-          bottom.reserve(static_cast<size_t>(n));
-          for (int i = 0; i < n; ++i) bottom.push_back(tower[static_cast<size_t>(i)]);
+          const std::vector<Coin> src = coinsBottomUp(t, c);
+          const int n = 1 + rng.nextInt(static_cast<int>(src.size())); // 1..all
           for (int o = 0; o < COLS; ++o) {
             if (o == c) continue;
-            auto& dst = t.towers[static_cast<size_t>(o)];
-            for (const Coin& co : bottom) {
-              if (static_cast<int>(dst.size()) >= towerCapacity(o)) break;
-              dst.push_back(co); // clone by value
+            for (int i = 0; i < n; ++i) {
+              if (!placeCoinOnReel(t, o, src[static_cast<size_t>(i)])) break;
             }
           }
         }
-        // counter unchanged
+        resetCounter = true;
         break;
       }
       case Fs1Roll::Heart: {
+        if (!placeFeatureOnReel(t, c, Fs1Roll::Heart, 0)) {
+          decrementOnBlank = true;
+          break;
+        }
         std::vector<int> candidates;
         for (int o = 0; o < COLS; ++o) {
           if (o == c) continue;
@@ -643,16 +759,21 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
         break;
       }
       case Fs1Roll::Mult: {
-        // Eligible first — skip value + target draws when nothing can boost.
-        // When eligible: same order as before (mult value, then uniform target).
+        // Land on an empty cell first, then boost one eligible coin.
+        // Value + target draws only when a coin can still be boosted.
+        if (!placeFeatureOnReel(t, c, Fs1Roll::Mult, 0)) {
+          decrementOnBlank = true;
+          break;
+        }
         std::vector<Coin*> eligible;
         for (Coin& co : tower)
           if (co.hits < maxHits) eligible.push_back(&co);
         if (!eligible.empty()) {
-          const int mult = pickFs1MultValue(rng, cfg, c);
+          const int rolled = pickFs1MultValue(rng, cfg, c);
           Coin* coin = rng.pick(eligible);
-          coin->value = round2(coin->value * static_cast<double>(mult));
+          coin->value = round2(coin->value * static_cast<double>(rolled));
           coin->hits++;
+          t.landedFeature[ci].rolledMult = rolled;
         }
         resetCounter = true;
         break;
@@ -666,7 +787,6 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
     if (resetCounter) {
       t.spinsLeft[ci] = startSpins;
     } else if (decrementOnBlank) {
-      // Blank only — Replicator leaves counter unchanged.
       --t.spinsLeft[ci];
     }
 
