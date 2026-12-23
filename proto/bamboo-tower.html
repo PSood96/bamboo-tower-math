@@ -564,11 +564,17 @@ table.stab td.avg{color:var(--amber)}
           <button class="ghost" id="autoBtn" type="button">AUTO</button>
         </div>
         <div class="sim-runs" id="simRunsProto">
+          <select id="simAction" aria-label="Simulation action">
+            <option value="main" selected>Main</option>
+            <option value="bb1">BB1 · 75×</option>
+            <option value="bb3">BB3 · 300×</option>
+          </select>
           <button class="ghost" id="run1k" type="button">1K</button>
           <button class="ghost" id="run5k" type="button">5K</button>
           <button class="ghost" id="run10k" type="button">10K</button>
           <button class="ghost" id="run100k" type="button">100K</button>
         </div>
+        <div class="sim-result" id="simActionResult">Choose Main, BB1, or BB3, then run a simulation.</div>
       </div>
     </div>
   </div>
@@ -751,8 +757,8 @@ function freshSession(){
     baseSpins:0, naturalBonuses:0, lineHits:0, collectHits:0, overallHits:0,
     lineWon:0, respinWon:0, lastWin:0, lastBonus:0, hiBase:0, hiBonus:0,
     autoLeft:0, spinLineWin:0, spinCollectWin:0, spinBet:1, spinStake:1,
-    bb1Buys:0, bb1Hits:0, bb1Won:0,
-    bb3Buys:0, bb3Hits:0, bb3Won:0,
+    bb1Buys:0, bb1Hits:0, bb1Won:0, bb1Wagered:0,
+    bb3Buys:0, bb3Hits:0, bb3Won:0, bb3Wagered:0,
     fs1Hits:0, collectTrig:0, coinRespinTrig:0, cashFallTrig:0,
     sumX:0, sumX2:0, sumBaseX:0, sumBaseX2:0, sumLineX:0, sumLineX2:0,
     sumCollectX:0, sumCollectX2:0, sumFeatX:0, sumFeatX2:0, sumBb1X:0, sumBb1X2:0,
@@ -2783,8 +2789,8 @@ function updateSessionUI(){
   set('ssRtpBase', sess.wagered? ((sess.lineWon/sess.wagered)*100).toFixed(1)+'%' : '—');
   set('ssRtpRespin', sess.wagered? ((sess.respinWon/sess.wagered)*100).toFixed(1)+'%' : '—');
   set('ssRtpBonus', sess.wagered? ((sess.bonusWin/sess.wagered)*100).toFixed(1)+'%' : '—');
-  set('ssRtpBb1', sess.wagered? (((sess.bb1Won||0)/sess.wagered)*100).toFixed(1)+'%' : '—');
-  set('ssRtpBb3', sess.wagered? (((sess.bb3Won||0)/sess.wagered)*100).toFixed(1)+'%' : '—');
+  set('ssRtpBb1', sess.bb1Wagered? (((sess.bb1Won||0)/sess.bb1Wagered)*100).toFixed(1)+'%' : '—');
+  set('ssRtpBb3', sess.bb3Wagered? (((sess.bb3Won||0)/sess.bb3Wagered)*100).toFixed(1)+'%' : '—');
   set('ssMax', sess.maxWin? R2(sess.maxWin) : '—');
   set('ssHiBase', sess.hiBase? R2(sess.hiBase) : '—');
   set('ssHiBonus', sess.hiBonus? R2(sess.hiBonus) : '—');
@@ -3193,8 +3199,8 @@ function sessionStatsPack(){
     statRow('collect', sess.collectTrig||0, odds(sess.collectTrig||0), sess.collectTrig? (sess.respinWon||0)/sess.collectTrig/avgBet():0, rtp(sess.respinWon||0)),
     statRow('fs1', sess.cashFallTrig||0, odds(sess.cashFallTrig||0), sess.cashFallTrig? featureWon/sess.cashFallTrig/avgBet():0, rtp(featureWon)),
     statRow('cashfall', sess.cashFallTrig||0, odds(sess.cashFallTrig||0), sess.cashFallTrig? featureWon/sess.cashFallTrig/avgBet():0, rtp(featureWon)),
-    statRow('bb1', sess.bb1Buys||0, odds(sess.bb1Buys||0), sess.bb1Buys? bb1Won/sess.bb1Buys/avgStakeBb1():0, rtp(bb1Won)),
-    statRow('bb3', sess.bb3Buys||0, odds(sess.bb3Buys||0), sess.bb3Buys? bb3Won/sess.bb3Buys/avgStakeBb3():0, rtp(bb3Won)),
+    statRow('bb1', sess.bb1Buys||0, odds(sess.bb1Buys||0), sess.bb1Buys? bb1Won/sess.bb1Buys/avgStakeBb1():0, sess.bb1Wagered? 100*bb1Won/sess.bb1Wagered:0),
+    statRow('bb3', sess.bb3Buys||0, odds(sess.bb3Buys||0), sess.bb3Buys? bb3Won/sess.bb3Buys/avgStakeBb3():0, sess.bb3Wagered? 100*bb3Won/sess.bb3Wagered:0),
     statRow('coin_respin', sess.coinRespinTrig||0, odds(sess.coinRespinTrig||0), sess.coinRespinTrig? (sess.respinWon||0)/sess.coinRespinTrig/avgBet():0, rtp(sess.respinWon||0)),
   ];
   const boards=sess.baseBoards||0;
@@ -3580,7 +3586,7 @@ function renderStatsTab(){
     go.onclick=()=>{
       const modeEl=document.getElementById('simMode');
       const nEl=document.getElementById('simN');
-      if(modeEl) browserSimMode=(modeEl.value==='bb1'||modeEl.value==='bb3')?modeEl.value:'main';
+      if(modeEl) setSimAction((modeEl.value==='bb1'||modeEl.value==='bb3')?modeEl.value:'main');
       if(nEl) simCountSel=nEl.value;
       runVisualSim(+(nEl?nEl.value:simCountSel), browserSimMode);
     };
@@ -3616,7 +3622,7 @@ function renderStatsTab(){
   const reload=document.getElementById('statsReload');
   if(reload) reload.onclick=()=>{ liveSimStats=null; renderStatsTab(); };
   const modeEl=document.getElementById('simMode');
-  if(modeEl) modeEl.onchange=()=>{ browserSimMode=(modeEl.value==='bb1'||modeEl.value==='bb3')?modeEl.value:'main'; };
+  if(modeEl) modeEl.onchange=()=>{ setSimAction((modeEl.value==='bb1'||modeEl.value==='bb3')?modeEl.value:'main'); };
 }
 
 function tryFetchResults(){
@@ -3705,6 +3711,7 @@ function recordSimBb1(round){
   sess.spinBet=bet;
   sess.spinStake=stake;
   sess.bb1Buys=(sess.bb1Buys||0)+1;
+  sess.bb1Wagered=(sess.bb1Wagered||0)+stake;
   sess.bb1Won=(sess.bb1Won||0)+credits;
   if(credits>0) sess.bb1Hits=(sess.bb1Hits||0)+1;
   sess.won+=credits;
@@ -3728,6 +3735,7 @@ function recordSimBb3(round){
   sess.spinBet=bet;
   sess.spinStake=stake;
   sess.bb3Buys=(sess.bb3Buys||0)+1;
+  sess.bb3Wagered=(sess.bb3Wagered||0)+stake;
   sess.bb3Won=(sess.bb3Won||0)+credits;
   if(credits>0) sess.bb3Hits=(sess.bb3Hits||0)+1;
   sess.won+=credits;
@@ -3924,6 +3932,7 @@ function simMainRound(){
 function simBb1Round(){
   applyLiveFs1Pack('bb1');
   const carry=simCarryLikeBaseFs1Entry();
+  if(carry.length!==HELD_BONUS_TRIGGER) throw new Error('bamboo-tower: BB1 sim entry is not 6 coins');
   const featX=simPlayFs1(carry, MAX_WIN_X);
   restoreLiveFs1Pack();
   return {lineX:0, collectX:0, featX, totalX:featX, carry:carry.length};
@@ -3932,9 +3941,29 @@ function simBb1Round(){
 function simBb3Round(){
   applyLiveFs1Pack('bb3');
   const carry=simCarryLikeBaseFs1Entry();
+  if(carry.length!==HELD_BONUS_TRIGGER) throw new Error('bamboo-tower: BB3 sim entry is not 6 coins');
   const featX=simPlayFs1(carry, MAX_WIN_X);
   restoreLiveFs1Pack();
   return {lineX:0, collectX:0, featX, totalX:featX, carry:carry.length};
+}
+
+function setSimAction(mode){
+  browserSimMode=(mode==='bb1'||mode==='bb3')?mode:'main';
+  const actionEl=document.getElementById('simAction');
+  if(actionEl && actionEl.value!==browserSimMode) actionEl.value=browserSimMode;
+  const modeEl=document.getElementById('simMode');
+  if(modeEl && modeEl.value!==browserSimMode) modeEl.value=browserSimMode;
+}
+
+function simActionStakeX(mode){
+  if(mode==='bb1') return BB1_COST_X;
+  if(mode==='bb3') return BB3_COST_X;
+  return 1;
+}
+
+function showSimActionResult(text){
+  const el=document.getElementById('simActionResult');
+  if(el) el.textContent=text;
 }
 
 function runVisualSim(n, mode){
@@ -3947,13 +3976,18 @@ function runVisualSim(n, mode){
   if(browserSimRunning || busy || inBonus || inBaseRespin) return;
   browserSimRunning=true;
   window.__lastSim=null;
+  setSimAction(simMode);
   setSimProgress('0%');
   const savedVals=cellCoinVal;
   const savedBoard=board;
   const chunk=(simMode==='bb1'||simMode==='bb3') ? 40 : 120;
   let i=0;
   const t0=Date.now();
-  log('<b>Bulk '+n+'</b> · '+simLabel);
+  const runWagered0=sess.wagered;
+  const runWon0=sess.won;
+  const stakeX=simActionStakeX(simMode);
+  showSimActionResult('Running '+n+' '+simLabel+' · stake '+stakeX+'× bet');
+  log('<b>Bulk '+n+'</b> · '+simLabel+' · stake '+stakeX+'×');
   function finish(err){
     browserSimRunning=false;
     cellCoinVal=savedVals;
@@ -3964,12 +3998,18 @@ function runVisualSim(n, mode){
     if(err){
       const msg='Sim failed: '+(err && err.message ? err.message : err);
       window.__lastSim={ok:false, error:msg, mode:simMode, spins:i, sessionSpins:sess.spins};
+      showSimActionResult(msg);
       log('<b>Sim failed</b> '+msg);
       return;
     }
+    const runWagered=sess.wagered-runWagered0;
+    const runWon=sess.won-runWon0;
+    const runRtp=runWagered? (runWon/runWagered*100) : 0;
     const rtp=sess.wagered? (sess.won/sess.wagered*100) : 0;
-    window.__lastSim={ok:true, mode:simMode, spins:n, sessionSpins:sess.spins, sessionRtp:rtp, sessionWagered:sess.wagered, sessionWon:sess.won};
-    log('<b>Done</b> '+n+' '+simLabel+' in '+((Date.now()-t0)/1000).toFixed(2)+'s · session RTP '+rtp.toFixed(2)+'% · spins '+sess.spins);
+    const resultText=simLabel+' · '+n+' rounds · stake '+stakeX+'× bet · wagered '+R2(runWagered)+' · won '+R2(runWon)+' · RTP '+runRtp.toFixed(2)+'%';
+    window.__lastSim={ok:true, mode:simMode, spins:n, stakeX, runWagered, runWon, runRtp, sessionSpins:sess.spins, sessionRtp:rtp, sessionWagered:sess.wagered, sessionWon:sess.won, resultText};
+    showSimActionResult(resultText);
+    log('<b>Done</b> '+resultText+' · '+((Date.now()-t0)/1000).toFixed(2)+'s');
   }
   function step(){
     try{
@@ -4022,8 +4062,8 @@ async function buyFs1(mode){
   busy=true; document.getElementById('spin').disabled=true;
   balance-=cost;
   sess.spins++; sess.wagered+=cost;
-  if(isBb3) sess.bb3Buys=(sess.bb3Buys||0)+1;
-  else sess.bb1Buys=(sess.bb1Buys||0)+1;
+  if(isBb3){ sess.bb3Buys=(sess.bb3Buys||0)+1; sess.bb3Wagered=(sess.bb3Wagered||0)+cost; }
+  else { sess.bb1Buys=(sess.bb1Buys||0)+1; sess.bb1Wagered=(sess.bb1Wagered||0)+cost; }
   if(!sess.startedAt) sess.startedAt=Date.now();
   sess.modes[isBb3?'bb3':'bb1']=true;
   sess.spinBet=bet; sess.spinStake=cost; sess.spinCollectWin=0;
@@ -4067,11 +4107,12 @@ document.querySelectorAll('#simsBox button, #simRunsProto button').forEach(btn=>
   btn.onclick=()=>{
     const n = +(btn.dataset.n || btn.id.replace('run','').replace('k','000').replace('5','5'));
     const map={run1k:1000,run5k:5000,run10k:10000,run100k:100000};
-    const modeEl=document.getElementById('simMode');
-    if(modeEl) browserSimMode=(modeEl.value==='bb1'||modeEl.value==='bb3')?modeEl.value:'main';
+    const actionEl=document.getElementById('simAction');
+    setSimAction(actionEl?actionEl.value:browserSimMode);
     runVisualSim(map[btn.id] || n || 1000, browserSimMode);
   };
 });
+document.getElementById('simAction').onchange=()=>{ setSimAction(document.getElementById('simAction').value); };
 document.addEventListener('keydown',e=>{
   if(e.code==='Space' && document.getElementById('paneGame').classList.contains('on')){
     e.preventDefault(); if(!busy) doSpin();
