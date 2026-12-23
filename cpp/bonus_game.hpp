@@ -18,7 +18,9 @@
  *     empty tower slots (bottom-up stack). Values + mult hits unchanged.
  *   - Per-reel 3-spin counters (Config::bonusReelSpins).
  *   - Per-step: live reels roll L→R; armed collectors (live); full-tower pays
- *     on **every** reel (live or dead) that is full.
+ *     only on an **active** reel. A full dead reel stays full and uncollected
+ *     until a Heart revives that same reel; the same-step full-tower pass then
+ *     collects it because the reel is live again.
  *   - Per live reel step (coin-first):
  *       1) Bernoulli coin-land via featureLandRate(col, coinsOnThatReel,
  *          normal=spinsLeft<=1, bankedWinX) — while banked pays (×bet) are
@@ -37,8 +39,9 @@
  *   - BB1 entry carry: collector + exactly 6 coin positions/values only
  *     (no coinCount draw, no reelset/EM fills) — see
  *     makeFs1EntryCarryLikeBaseTrigger.
- *   - After carry seed, before first spin: any already-full tower pays L→R
- *     (same full-tower payout as Step C); banked paidX includes it.
+ *   - After carry seed, before first spin: any already-full **active** tower
+ *     pays L→R (same full-tower payout as Step C); banked paidX includes it.
+ *     Entry reels start live, so every full entry tower still pays.
  */
 
 #include "config.hpp"
@@ -505,7 +508,16 @@ inline bool towerIsFull(const TowerState& t, int c) {
          towerCapacity(c);
 }
 
-/** True if any reel (live or dead) is at capacity — must never hold after a pay pass. */
+/** True if any live reel is at capacity. A full dead reel is allowed. */
+inline bool anyFullLiveTower(const TowerState& t) {
+  for (int c = 0; c < COLS; ++c) {
+    if (t.dead[static_cast<size_t>(c)]) continue;
+    if (towerIsFull(t, c)) return true;
+  }
+  return false;
+}
+
+/** True if any reel (live or dead) is at capacity. */
 inline bool anyFullTower(const TowerState& t) {
   for (int c = 0; c < COLS; ++c)
     if (towerIsFull(t, c)) return true;
@@ -513,12 +525,13 @@ inline bool anyFullTower(const TowerState& t) {
 }
 
 /**
- * Full-tower collect for every reel at capacity, live or dead (L→R).
- * Dead reels stay dead and empty after pay. Counts into paidX / low-win bank.
+ * Full-tower collect for every active reel at capacity (L→R).
+ * A full dead reel stays full and uncollected. Counts into paidX / low-win bank.
  */
 inline void payAllFullTowers(TowerState& t, double& paidX, int& towersCashed,
                              Fs1BonusTrace* trace = nullptr) {
   for (int c = 0; c < COLS; ++c) {
+    if (t.dead[static_cast<size_t>(c)]) continue;
     if (!towerIsFull(t, c)) continue;
     const double x = payAndEmptyTower(t, c, towersCashed);
     if (trace) trace->noteWin(c, x);
@@ -527,9 +540,9 @@ inline void payAllFullTowers(TowerState& t, double& paidX, int& towersCashed,
 }
 
 inline void requireNoFullTower(const TowerState& t, const char* where) {
-  if (!anyFullTower(t)) return;
-  throw std::logic_error(std::string("bamboo-tower: full tower left uncollected after ") +
-                         where);
+  if (!anyFullLiveTower(t)) return;
+  throw std::logic_error(
+      std::string("bamboo-tower: full live tower left uncollected after ") + where);
 }
 
 /**
@@ -672,15 +685,16 @@ inline void fs1Step(Rng& rng, const Config& cfg, TowerState& t, double& paidX,
     t.spinsLeft[ci] = startSpins;
   }
 
-  // 4. Full towers pay on every reel (live or dead) — Replicator can fill dead
-  // towers; they must not wait for Heart. Dead reels stay dead and empty.
+  // 4. Full towers pay only on active reels. A Replicator may fill a dead
+  // reel; that reel stays full until a Heart revives it. If Heart revived a
+  // full reel earlier in this step, the reel is live now and this pass pays it.
   payAllFullTowers(t, paidX, towersCashed, trace);
   requireNoFullTower(t, "fs1Step");
 }
 
 /**
- * After carry seed, before the first spin step: any already-full tower pays
- * and empties (live or dead — same as mid-bonus full-tower pass), L→R.
+ * After carry seed, before the first spin step: any already-full active tower
+ * pays and empties (same as the mid-bonus full-tower pass), L→R.
  * Counts into paidX / low-win banked total. Spin counters stay at start.
  */
 inline void payFullTowersAtFs1Entry(TowerState& t, double& paidX,

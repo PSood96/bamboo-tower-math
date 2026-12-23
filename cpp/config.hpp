@@ -322,8 +322,8 @@ inline const std::vector<int>& MULT_VALUES_FS3() {
  */
 inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 420.0}, {0.5, 420.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
-    {5.0, 200.0}, {8.0, 50.0}, {15.0, 50.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
+    {0.2, 300.0}, {0.5, 300.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
+    {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
 }
@@ -334,15 +334,15 @@ inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
  */
 inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 420.0}, {0.5, 420.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
-    {5.0, 200.0}, {8.0, 50.0}, {15.0, 50.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
+    {0.2, 300.0}, {0.5, 300.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
+    {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
 }
 inline const std::vector<std::pair<double, double>>& FS3_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 45.0}, {0.5, 48.0}, {1.0, 75.0}, {2.0, 200.0}, {3.0, 200.0},
-    {5.0, 200.0}, {8.0, 200.0}, {15.0, 50.0}, {25.0, 40.0}, {50.0, 20.0}, {75.0, 10.0}, {100.0, 5.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
+    {0.2, 20.0}, {0.5, 30.0}, {1.0, 75.0}, {2.0, 200.0}, {3.0, 200.0},
+    {5.0, 200.0}, {8.0, 200.0}, {15.0, 162.0}, {25.0, 40.0}, {50.0, 20.0}, {75.0, 10.0}, {100.0, 5.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
 }
@@ -572,7 +572,7 @@ inline std::array<double, 7> BASE_COIN_COUNT_W() {
 }
 
 inline std::array<double, 4> MAIN_RESPIN_COIN_COUNT_W() {
-  return {{63.0, 100.0, 50.0, 40.0}};
+  return {{72.0, 100.0, 50.0, 40.0}};
 }
 
 inline Fs1ScalarByReel MAIN_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
@@ -598,7 +598,7 @@ inline Fs1MultByReel MAIN_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(
 // 4. RESPIN
 // =============================================================================
 // Isolated Coin Respin still plays a base round. Own copies of the Main tables
-// so this mode can diverge later. Live values currently match Main.
+// so this mode can diverge later. 
 
 inline constexpr double RESPIN_P_COLLECTOR = 0.02;
 
@@ -607,7 +607,7 @@ inline std::array<double, 7> RESPIN_BASE_COIN_COUNT_W() {
 }
 
 inline std::array<double, 4> RESPIN_COIN_COUNT_W() {
-  return {{63.0, 100.0, 50.0, 40.0}};
+  return {{72.0, 100.0, 50.0, 40.0}};
 }
 
 /** Alias — respin new-coin cash uses the same authored table as base. */

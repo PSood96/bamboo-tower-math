@@ -779,8 +779,8 @@ static void test_bb1_entry_skips_filler_draws() {
         "BB1 entry RNG stream is shorter than full base board gen");
 }
 
-/** Dead (or live) full towers pay immediately — do not wait for Heart. */
-static void test_fs1_dead_full_tower_pays_without_heart() {
+/** A full dead tower does not collect. The live-full invariant allows it. */
+static void test_fs1_dead_full_tower_stays_uncollected() {
   TowerState t = makeFreshTowers(Config::defaults());
   t.dead[1] = true;
   for (int i = 0; i < TOWER_H[1]; ++i) {
@@ -792,16 +792,17 @@ static void test_fs1_dead_full_tower_pays_without_heart() {
   double paidX = 0.0;
   int cashed = 0;
   payAllFullTowers(t, paidX, cashed);
-  CHECK(cashed == 1, "dead full tower cashed once");
-  CHECK(std::abs(paidX - 1.5 * TOWER_H[1]) < 1e-9, "dead full pay equals tower sum");
-  CHECK(t.towers[1].empty(), "dead reel emptied after collect");
-  CHECK(t.dead[1], "dead reel stays dead after collect");
-  CHECK(!anyFullTower(t), "no full tower remains");
+  CHECK(cashed == 0, "dead full tower is not cashed");
+  CHECK(paidX == 0.0, "dead full tower pays nothing");
+  CHECK(towerIsFull(t, 1), "dead reel stays full");
+  CHECK(t.dead[1], "dead reel stays dead");
+  CHECK(anyFullTower(t), "full dead tower is still full");
+  CHECK(!anyFullLiveTower(t), "no full live tower");
   requireNoFullTower(t, "dead-full unit test");
 }
 
-/** Replicator can fill a dead tower; end-of-step full pass must collect it. */
-static void test_fs1_replicator_fills_dead_tower_collects() {
+/** Replicator can fill a dead tower; that reel must not collect while dead. */
+static void test_fs1_replicator_fills_dead_tower_does_not_collect() {
   Config cfg = Config::defaults();
   cfg.fs1LowWinThreshold = 0.0; // brackets only (forced 0 below)
   for (auto& table : cfg.fs1CoinLandRateW)
@@ -818,23 +819,67 @@ static void test_fs1_replicator_fills_dead_tower_collects() {
   src.value = 2.0;
   t.towers[0].push_back(src);
   // Dead reel 1: one short of full — one copy fills it.
+  // Other reels stay dead so they cannot Replicate onward and fill a live tower.
   t.dead[1] = true;
+  t.dead[2] = true;
+  t.dead[3] = true;
+  t.dead[4] = true;
   for (int i = 0; i < TOWER_H[1] - 1; ++i) {
     Coin co;
     co.value = 1.0;
     t.towers[1].push_back(co);
   }
-  const double expect =
-      1.0 * static_cast<double>(TOWER_H[1] - 1) + 2.0; // copies bottom coin
   double paidX = 0.0;
   int cashed = 0;
   Rng rng(2);
   fs1Step(rng, cfg, t, paidX, cashed);
-  CHECK(cashed >= 1, "replicator-filled dead tower cashed");
-  CHECK(paidX + 1e-9 >= expect, "pay includes dead-tower sum after fill");
-  CHECK(t.towers[1].empty(), "dead reel empty after full collect");
+  CHECK(cashed == 0, "replicator-filled dead tower is not cashed");
+  CHECK(paidX == 0.0, "dead fill does not pay");
+  CHECK(towerIsFull(t, 1), "dead reel stays full after Replicator fill");
   CHECK(t.dead[1], "dead reel remains dead");
-  CHECK(!anyFullTower(t), "invariant: no full tower after step");
+  CHECK(!anyFullLiveTower(t), "invariant: no full live tower after step");
+  requireNoFullTower(t, "replicator dead fill");
+}
+
+/**
+ * Heart revive of a full dead reel makes it active. The same-step full-tower
+ * pass then collects it. The pay is not at the revive instant.
+ */
+static void test_fs1_heart_revive_full_dead_tower_collects() {
+  Config cfg = Config::defaults();
+  cfg.fs1LowWinThreshold = 0.0;
+  for (auto& table : cfg.fs1CoinLandRateW)
+    for (auto& b : table) {
+      b.rateNormal = 0.0;
+      b.rateReduced = 0.0;
+    }
+  zeroAllFs1SpecialRates(cfg);
+  setFs1SpecialRate(cfg.fs1HeartLandRateW, 1.0); // Heart only
+
+  TowerState t = makeFreshTowers(cfg);
+  // Landing reel needs a coin so Heart is not skipped as an empty tower.
+  Coin seed;
+  seed.value = 1.0;
+  t.towers[0].push_back(seed);
+  // Only dead reel, and it is full, so Heart must revive this reel.
+  t.dead[1] = true;
+  t.spinsLeft[1] = 0;
+  for (int i = 0; i < TOWER_H[1]; ++i) {
+    Coin co;
+    co.value = 1.5;
+    t.towers[1].push_back(co);
+  }
+  const double expect = 1.5 * static_cast<double>(TOWER_H[1]);
+  double paidX = 0.0;
+  int cashed = 0;
+  Rng rng(3);
+  fs1Step(rng, cfg, t, paidX, cashed);
+  CHECK(cashed == 1, "revived full tower cashed once");
+  CHECK(std::abs(paidX - expect) < 1e-9, "revive collect equals the full-tower sum");
+  CHECK(t.towers[1].empty(), "revived reel emptied after collect");
+  CHECK(!t.dead[1], "Heart left the revived reel active");
+  CHECK(!anyFullTower(t), "revived full tower did not stay full");
+  requireNoFullTower(t, "heart revive full dead");
 }
 
 /** After carry seed, already-full towers pay L→R before the first spin step. */
@@ -1955,8 +2000,9 @@ int main() {
   test_fs1_runs_steps_and_may_pay();
   test_bb1_entry_carry_is_exactly_six();
   test_bb1_entry_skips_filler_draws();
-  test_fs1_dead_full_tower_pays_without_heart();
-  test_fs1_replicator_fills_dead_tower_collects();
+  test_fs1_dead_full_tower_stays_uncollected();
+  test_fs1_replicator_fills_dead_tower_does_not_collect();
+  test_fs1_heart_revive_full_dead_tower_collects();
   test_fs1_entry_full_tower_pays_before_spins();
   test_fs1_heart_requires_dead_reel();
   test_fs1_sequential_special_land_rates();

@@ -2381,11 +2381,11 @@ async function startBonus(){
   await wait(400);
 
   // Entry full-tower pays (L→R) before the first spin — C++ payFullTowersAtFs1Entry.
-  // Live or dead (all live at entry); banked bonusTotal feeds the low-win layer.
+  // Active reels only (all live at entry); banked bonusTotal feeds the low-win layer.
   // Spin counters stay at 3 for all live reels.
   let entryPaid=false;
   for(let c=0;c<REELS;c++){
-    if(towers[c].length<TOWER_H[c]) continue;
+    if(reelDead[c] || towers[c].length<TOWER_H[c]) continue;
     const sum=towers[c].reduce((a,co)=>a+co.value,0);
     const pay=sum*bet;
     noteFs1Win(c, sum);
@@ -2665,27 +2665,27 @@ async function bonusStep(){
     }
   }
 
-  // Full-tower collect for every reel at capacity (live or dead). Replicator can
-  // fill a dead tower; it must pay immediately at end of step — not wait for Heart.
-  // Dead reels stay dead and empty after collect. C++ payAllFullTowers parity.
+  // Full-tower collect only on an active reel. A Replicator may fill a dead
+  // reel; that reel stays full until a Heart revives it. If Heart revived a
+  // full reel earlier in this step, the reel is live now and this pass pays it.
+  // C++ payAllFullTowers parity.
   renderReelCounters(); renderBoard(); setMeters(bonusTotal);
   const justFilled=[];
-  for(let c=0;c<REELS;c++) if(towers[c].length>=TOWER_H[c]) justFilled.push(c);
+  for(let c=0;c<REELS;c++) if(!reelDead[c] && towers[c].length>=TOWER_H[c]) justFilled.push(c);
   if(justFilled.length){
     justFilled.forEach(c=>vfxTowerPay(c,'fill'));
     await wait(500);
     for(const c of justFilled){
       const sum=towers[c].reduce((a,co)=>a+co.value,0);
       const pay=sum*bet; noteFs1Win(c, sum); bonusTotal+=pay;
-      const deadTag=reelDead[c]?' (dead reel)':'';
-      log(`Reel ${c+1}: <b>tower full</b>${deadTag} — all coins collected, ${R2(sum)}× → ${R2(pay)}.`);
+      log(`Reel ${c+1}: <b>tower full</b> — all coins collected, ${R2(sum)}× → ${R2(pay)}.`);
       towers[c]=[];
-      // pendingCollector cleared implicitly by empty tower; stay dead if dead
+      pendingCollector[c]=false;
     }
   }
   for(let c=0;c<REELS;c++){
-    if(towers[c].length>=TOWER_H[c])
-      throw new Error('bamboo-tower: full tower left uncollected after bonusStep reel '+(c+1));
+    if(!reelDead[c] && towers[c].length>=TOWER_H[c])
+      throw new Error('bamboo-tower: full live tower left uncollected after bonusStep reel '+(c+1));
   }
   renderReelCounters(); renderBoard(); setMeters(bonusTotal);
 }
@@ -2971,9 +2971,9 @@ function renderCard(){
     </div>
     <div class="bp"><h4>Worth knowing</h4>
       <ul>
-        <li>Dead reels can still receive copied coins. If a tower fills (live or dead), it pays and empties immediately — dead reels stay dead but empty.</li>
-        <li>A waiting Collector on a dead reel waits for that revive before it can pay (unless the tower fills first).</li>
-        <li>A Heart from a reel on the left can revive a reel that then also plays in the same step. Heart only revives dead reels that still hold coins.</li>
+        <li>Dead reels can still receive copied coins. A full dead reel stays full and does not collect. Collection happens only on an active reel.</li>
+        <li>A waiting Collector on a dead reel waits for that revive before it can pay. A full dead reel also waits: once a Heart revives that same reel, the tower can collect.</li>
+        <li>A Heart from a reel on the left can revive a reel that then also plays in the same step. Heart only revives dead reels that still hold coins. Reviving a full reel does not pay at the revive instant; the same step’s full-tower collect pays once the reel is active.</li>
       </ul>
     </div>
   </div>
@@ -3811,10 +3811,10 @@ function simPlayFs1(carry, capX){
     return x;
   };
   let paid=0;
-  // Entry full-tower pays before spins (live or dead) — C++ payFullTowersAtFs1Entry.
-  // No special land (not a roll).
+  // Entry full-tower pays before spins (active reels only) — C++ payFullTowersAtFs1Entry.
+  // No special land (not a roll). Entry reels start live.
   for(let c=0;c<REELS;c++){
-    if(towers[c].length>=TOWER_H[c]) paid+=payTower(c);
+    if(!dead[c] && towers[c].length>=TOWER_H[c]) paid+=payTower(c);
   }
   let steps=0;
   while(dead.some(d=>!d) && steps<100000){
@@ -3882,13 +3882,13 @@ function simPlayFs1(carry, capX){
         spinsLeft[c]=3;
       }
     }
-    // Full towers: live or dead (C++ payAllFullTowers).
+    // Full towers: active reels only (C++ payAllFullTowers).
     for(let c=0;c<REELS;c++){
-      if(towers[c].length>=TOWER_H[c]) paid+=payTower(c);
+      if(!dead[c] && towers[c].length>=TOWER_H[c]) paid+=payTower(c);
     }
     for(let c=0;c<REELS;c++){
-      if(towers[c].length>=TOWER_H[c])
-        throw new Error('bamboo-tower: full tower left uncollected after simPlayFs1 step');
+      if(!dead[c] && towers[c].length>=TOWER_H[c])
+        throw new Error('bamboo-tower: full live tower left uncollected after simPlayFs1 step');
     }
     if(capX>0 && paid>=capX){ paid=capX; break; }
   }
