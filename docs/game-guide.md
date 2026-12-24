@@ -526,7 +526,7 @@ open proto/coin-collector-cashfall-proto7-visual.html
 | `cpp/sim.hpp` | `playSpin`, `runSim`, CSV report + HF / variance summary |
 | `cpp/main.cpp` | CLI |
 | `cpp/test_bamboo_tower.cpp` | Sanity harness |
-| `proto/bamboo-tower.html` | Live visual proto (v0.0.5) — cheats rejection-sample real `genBaseBoard` / `pickFs1StepRoll` |
+| `proto/bamboo-tower.html` | Live visual proto (v0.0.6) — cheats rejection-sample real `genBaseBoard` / `pickFs1StepRoll` |
 | `proto/coin-collector-cashfall-proto7-visual.html` | Design reference |
 | `docs/bamboo-tower-base-notes.md` | Short status notes |
 
