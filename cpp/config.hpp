@@ -742,8 +742,7 @@ inline Fs1MultByReel BB1_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel()
 // 7. BB3
 // =============================================================================
 // Bonus buy → fs1, 6-coin carry, no base board. Cost 300×.
-// Tables are exact copies of the current BB1 values, stored separately so a
-// later rebalance can diverge. Do not retune unless asked.
+// Tables are the BB3 / fs3 tables, stored separately from BB1. Do not retune unless asked.
 
 inline Fs1ScalarByReel BB3_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
 inline Fs1CoinLandRateByReel BB3_FS1_COIN_LAND_RATE_W() {
@@ -894,7 +893,7 @@ inline ModeWeightPack weightPackForMode(SimMode mode) {
       p.fs1MultValues = ANTE_FS1_MULT_VALUES();
       break;
     case SimMode::BB3:
-      // Separate BB3 tables: exact copies of the current BB1 values.
+      // Separate BB3 tables: the current BB3 / fs3 values.
       p.hasFs1Weights = true;
       p.fs1CoinLandW = BB3_FS1_COIN_LAND_W();
       p.fs1CoinLandRateW = BB3_FS1_COIN_LAND_RATE_W();
@@ -949,8 +948,8 @@ struct Config {
   double bb1CostX = BB1_COST_X;
 
   /**
-   * BB3 buy-bonus cost × total bet. Default 300. Tables are a separate copy
-   * of the current BB1/fs1 pack (user rebalances later — do not invent).
+   * BB3 buy-bonus cost × total bet. Default 300. Tables are the separate
+   * BB3 / fs3 pack (user rebalances later — do not invent).
    */
   double bb3CostX = BB3_COST_X;
 
