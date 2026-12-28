@@ -65,30 +65,30 @@ inline Reelset makeReelsetMain1() {
   Reelset rs;
   rs.id = "Main1";
   // WW: no wilds on reel 1
-  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 8, 10, 10, 10}};
-  rs.w[static_cast<size_t>(ReelDraw::H1)] = {{5, 50, 5, 50, 5}};
-  rs.w[static_cast<size_t>(ReelDraw::H2)] = {{50, 5, 50, 5, 50}};
-  rs.w[static_cast<size_t>(ReelDraw::H3)] = {{20, 50, 20, 50, 20}};
-  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{50, 5, 50, 5, 50}};
-  rs.w[static_cast<size_t>(ReelDraw::L2)] = {{20, 50, 20, 50, 20}};
-  rs.w[static_cast<size_t>(ReelDraw::L3)] = {{100, 80, 100, 80, 100}};
-  rs.w[static_cast<size_t>(ReelDraw::L4)] = {{80, 100, 80, 100, 80}};
-  rs.w[static_cast<size_t>(ReelDraw::L5)] = {{100, 80, 100, 80, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 5, 5, 10, 10}};
+  rs.w[static_cast<size_t>(ReelDraw::H1)] = {{10, 10, 1, 10, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::H2)] = {{20, 20, 10, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::H3)] = {{25, 25, 1, 10, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{50, 50, 25, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L2)] = {{50, 50, 1, 25, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L3)] = {{100, 100, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L4)] = {{100, 100, 1, 100, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L5)] = {{100, 100, 100, 1, 100}};
   return rs;
 }
 inline Reelset makeReelsetMain2() {
   Reelset rs;
   rs.id = "Main2";
   // WW: no wilds on reel 1
-  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 8, 10, 10, 10}};
-  rs.w[static_cast<size_t>(ReelDraw::H1)] = {{50, 5, 50, 5, 50}};
-  rs.w[static_cast<size_t>(ReelDraw::H2)] = {{5, 50, 5, 50, 5}};
-  rs.w[static_cast<size_t>(ReelDraw::H3)] = {{50, 20, 50, 20, 50}};
-  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{5, 50, 5, 50, 5}};
-  rs.w[static_cast<size_t>(ReelDraw::L2)] = {{50, 20, 50, 20, 50}};
-  rs.w[static_cast<size_t>(ReelDraw::L3)] = {{80, 100, 80, 100, 80}};
-  rs.w[static_cast<size_t>(ReelDraw::L4)] = {{100, 80, 100, 80, 100}};
-  rs.w[static_cast<size_t>(ReelDraw::L5)] = {{80, 100, 80, 100, 80}};
+  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 5, 5, 10, 10}};
+  rs.w[static_cast<size_t>(ReelDraw::H1)] = {{15, 15, 10, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::H2)] = {{25, 25, 1, 10, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::H3)] = {{25, 25, 10, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{50, 50, 1, 25, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L2)] = {{50, 50, 25, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L3)] = {{100, 100, 1, 100, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L4)] = {{100, 100, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L5)] = {{100, 100, 1, 100, 100}};
   return rs;
 }
 
@@ -239,13 +239,13 @@ inline double paytableTotalBet(SymId sym, int oak) {
   };
   switch (sym) {
     case SymId::H1: return row(10.0, 5.0, 3.0); // FIRE7
-    case SymId::H2: return row(8.0, 4.0, 2.0); // BELL
-    case SymId::H3: return row(6.0, 3.0, 1.5); // CHR
-    case SymId::L1: return row(2.0, 1.0, 0.4); // A
-    case SymId::L2: return row(2.0, 1.0, 0.4); // K
-    case SymId::L3: return row(2.0, 1.0, 0.4); // Q
-    case SymId::L4: return row(1.2, 0.6, 0.3); // J
-    case SymId::L5: return row(1.2, 0.6, 0.3); // 10
+    case SymId::H2: return row(6.0, 4.0, 2.0); // BELL
+    case SymId::H3: return row(5.0, 3.0, 1.5); // CHR
+    case SymId::L1: return row(1.5, 0.8, 0.4); // A
+    case SymId::L2: return row(1.5, 0.8, 0.4); // K
+    case SymId::L3: return row(1.5, 0.8, 0.4); // Q
+    case SymId::L4: return row(1.0, 0.4, 0.2); // J
+    case SymId::L5: return row(1.0, 0.4, 0.2); // 10
     default: return 0.0;
   }
 }
@@ -557,10 +557,10 @@ inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
 // =============================================================================
 // Paid Main round: reelset pick, collector chance, base / Coin Respin / fs1.
 
-inline constexpr double MAIN_P_COLLECTOR = 0.02;
+inline constexpr double MAIN_P_COLLECTOR = 0.05;
 
 inline std::vector<std::pair<std::string, double>> MAIN_REELSET_W() {
-  return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 22.0}, {"Bad2", 22.0}};
+  return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 30.0}, {"Bad2", 30.0}};
 }
 
 /**
@@ -568,11 +568,11 @@ inline std::vector<std::pair<std::string, double>> MAIN_REELSET_W() {
  * Not a reel weight table.
  */
 inline std::array<double, 7> BASE_COIN_COUNT_W() {
-  return {{61000.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 525.0}};
+  return {{61000.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 550.0}};
 }
 
 inline std::array<double, 4> MAIN_RESPIN_COIN_COUNT_W() {
-  return {{699.0, 1000.0, 500.0, 400.0}};
+  return {{790.0, 1000.0, 500.0, 1.0}};
 }
 
 inline Fs1ScalarByReel MAIN_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
@@ -601,10 +601,10 @@ inline Fs1MultByReel MAIN_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(
 // Tables below are exact copies of the current Main values, stored separately
 // so a later rebalance can diverge. Do not retune unless asked.
 
-inline constexpr double ANTE_P_COLLECTOR = 0.02;
+inline constexpr double ANTE_P_COLLECTOR = 0.05;
 
 inline std::vector<std::pair<std::string, double>> ANTE_REELSET_W() {
-  return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 22.0}, {"Bad2", 22.0}};
+  return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 33.0}, {"Bad2", 33.0}};
 }
 
 /** Ante copy of BASE_COIN_COUNT_W — counts 0..6. */
@@ -623,7 +623,7 @@ inline const std::vector<std::pair<double, double>>& ANTE_COIN_VALUE_W() {
 
 /** Ante copy of MAIN_RESPIN_COIN_COUNT_W — new coins per respin step 0..3. */
 inline std::array<double, 4> ANTE_RESPIN_COIN_COUNT_W() {
-  return {{699.0, 1000.0, 500.0, 400.0}};
+  return {{790.0, 1000.0, 500.0, 1.0}};
 }
 
 /** Ante Coin Respin cash — same authored table as ANTE_COIN_VALUE_W. */
@@ -656,7 +656,7 @@ inline Fs1MultByReel ANTE_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(
 // Isolated Coin Respin still plays a base round. Own copies of the Main tables
 // so this mode can diverge later. 
 
-inline constexpr double RESPIN_P_COLLECTOR = 0.02;
+inline constexpr double RESPIN_P_COLLECTOR = 0.05;
 
 inline std::array<double, 7> RESPIN_BASE_COIN_COUNT_W() {
   return {{61000.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 525.0}};
