@@ -1808,6 +1808,8 @@ static void test_play_base_round_no_collector_clears_coins() {
   Rng rng(17);
   Config cfg = Config::defaults();
   cfg.pCollector = 0.0;
+  cfg.pandaBonusP.fill(0.0);
+  cfg.pandaRespinP = 0.0;
   cfg.coinCountW = {{0, 0, 0, 1.0, 0, 0, 0}}; // 3 coins, no collector
   Stats st{};
   RoundResult res = playBaseRound(rng, cfg, st);
@@ -2517,6 +2519,222 @@ static void test_bonus_and_feature_coin_rules() {
   }
 }
 
+static Board pandaTestBoard(int coins, bool collector = false) {
+  Board g = blankPay(SymId::L5);
+  for (int i = 0; i < coins; ++i) {
+    Cell& c = g[static_cast<size_t>(i / ROWS)][static_cast<size_t>(i % ROWS)];
+    c = coin(2.0);
+    c.held = true;
+  }
+  if (collector) {
+    g[COLS - 1][ROWS - 1].sym = SymId::CL;
+    g[COLS - 1][ROWS - 1].held = true;
+  }
+  return g;
+}
+
+static bool sameBoard(const Board& a, const Board& b) {
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r) {
+      const Cell& x = a[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      const Cell& y = b[static_cast<size_t>(c)][static_cast<size_t>(r)];
+      if (x.sym != y.sym || x.coinValue != y.coinValue || x.held != y.held ||
+          x.multHits != y.multHits || x.rolledMult != y.rolledMult) return false;
+    }
+  return true;
+}
+
+static void test_panda_random_triggers() {
+  const std::array<double, 7> expected{{0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.0}};
+  for (SimMode mode : {SimMode::Main, SimMode::Ante, SimMode::Respin}) {
+    const Config cfg = Config::forMode(mode);
+    CHECK(cfg.pandaBonusP == expected, "panda bonus probabilities match config");
+    CHECK(cfg.pandaRespinP == 0.2, "panda respin probability is 0.2");
+    CHECK(cfg.pandaForce == PandaForce::None, "panda cheat is off by default");
+    for (double p : cfg.pandaBonusP)
+      CHECK(std::isfinite(p) && p >= 0.0 && p <= 1.0, "panda bonus probability in [0,1]");
+  }
+
+  Config cfg = Config::defaults();
+  Rng rng(101);
+  for (int coins = 0; coins <= 6; ++coins) {
+    for (bool collector : {false, true}) {
+      if (coins >= 1 && coins <= 5 && !collector) continue;
+      for (PandaForce force : {PandaForce::None, PandaForce::Bonus, PandaForce::Respin}) {
+        Config c = cfg;
+        c.pandaForce = force;
+        Board g = pandaTestBoard(coins, collector);
+        const Board before = g;
+        Rng probe = rng;
+        const PandaTrigger t = applyPandaTrigger(rng, c, g);
+        CHECK(t == PandaTrigger::None && sameBoard(g, before),
+              "panda skips zero coins and natural feature triggers");
+        CHECK(rng.nextDouble() == probe.nextDouble(),
+              "ineligible panda board consumes no random draws");
+      }
+    }
+  }
+
+  constexpr int trials = 4000;
+  for (int coins = 1; coins <= 5; ++coins) {
+    int bonus = 0, respin = 0;
+    bool valid = true;
+    for (int i = 0; i < trials; ++i) {
+      Board g = pandaTestBoard(coins);
+      const Board before = g;
+      const PandaTrigger t = applyPandaTrigger(rng, cfg, g);
+      for (int j = 0; j < coins; ++j) {
+        const Cell& c = g[static_cast<size_t>(j / ROWS)][static_cast<size_t>(j % ROWS)];
+        if (c.sym != SymId::CN || c.coinValue != 2.0 || !c.held) valid = false;
+      }
+      if (t == PandaTrigger::Bonus) {
+        ++bonus;
+        if (countSym(g, SymId::CN) != 6 || countSym(g, SymId::CL) != 0) valid = false;
+        for (int c = 0; c < COLS; ++c)
+          for (int r = 0; r < ROWS; ++r) {
+            const Cell& cell = g[static_cast<size_t>(c)][static_cast<size_t>(r)];
+            if (cell.sym == SymId::CN) {
+              bool known = false;
+              for (const auto& v : cfg.baseCoinValueW)
+                if (v.first == cell.coinValue && v.second > 0.0) known = true;
+              if (!known) valid = false;
+            }
+          }
+      } else if (t == PandaTrigger::Respin) {
+        ++respin;
+        if (countSym(g, SymId::CN) != coins || countSym(g, SymId::CL) != 1) valid = false;
+      } else if (!sameBoard(g, before)) {
+        valid = false;
+      }
+    }
+    const double pb = expected[static_cast<size_t>(coins)];
+    const double pr = (1.0 - pb) * 0.2;
+    CHECK(valid, "panda adds valid coins or one collector and preserves existing coins");
+    CHECK(std::abs(static_cast<double>(bonus) / trials - pb) < 0.035,
+          "panda bonus frequency matches configured probability");
+    CHECK(std::abs(static_cast<double>(respin) / trials - pr) < 0.035,
+          "panda respin frequency matches conditional 0.2 probability");
+  }
+
+  // Custom configuration and priority: bonus is checked before respin.
+  {
+    Config c = cfg;
+    c.pandaBonusP[2] = 1.0;
+    c.pandaRespinP = 1.0;
+    Board g = pandaTestBoard(2);
+    CHECK(applyPandaTrigger(rng, c, g) == PandaTrigger::Bonus, "panda bonus has priority");
+    c.pandaBonusP[2] = 0.0;
+    g = pandaTestBoard(2);
+    CHECK(applyPandaTrigger(rng, c, g) == PandaTrigger::Respin, "failed bonus roll falls through to respin");
+    c.pandaRespinP = 0.0;
+    g = pandaTestBoard(2);
+    CHECK(applyPandaTrigger(rng, c, g) == PandaTrigger::None, "zero probabilities disable panda triggers");
+    c.pandaForce = PandaForce::NoTrigger;
+    c.pandaBonusP[2] = 1.0;
+    g = pandaTestBoard(2);
+    CHECK(applyPandaTrigger(rng, c, g) == PandaTrigger::None, "suppressed panda trigger leaves board alone");
+  }
+
+  // Full rounds, cheats, line-win preservation, and stats in Main and Ante.
+  for (SimMode mode : {SimMode::Main, SimMode::Ante}) {
+    for (PandaForce force : {PandaForce::Bonus, PandaForce::Respin}) {
+      Config c = Config::forMode(mode);
+      c.pandaForce = force;
+      c.baseCoinValueW = {{3.0, 1.0}};
+      c.respinCoinCountW = {{1.0, 0, 0, 0}};
+      Rng rr(202);
+      Stats st{};
+      for (int i = 0; i < 20; ++i) {
+        Rng probe = rr;
+        BoardGenResult gen = genBaseBoard(probe, c);
+        while (gen.coinsPlaced < 1 || gen.coinsPlaced >= HELD_BONUS_TRIGGER ||
+               countSym(gen.board, SymId::CL) > 0)
+          gen = genBaseBoard(probe, c);
+        Board expectedBoard = gen.board;
+        lockTriggerCoinsAndCollectors(expectedBoard);
+        const PandaTrigger t = applyPandaTrigger(probe, c, expectedBoard);
+        lockTriggerCoinsAndCollectors(expectedBoard);
+
+        const RoundResult res = playBaseRound(rr, c, st);
+        CHECK(res.lineWin == round2(evaluateLines(gen.board, c).totalX * c.bet),
+              "panda trigger keeps line wins from the original board");
+        CHECK(!(res.cashFall && res.coinRespin), "panda triggers only one feature");
+        if (force == PandaForce::Bonus) {
+          CHECK(t == PandaTrigger::Bonus && res.pandaBonus && res.cashFall && !res.pandaRespin,
+                "forced panda bonus enters Cash-Fall");
+          const auto carry = extractCarryCoins(expectedBoard);
+          CHECK(carry.size() == 6, "forced panda bonus carries six coins");
+          const double lineX = c.bet > 0.0 ? res.lineWin / c.bet : 0.0;
+          Stats ref{};
+          const FeatureResult feat = playFs1(probe, c, ref, c.maxWinX - lineX, carry);
+          CHECK(res.bonusWin == round2(feat.boardX * c.bet),
+                "panda bonus uses the completed coin carry");
+        } else {
+          CHECK(t == PandaTrigger::Respin && res.pandaRespin && res.coinRespin && !res.pandaBonus,
+                "forced panda collector enters Coin Respin");
+          const CoinRespinResult cr =
+              playCoinRespin(probe, c, expectedBoard, countArmedCollectors(expectedBoard));
+          CHECK(res.collectWin == round2(cr.collectX * c.bet),
+                "panda respin uses the added collector");
+        }
+        CHECK(res.heldAtEnd == 0, "panda feature clears held coins at end");
+      }
+      if (force == PandaForce::Bonus) {
+        CHECK(st.pandaBonus.hits == 20 && st.cashFallTrig == 20 && st.pandaRespin.hits == 0,
+              "panda bonus stats count each trigger");
+        CHECK(std::abs(st.pandaBonus.won - st.featureWon) < 0.001, "panda bonus stats record wins");
+      } else {
+        CHECK(st.pandaRespin.hits == 20 && st.collectTrig == 20 && st.pandaBonus.hits == 0,
+              "panda respin stats count each trigger");
+        CHECK(std::abs(st.pandaRespin.won - st.collectWon) < 0.001, "panda respin stats record wins");
+      }
+      Stats merged{};
+      merged.add(st);
+      merged.add(st);
+      CHECK(merged.pandaBonus.hits == 2 * st.pandaBonus.hits &&
+            merged.pandaRespin.hits == 2 * st.pandaRespin.hits,
+            "panda stats merge across workers");
+    }
+  }
+
+  // Natural triggers remain natural even when random probabilities are 1.
+  for (int coins : {0, 2, 6}) {
+    Config c = cfg;
+    c.pCollector = coins == 2 ? 1.0 : 0.0;
+    c.coinCountW.fill(0.0);
+    c.coinCountW[static_cast<size_t>(coins)] = 1.0;
+    c.pandaBonusP.fill(1.0);
+    c.pandaRespinP = 1.0;
+    Stats st{};
+    const RoundResult res = playBaseRound(rng, c, st);
+    CHECK(!res.pandaBonus && !res.pandaRespin &&
+          st.pandaBonus.hits == 0 && st.pandaRespin.hits == 0,
+          "zero-coin and natural-trigger rounds do not count panda triggers");
+    if (coins == 0) CHECK(!res.cashFall && !res.coinRespin, "zero coins trigger nothing");
+    if (coins == 2) CHECK(res.coinRespin && !res.cashFall, "natural collector still starts respin");
+    if (coins == 6) CHECK(res.cashFall && !res.coinRespin, "natural six coins still start bonus");
+  }
+
+  for (int threads : {1, 2}) {
+    SimOptions opts;
+    opts.mode = SimMode::Main;
+    opts.spins = 400;
+    opts.seed = 7;
+    opts.threads = threads;
+    opts.cfg = Config::forMode(opts.mode);
+    const SimReport r = runSim(opts);
+    const Stats& st = r.detail;
+    CHECK(st.pandaBonus.hits > 0 && st.pandaRespin.hits > 0, "simulation records both panda triggers");
+    CHECK(st.pandaBonus.hits <= st.cashFallTrig && st.pandaRespin.hits <= st.coinRespinTrig,
+          "panda triggers are included in overall feature counts");
+    const std::string csv = formatReport(r);
+    CHECK(csv.find("summary,panda_random_bonus," + std::to_string(st.pandaBonus.hits) + ",") != std::string::npos,
+          "CSV reports panda bonus count");
+    CHECK(csv.find("summary,panda_random_respin," + std::to_string(st.pandaRespin.hits) + ",") != std::string::npos,
+          "CSV reports panda respin count");
+  }
+}
+
 int main() {
   test_board_geometry();
   test_symbol_list_basics();
@@ -2571,6 +2789,7 @@ int main() {
   test_base_board_coin_cap_and_exact_trigger();
   test_coin_respin_start_requires_collector_and_coin();
   test_play_base_round_no_collector_clears_coins();
+  test_panda_random_triggers();
   test_gen_base_board_order_and_counts();
   test_gen_base_board_coin_values();
   test_gen_base_board_no_collector();

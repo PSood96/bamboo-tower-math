@@ -17,7 +17,8 @@
  * exactly 6 held coins → fs1 / Cash-Fall (collector optional; kept on entry;
  * those same coins cascade into same-reel tower bottoms, values unchanged).
  * Else if collector + ≥1 and <6 → Coin Respin (never upgrades to fs1).
- * Else clear transient coins / lone CL.
+ * Else, with 1..5 coins, roll panda random Cash-Fall, then panda random Coin Respin.
+ * If neither triggers, clear transient coins / lone CL.
  */
 
 #include "bonus_game.hpp"
@@ -317,6 +318,63 @@ inline FeatureResult playBb3Buy(Rng& rng, const Config& cfg, Stats& st,
   return playFs1(rng, cfg, st, capX, carry, Fs1Entry::Bb3);
 }
 
+enum class PandaTrigger { None, Bonus, Respin };
+
+/**
+ * End of base spin, after line evaluation. Only called outcomes with no natural
+ * feature can change. Thrown symbols replace normal symbols, never existing
+ * coins or collectors. Placement and coin values follow base board generation.
+ */
+inline PandaTrigger applyPandaTrigger(Rng& rng, const Config& cfg, Board& g) {
+  const int coins = countSym(g, SymId::CN);
+  requireBaseBoardCoinCap(coins);
+  if (coins < 1 || coins >= HELD_BONUS_TRIGGER) return PandaTrigger::None;
+  if (countSym(g, SymId::CL) >= 1) return PandaTrigger::None;
+  if (cfg.pandaForce == PandaForce::NoTrigger) return PandaTrigger::None;
+
+  PandaTrigger trigger = PandaTrigger::None;
+  if (cfg.pandaForce == PandaForce::Bonus) {
+    trigger = PandaTrigger::Bonus;
+  } else if (cfg.pandaForce == PandaForce::Respin) {
+    trigger = PandaTrigger::Respin;
+  } else if (rng.chance(cfg.pandaBonusP[static_cast<size_t>(coins)])) {
+    trigger = PandaTrigger::Bonus;
+  } else if (rng.chance(cfg.pandaRespinP)) {
+    trigger = PandaTrigger::Respin;
+  }
+  if (trigger == PandaTrigger::None) return trigger;
+
+  std::vector<std::pair<int, int>> free;
+  free.reserve(static_cast<size_t>(COLS * ROWS));
+  for (int c = 0; c < COLS; ++c)
+    for (int r = 0; r < ROWS; ++r) {
+      const SymId s = g[static_cast<size_t>(c)][static_cast<size_t>(r)].sym;
+      if (!isCoin(s) && !isCollector(s)) free.emplace_back(c, r);
+    }
+
+  if (trigger == PandaTrigger::Bonus) {
+    const int toPlace = HELD_BONUS_TRIGGER - coins;
+    if (toPlace > static_cast<int>(free.size()))
+      throw std::logic_error("bamboo-tower: not enough cells for panda coins");
+    rng.shuffle(free);
+    for (int i = 0; i < toPlace; ++i) {
+      const auto& pos = free[static_cast<size_t>(i)];
+      Cell& cell = g[static_cast<size_t>(pos.first)][static_cast<size_t>(pos.second)];
+      cell = Cell{};
+      cell.sym = SymId::CN;
+      cell.coinValue = pickBaseCoinToken(rng, cfg).value;
+    }
+  } else {
+    if (free.empty())
+      throw std::logic_error("bamboo-tower: no cell for panda collector");
+    const auto& pos = free[static_cast<size_t>(rng.nextInt(static_cast<int>(free.size())))];
+    Cell& cell = g[static_cast<size_t>(pos.first)][static_cast<size_t>(pos.second)];
+    cell = Cell{};
+    cell.sym = SymId::CL;
+  }
+  return trigger;
+}
+
 /**
  * One paid base round.
  * Board gen + lines live; Coin Respin live; fs1 state machine live (payout
@@ -325,7 +383,17 @@ inline FeatureResult playBb3Buy(Rng& rng, const Config& cfg, Stats& st,
  */
 inline RoundResult playBaseRound(Rng& rng, const Config& cfg, Stats& st) {
   RoundResult res;
-  const BoardGenResult gen = genBaseBoard(rng, cfg);
+  BoardGenResult gen = genBaseBoard(rng, cfg);
+  if (cfg.pandaForce == PandaForce::Bonus || cfg.pandaForce == PandaForce::Respin) {
+    // Debug cheat: sample an eligible initial board, as the prototype does.
+    int attempts = 1;
+    while (gen.coinsPlaced < 1 || gen.coinsPlaced >= HELD_BONUS_TRIGGER ||
+           countSym(gen.board, SymId::CL) > 0) {
+      if (attempts++ >= 200000)
+        throw std::logic_error("bamboo-tower: could not sample an eligible board for panda cheat");
+      gen = genBaseBoard(rng, cfg);
+    }
+  }
   res.board = gen.board;
   st.noteBaseBoard(gen.collectorLanded, gen.coinsPlaced, gen.reelsetId);
 
@@ -334,11 +402,21 @@ inline RoundResult playBaseRound(Rng& rng, const Config& cfg, Stats& st) {
   st.baseWon = round2(st.baseWon + res.lineWin);
 
   // After lines: hold candidates are coins (+ collectors) on this board.
-  const int heldCoins = lockTriggerCoinsAndCollectors(res.board);
+  int heldCoins = lockTriggerCoinsAndCollectors(res.board);
   requireBaseBoardCoinCap(heldCoins);
-  const int armed = countArmedCollectors(res.board);
+  int armed = countArmedCollectors(res.board);
   const int bonusTrigger =
       cfg.heldBonusTrigger > 0 ? cfg.heldBonusTrigger : HELD_BONUS_TRIGGER;
+
+  if (heldCoins != bonusTrigger) {
+    const PandaTrigger panda = applyPandaTrigger(rng, cfg, res.board);
+    if (panda != PandaTrigger::None) {
+      res.pandaBonus = panda == PandaTrigger::Bonus;
+      res.pandaRespin = panda == PandaTrigger::Respin;
+      heldCoins = lockTriggerCoinsAndCollectors(res.board);
+      armed = countArmedCollectors(res.board);
+    }
+  }
 
   if (heldCoins == bonusTrigger) {
     // Exactly 6 held coins → fs1 (collector presence irrelevant; kept on entry).
@@ -352,6 +430,10 @@ inline RoundResult playBaseRound(Rng& rng, const Config& cfg, Stats& st) {
     res.fs1Steps = feat.steps;
     res.bonusWin = round2(feat.boardX * cfg.bet);
     st.featureWon = round2(st.featureWon + res.bonusWin);
+    if (res.pandaBonus) {
+      st.pandaBonus.hits++;
+      st.pandaBonus.won = round2(st.pandaBonus.won + res.bonusWin);
+    }
     if (feat.winCapReached) {
       res.winCapReached = true;
       st.maxWinCap.hits++;
@@ -373,6 +455,10 @@ inline RoundResult playBaseRound(Rng& rng, const Config& cfg, Stats& st) {
     res.heldAtEnd = cr.heldAtEnd;
     st.collectWon = round2(st.collectWon + res.collectWin);
     st.collectTrig++; // armed-collector sweep resolved
+    if (res.pandaRespin) {
+      st.pandaRespin.hits++;
+      st.pandaRespin.won = round2(st.pandaRespin.won + res.collectWin);
+    }
   } else {
     // No feature: no collector, or collector with 0 coins (<6) — transient
     // coins / lone collector do not carry.

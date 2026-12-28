@@ -191,6 +191,8 @@ struct Stats {
   long long collectTrig = 0;
   long long coinRespinTrig = 0;
   long long cashFallTrig = 0; // natural/force fs1 entries
+  HitWin pandaBonus{};        // subset of cashFallTrig / featureWon
+  HitWin pandaRespin{};       // subset of coinRespinTrig / collectWon
   long long bb1Trig = 0;      // BB1 buy entries
   long long bb3Trig = 0;      // BB3 buy entries
   double bestX = 0.0;       // highest capped paid-round return, × total bet
@@ -380,6 +382,10 @@ struct Stats {
     collectTrig += o.collectTrig;
     coinRespinTrig += o.coinRespinTrig;
     cashFallTrig += o.cashFallTrig;
+    pandaBonus.hits += o.pandaBonus.hits;
+    pandaBonus.won = round2(pandaBonus.won + o.pandaBonus.won);
+    pandaRespin.hits += o.pandaRespin.hits;
+    pandaRespin.won = round2(pandaRespin.won + o.pandaRespin.won);
     bb1Trig += o.bb1Trig;
     bb3Trig += o.bb3Trig;
     if (o.bestX > bestX + 1e-9) {

@@ -19,6 +19,9 @@ static void usage(const char* argv0) {
     << "  --seed     RNG seed (default: 1)\n"
     << "  --threads  Worker threads (default: hardware concurrency; 0 = auto)\n"
     << "  --out      Stats dump (default: results/bamboo_tower_{mode}_stats.txt; '-' = stdout only)\n"
+    << "  --force panda-bonus|panda-respin\n"
+    << "             Debug cheat for main/ante/respin: sample 1-5 coins without a Collector\n"
+    << "             and force the selected panda trigger.\n"
     << "\n"
     << "Bamboo Tower — Coin Collector · Cash-Fall Towers (fs1).\n"
     << "  Base: 5×3 · 30 lines · held coins · Collector → Coin Respin (live).\n"
@@ -105,6 +108,7 @@ static bool parseMode(const std::string& s, SimMode& out) {
 int main(int argc, char** argv) {
   SimOptions opts;
   std::string outPath;
+  PandaForce pandaForce = PandaForce::None;
 
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
@@ -130,6 +134,11 @@ int main(int argc, char** argv) {
       opts.threads = static_cast<int>(parseLL("--threads", need("--threads")));
     } else if (a == "--out") {
       outPath = need("--out");
+    } else if (a == "--force") {
+      const std::string v = need("--force");
+      if (v == "panda-bonus") pandaForce = PandaForce::Bonus;
+      else if (v == "panda-respin") pandaForce = PandaForce::Respin;
+      else badValue("--force", v);
     } else if (a == "-h" || a == "--help") {
       usage(argv[0]);
       return 0;
@@ -141,6 +150,12 @@ int main(int argc, char** argv) {
   }
 
   opts.cfg = Config::forMode(opts.mode);
+  if (pandaForce != PandaForce::None) {
+    if (opts.mode != SimMode::Main && opts.mode != SimMode::Ante &&
+        opts.mode != SimMode::Respin)
+      badValue("--force", "requires --mode main, ante, or respin");
+    opts.cfg.pandaForce = pandaForce;
+  }
 
   if (opts.spins <= 0) {
     std::cerr << "--spins must be > 0\n";

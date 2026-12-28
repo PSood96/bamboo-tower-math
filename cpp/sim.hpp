@@ -618,6 +618,10 @@ inline std::string formatReport(const SimReport& r) {
          avg(st.bb3Trig, st.bb3Won), rtp(st.bb3Won));
   csvRow(o, "summary", "coin_respin", st.coinRespinTrig, odds(st.coinRespinTrig),
          avg(st.coinRespinTrig, st.collectWon), rtp(st.collectWon));
+  csvRow(o, "summary", "panda_random_bonus", st.pandaBonus.hits, odds(st.pandaBonus.hits),
+         avg(st.pandaBonus.hits, st.pandaBonus.won), rtp(st.pandaBonus.won));
+  csvRow(o, "summary", "panda_random_respin", st.pandaRespin.hits, odds(st.pandaRespin.hits),
+         avg(st.pandaRespin.hits, st.pandaRespin.won), rtp(st.pandaRespin.won));
 
   const double boards = static_cast<double>(st.baseBoards > 0 ? st.baseBoards : 1);
   auto boardOdds = [&](long long h) {

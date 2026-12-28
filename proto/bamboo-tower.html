@@ -235,6 +235,7 @@ table.stab td.avg{color:var(--amber)}
 
 /* ---------- coin ---------- */
 .cell.coin{background:radial-gradient(circle at 50% 38%,#6b5018,#2c2313 74%)}
+.cell.coin .symwrap{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
 .cell.coin .coinface{width:72%;height:72%;border-radius:50%;
   background:
     radial-gradient(circle at 36% 28%,#fff3cd,#ffd469 34%,var(--coin) 58%,#a5760f 84%,#6d4c05 100%);
@@ -506,6 +507,63 @@ table.stab td.avg{color:var(--amber)}
   transition:.15s}
 #statsReset:hover{background:#2e2748}
 
+/* Visual-only panda collection beside the board */
+#paneGame{--panda-w:120px;--panda-gap:8px;--c:min(76px,calc((100vw - 72px - 128px)/5))}
+#mainCol{width:calc(var(--c)*5 + var(--g)*4 + 28px + var(--panda-w) + var(--panda-gap))}
+.boardrow{display:flex;align-items:stretch;gap:var(--panda-gap);margin-bottom:8px}
+.boardrow>.boardwrap{flex:0 0 auto;margin-bottom:0}
+.panda{box-sizing:border-box;flex:0 0 var(--panda-w);width:var(--panda-w);min-width:0;border-radius:14px;
+  border:1px solid #365c50;background:radial-gradient(ellipse at 50% 45%,#234c40,#122c29 70%,#102023);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px 5px;
+  text-align:center;transition:border-color .3s,box-shadow .3s,background .3s}
+.panda>*{flex-shrink:0}
+.panda-name{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#c9efd5}
+.panda-art{width:100%;display:flex;align-items:center;justify-content:center}
+.panda-art svg{display:block;width:100%;height:auto;overflow:visible}
+.panda-fur{fill:#f5f1e5;transition:fill .4s}
+.panda-body{transform-origin:60px 140px;transform:scale(.78);transition:transform .4s}
+.panda-scarf,.panda-jade,.panda-gold,.panda-bamboo{opacity:0;transition:opacity .4s}
+.panda[data-stage="1"] .panda-body{transform:scale(.85)}
+.panda[data-stage="1"] .panda-scarf,.panda[data-stage="2"] .panda-scarf,.panda[data-stage="3"] .panda-scarf,
+.panda[data-stage="1"] .panda-bamboo,.panda[data-stage="2"] .panda-bamboo,.panda[data-stage="3"] .panda-bamboo,
+.panda[data-stage="2"] .panda-jade,.panda[data-stage="3"] .panda-jade,.panda[data-stage="3"] .panda-gold{opacity:1}
+.panda[data-stage="2"]{border-color:#3fd0b0;box-shadow:0 0 14px rgba(63,208,176,.28)}
+.panda[data-stage="2"] .panda-body{transform:scale(.93)}
+.panda[data-stage="3"]{border-color:#f3c95c;background:radial-gradient(ellipse at 50% 45%,#80652a,#3c3020 70%,#211c18);
+  box-shadow:0 0 20px rgba(243,201,92,.45)}
+.panda[data-stage="3"] .panda-body{transform:scale(1)}
+.panda[data-stage="3"] .panda-fur{fill:#ffe9a6}
+.panda.collecting .panda-art{animation:pandaCatch .45s ease}
+.panda.upgraded .panda-art{animation:pandaUpgrade .7s ease}
+@keyframes pandaCatch{0%,100%{transform:translateY(0) scale(1)}40%{transform:translateY(-5px) scale(1.08)}}
+@keyframes pandaUpgrade{0%,100%{transform:scale(1);filter:none}45%{transform:scale(1.15);filter:brightness(1.5)}}
+.panda-count{font-size:12px;color:#dcefe2;white-space:nowrap}
+.panda-count b{font-size:16px;color:var(--coin)}
+.panda-meter{width:85%;height:6px;border-radius:6px;background:#0b1715;overflow:hidden}
+.panda-meter i{display:block;width:0;height:100%;background:linear-gradient(90deg,#63bd78,#f0c75b);transition:width .3s}
+.panda-stage{font-size:10px;color:#a9c9b5;white-space:nowrap}
+.panda-fly{position:fixed;border-radius:50%;pointer-events:none;z-index:40;box-sizing:border-box;
+  background:radial-gradient(circle at 36% 28%,#fff3cd,#ffd469 34%,var(--coin) 58%,#a5760f 84%);
+  box-shadow:inset 0 0 0 2px rgba(74,49,5,.85),0 3px 10px rgba(0,0,0,.45);
+  display:flex;align-items:center;justify-content:center;font-weight:900;color:#4a3105}
+.cell.panda-taken .coinface{visibility:hidden}
+.panda-throw-collector{background:radial-gradient(circle at 36% 28%,#dffff6,#3fd0c7 60%,#0b8f86);color:#04332c}
+@media (max-width:600px){
+  #paneGame{--panda-w:58px;--panda-gap:4px;--g:3px;--c:min(76px,calc((100vw - 52px - 62px)/5))}
+  #boardrow>.boardwrap{padding:6px}
+  #boardrow .reelcounters{gap:var(--g)}
+  .panda{padding:4px 2px;border-radius:10px;gap:2px}
+  .panda-name{font-size:9px;letter-spacing:.02em}
+  .panda-count{font-size:9px;line-height:1.1;white-space:normal}
+  .panda-count b{font-size:12px}
+  .panda-stage{font-size:8px;letter-spacing:-.02em}
+}
+@media (max-width:340px){
+  #paneGame{--panda-w:52px;--panda-gap:3px;--c:min(76px,calc((100vw - 52px - 55px)/5))}
+  .panda{padding:3px 2px;gap:1px}
+  .panda-name{font-size:8px;letter-spacing:0}
+  .panda-stage{font-size:7px;letter-spacing:-.03em}
+}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;
     transition-duration:.01ms !important}
@@ -537,11 +595,64 @@ table.stab td.avg{color:var(--amber)}
       <div class="heldcount" id="heldLab">Held: <b id="heldNum2">0</b> / 6 → Cash-Fall (base)</div>
     </div>
 
+    <div class="boardrow" id="boardrow">
+    <div class="panda" id="panda" data-stage="0" role="img" aria-label="Panda collection: 0 coins" title="The panda collects base-game coins that do not trigger Cash-Fall or Coin Respin.">
+      <div class="panda-name">Panda</div>
+      <div class="panda-art" id="pandaArt">
+        <svg viewBox="0 0 120 150" aria-hidden="true">
+          <ellipse cx="60" cy="143" rx="43" ry="5" fill="#08130f" opacity=".55"/>
+          <g class="panda-bamboo">
+            <path d="M14 141V39M106 141V55" stroke="#4f9b62" stroke-width="7" stroke-linecap="round"/>
+            <path d="M10 66h8M10 99h8M102 82h8M102 113h8" stroke="#a4d88a" stroke-width="2"/>
+            <path d="M14 48Q1 31 3 25q18 5 11 23zm0 18q22-23 27-16-3 16-27 16zm92-5q-20-21-24-13 5 15 24 13z" fill="#75bd72"/>
+          </g>
+          <g class="panda-body">
+            <circle cx="30" cy="32" r="16" fill="#20232b" stroke="#11131a" stroke-width="2"/>
+            <circle cx="90" cy="32" r="16" fill="#20232b" stroke="#11131a" stroke-width="2"/>
+            <ellipse cx="60" cy="108" rx="35" ry="33" class="panda-fur" stroke="#252832" stroke-width="2"/>
+            <path d="M29 91q31-18 62 0l7 17q-38 12-76 0z" fill="#252832"/>
+            <ellipse cx="34" cy="134" rx="18" ry="10" fill="#252832"/>
+            <ellipse cx="86" cy="134" rx="18" ry="10" fill="#252832"/>
+            <ellipse cx="60" cy="58" rx="43" ry="35" class="panda-fur" stroke="#252832" stroke-width="2"/>
+            <ellipse cx="42" cy="55" rx="11" ry="14" transform="rotate(30 42 55)" fill="#252832"/>
+            <ellipse cx="78" cy="55" rx="11" ry="14" transform="rotate(-30 78 55)" fill="#252832"/>
+            <circle cx="44" cy="53" r="3.8" fill="#fff"/>
+            <circle cx="76" cy="53" r="3.8" fill="#fff"/>
+            <circle cx="45" cy="53" r="2" fill="#111"/>
+            <circle cx="75" cy="53" r="2" fill="#111"/>
+            <ellipse cx="60" cy="66" rx="6" ry="4" fill="#252832"/>
+            <path d="M60 70q-1 8-9 5m9-5q1 8 9 5" fill="none" stroke="#252832" stroke-width="2.2" stroke-linecap="round"/>
+            <ellipse cx="29" cy="69" rx="6" ry="3" fill="#e99b91" opacity=".55"/>
+            <ellipse cx="91" cy="69" rx="6" ry="3" fill="#e99b91" opacity=".55"/>
+            <g class="panda-scarf">
+              <path d="M32 87q28 13 56 0l2 10q-30 14-60 0z" fill="#36a879" stroke="#174d3d" stroke-width="1.5"/>
+              <path d="M77 95l14 3-3 23-12-8z" fill="#36a879" stroke="#174d3d" stroke-width="1.5"/>
+            </g>
+            <g class="panda-jade">
+              <path d="M20 94q12-12 23-3l-5 18-20 1zm80 0q-12-12-23-3l5 18 20 1z" fill="#3fd0b0" stroke="#d8fff0" stroke-width="1.5"/>
+              <path d="M60 30l-7 10 7 9 7-9z" fill="#3fd0b0" stroke="#174d3d" stroke-width="1.5"/>
+            </g>
+            <g class="panda-gold">
+              <path d="M40 29l-3-20 13 10 10-15 10 15 13-10-3 20z" fill="#ffd45e" stroke="#8b5d12" stroke-width="2" stroke-linejoin="round"/>
+              <circle cx="60" cy="21" r="3.5" fill="#e85d5d"/>
+              <path d="M7 104l2 5 5 2-5 2-2 5-2-5-5-2 5-2zm106-91 2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#fff0a8"/>
+            </g>
+            <g id="pandaCoins"></g>
+            <ellipse cx="25" cy="113" rx="12" ry="18" transform="rotate(-35 25 113)" fill="#252832"/>
+            <ellipse cx="95" cy="113" rx="12" ry="18" transform="rotate(35 95 113)" fill="#252832"/>
+          </g>
+        </svg>
+      </div>
+      <div class="panda-count"><b id="pandaCount">0</b> <span id="pandaUnit">coins</span></div>
+      <div class="panda-meter"><i id="pandaFill"></i></div>
+      <div class="panda-stage" id="pandaStage">Stage 1 / 4</div>
+    </div>
     <div class="boardwrap" id="boardwrap">
       <div id="reelcounters" class="reelcounters"></div>
       <div class="roundtag" id="roundTag"></div>
       <div id="board" class="board"></div>
       <div class="winpop" id="winPop"></div>
+    </div>
     </div>
 
     <div class="msg" id="msg">Place your bet and spin. Board gen / Coin Respin match live C++ knobs.</div>
@@ -627,6 +738,8 @@ table.stab td.avg{color:var(--amber)}
         <tr><td>fs1 hit rate</td><td><b id="ssBonusHit">—</b></td><td>Cash-Fall natural</td></tr>
         <tr><td>base_to_bonus_hf</td><td><b id="ssBaseToBonusHf">—</b></td><td>natural fs1 entries / base spins</td></tr>
         <tr><td>fs1 landed</td><td><b id="ssBonuses">0</b></td><td>—</td></tr>
+        <tr><td>Panda random Cash-Fall</td><td><b id="ssPandaBonus">0</b></td><td>included in fs1</td></tr>
+        <tr><td>Panda random Coin Respin</td><td><b id="ssPandaRespin">0</b></td><td>included in Coin Respin</td></tr>
         <tr><td>BB1 buys</td><td><b id="ssBb1Buys">0</b></td><td>75× bet</td></tr>
         <tr><td>BB1 HF</td><td><b id="ssBb1Hf">—</b></td><td>bonusWin &gt; 0</td></tr>
         <tr><td>BB3 buys</td><td><b id="ssBb3Buys">0</b></td><td>300× bet</td></tr>
@@ -840,6 +953,7 @@ function freshSession(){
     bb1Buys:0, bb1Hits:0, bb1Won:0, bb1Wagered:0,
     bb3Buys:0, bb3Hits:0, bb3Won:0, bb3Wagered:0,
     fs1Hits:0, collectTrig:0, coinRespinTrig:0, cashFallTrig:0,
+    pandaBonus:{hits:0,won:0}, pandaRespin:{hits:0,won:0},
     sumX:0, sumX2:0, sumBaseX:0, sumBaseX2:0, sumLineX:0, sumLineX2:0,
     sumCollectX:0, sumCollectX2:0, sumFeatX:0, sumFeatX2:0, sumBb1X:0, sumBb1X2:0,
     sumBb3X:0, sumBb3X2:0,
@@ -1688,6 +1802,7 @@ function beamTo(fromC,toC,row){
   setTimeout(()=>el.remove(),700);
 }
 
+const pandaTakenCells=new Set();
 function baseSpec(c,r){
   const key=c+'-'+r;
   // A Collector stays visible even if this cell key is also in the held-coin map.
@@ -1702,6 +1817,9 @@ function baseSpec(c,r){
     return { cls:'cell coll locked-armed',
              html:'<div class="symwrap">'+artOf('COLL')+'</div>',
              sig:'s|COLL|a' };
+  }
+  if(held[key]===undefined && pandaTakenCells.has(key) && board[c] && board[c][r]==='COIN'){
+    return {cls:'cell blank',html:'<div class="symwrap"></div>',sig:'panda-collected'};
   }
   if(held[key]!==undefined){
     const co=held[key];
@@ -2017,6 +2135,176 @@ function setPlayButtonsDisabled(disabled){
   const anteBtn=document.getElementById('anteBtn'); if(anteBtn) anteBtn.disabled=disabled;
 }
 
+/* Panda collection is presentation only. These stages do not pay or trigger features. */
+const PANDA_STAGE_STARTS=[0,5,12,24];
+let pandaCollected=0;
+let pandaAnimTimer=null;
+
+function renderPanda(){
+  const panda=document.getElementById('panda');
+  let stage=0;
+  for(let i=1;i<PANDA_STAGE_STARTS.length;i++) if(pandaCollected>=PANDA_STAGE_STARTS[i]) stage=i;
+  panda.dataset.stage=String(stage);
+  document.getElementById('pandaCount').textContent=String(pandaCollected);
+  document.getElementById('pandaUnit').textContent=pandaCollected===1?'coin':'coins';
+  document.getElementById('pandaStage').textContent='Stage '+(stage+1)+' / '+PANDA_STAGE_STARTS.length;
+  const next=PANDA_STAGE_STARTS[stage+1];
+  const progress=next===undefined?1:(pandaCollected-PANDA_STAGE_STARTS[stage])/(next-PANDA_STAGE_STARTS[stage]);
+  document.getElementById('pandaFill').style.width=(progress*100)+'%';
+  panda.setAttribute('aria-label','Panda collection: '+pandaCollected+' coins, stage '+(stage+1)+' of '+PANDA_STAGE_STARTS.length);
+  const visible=Math.min(pandaCollected,5);
+  let coins='';
+  for(let i=0;i<visible;i++){
+    const x=60+(i%2===0?-1:1)*Math.ceil(i/2)*3;
+    const y=128-i*7;
+    coins+='<ellipse cx="'+x+'" cy="'+y+'" rx="15" ry="6" fill="#f0c34f" stroke="#8b5d12" stroke-width="1.5"/>';
+  }
+  document.getElementById('pandaCoins').innerHTML=coins;
+}
+
+async function collectCoinsWithPanda(){
+  const keys=Object.keys(held);
+  if(!keys.length) return;
+  const panda=document.getElementById('panda');
+  const target=document.getElementById('pandaArt').getBoundingClientRect();
+  const reduced=window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const flyers=[];
+  try{
+    if(!reduced){
+      keys.forEach((key,i)=>{
+        const parts=key.split('-');
+        const el=cellEls.get(parts[1]+'-'+parts[0]);
+        if(!el) return;
+        const from=el.getBoundingClientRect();
+        const size=Math.max(14,Math.min(44,from.width*.62));
+        const x=from.left+from.width/2-size/2;
+        const y=from.top+from.height/2-size/2;
+        const dx=target.left+target.width/2-size/2-x;
+        const dy=target.top+target.height*.72-size/2-y;
+        const fly=document.createElement('div');
+        fly.className='panda-fly';
+        fly.setAttribute('aria-hidden','true');
+        fly.style.left=x+'px'; fly.style.top=y+'px';
+        fly.style.width=size+'px'; fly.style.height=size+'px';
+        fly.style.fontSize=(size*.3)+'px';
+        fly.textContent=held[key].value+'×';
+        document.body.appendChild(fly);
+        flyers.push(fly);
+        el.classList.add('panda-taken');
+        if(fly.animate){
+          fly.animate([
+            {transform:'translate(0,0) scale(1)',opacity:1},
+            {transform:'translate('+(dx*.45)+'px,'+(dy*.45-35)+'px) scale(1.05)',opacity:1,offset:.45},
+            {transform:'translate('+dx+'px,'+dy+'px) scale(.35)',opacity:.15}
+          ],{duration:sp(600),delay:Math.round(i*sp(65)),easing:'ease-in-out',fill:'both'});
+        }
+      });
+      await new Promise(res=>setTimeout(res,sp(600)+Math.round((keys.length-1)*sp(65))));
+    }
+  }finally{
+    flyers.forEach(f=>f.remove());
+  }
+  const before=panda.dataset.stage;
+  keys.forEach(key=>{pandaTakenCells.add(key);delete held[key];});
+  pandaCollected+=keys.length;
+  renderBoard();
+  renderPanda();
+  panda.classList.remove('collecting','upgraded');
+  void panda.offsetWidth;
+  panda.classList.add(before!==panda.dataset.stage?'upgraded':'collecting');
+  clearTimeout(pandaAnimTimer);
+  pandaAnimTimer=setTimeout(()=>panda.classList.remove('collecting','upgraded'),750);
+  log('Panda collected <b>'+keys.length+'</b> coin'+(keys.length===1?'':'s')+' — '+pandaCollected+' total.');
+}
+
+/* Config::pandaBonusP / pandaRespinP. Bonus probabilities indexed by coin count. */
+const PANDA_RANDOM_TRIGGER={
+  bonusP:[0,0.1,0.2,0.3,0.4,0.5,0],
+  respinP:0.2
+};
+
+function pandaChance(p){
+  if(p<=0) return false;
+  if(p>=1) return true;
+  return Math.random()<p;
+}
+
+/* Shared by interactive spins and bulk simulation. Line wins are already evaluated. */
+function applyPandaTrigger(b, values, forced=null){
+  const counts=boardFeatureCounts(b);
+  const coins=counts.coins;
+  if(coins>HELD_BONUS_TRIGGER) throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
+  const result={type:null,added:[]};
+  if(coins<1 || coins>=HELD_BONUS_TRIGGER || counts.coll>=1 || forced==='none') return result;
+
+  if(forced==='bonus' || forced==='respin') result.type=forced;
+  else if(pandaChance(PANDA_RANDOM_TRIGGER.bonusP[coins])) result.type='bonus';
+  else if(pandaChance(PANDA_RANDOM_TRIGGER.respinP)) result.type='respin';
+  if(!result.type) return result;
+
+  const free=[];
+  for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++)
+    if(b[c][r]!=='COIN' && b[c][r]!=='COLL') free.push([c,r]);
+
+  if(result.type==='bonus'){
+    const toPlace=HELD_BONUS_TRIGGER-coins;
+    if(toPlace>free.length) throw new Error('bamboo-tower: not enough cells for panda coins');
+    shuffleInPlace(free);
+    for(let i=0;i<toPlace;i++){
+      const c=free[i][0], r=free[i][1], key=c+'-'+r;
+      b[c][r]='COIN';
+      values[key]=pickBaseCoinToken().value;
+      result.added.push({key,sym:'COIN',value:values[key]});
+    }
+  }else{
+    if(!free.length) throw new Error('bamboo-tower: no cell for panda collector');
+    const pos=free[Math.floor(Math.random()*free.length)];
+    const key=pos[0]+'-'+pos[1];
+    b[pos[0]][pos[1]]='COLL';
+    result.added.push({key,sym:'COLL'});
+  }
+  return result;
+}
+
+async function animatePandaThrow(result){
+  const reduced=window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(reduced) return;
+  const source=document.getElementById('pandaArt').getBoundingClientRect();
+  const flyers=[];
+  try{
+    result.added.forEach((item,i)=>{
+      const parts=item.key.split('-');
+      const el=cellEls.get(parts[1]+'-'+parts[0]);
+      if(!el) return;
+      const to=el.getBoundingClientRect();
+      const size=Math.max(14,Math.min(44,to.width*.62));
+      const x=source.left+source.width/2-size/2;
+      const y=source.top+source.height*.65-size/2;
+      const dx=to.left+to.width/2-size/2-x;
+      const dy=to.top+to.height/2-size/2-y;
+      const fly=document.createElement('div');
+      fly.className='panda-fly panda-throw'+(item.sym==='COLL'?' panda-throw-collector':'');
+      fly.setAttribute('aria-hidden','true');
+      fly.style.left=x+'px'; fly.style.top=y+'px';
+      fly.style.width=size+'px'; fly.style.height=size+'px';
+      fly.style.fontSize=(size*.3)+'px';
+      fly.textContent=item.sym==='COLL'?'COL':item.value+'×';
+      document.body.appendChild(fly);
+      flyers.push(fly);
+      if(fly.animate){
+        fly.animate([
+          {transform:'translate(0,0) scale(.35)',opacity:.4},
+          {transform:'translate('+(dx*.5)+'px,'+(dy*.5-35)+'px) scale(1.05)',opacity:1,offset:.5},
+          {transform:'translate('+dx+'px,'+dy+'px) scale(1)',opacity:1}
+        ],{duration:sp(600),delay:Math.round(i*sp(65)),easing:'ease-in-out',fill:'both'});
+      }
+    });
+    await new Promise(res=>setTimeout(res,sp(600)+Math.round(Math.max(0,result.added.length-1)*sp(65))));
+  }finally{
+    flyers.forEach(f=>f.remove());
+  }
+}
+
 async function doSpin(opts){
   if(busy || inBonus || inBaseRespin) return; // feature rounds keep the spin lock until they return
   const ante=!!(opts && opts.ante);
@@ -2052,6 +2340,7 @@ async function doSpin(opts){
   } else {
     gen=genBaseBoard();
   }
+  pandaTakenCells.clear();
   board=gen.board;
   noteSessionBaseBoard(gen);
 
@@ -2107,13 +2396,40 @@ async function doSpin(opts){
   sess.spinLineWin=lineWin;
   if(lineWin>0){ sess.lineHits++; sess.lineWon+=lineWin; }
 
-  const collectorCount=lockCollectorsOnBoard();
-  const collectorLanded=collectorCount>0 && collectorsOnBoard()>=1;
+  let collectorCount=lockCollectorsOnBoard();
+  let collectorLanded=collectorCount>0 && collectorsOnBoard()>=1;
   let win=lineWin;
-  const heldCount=Object.keys(held).length;
+  let heldCount=Object.keys(held).length;
 
   if(heldCount>HELD_BONUS_TRIGGER){
     throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
+  }
+  let pandaTrigger=null;
+  if(heldCount<HELD_BONUS_TRIGGER && !(collectorsOnBoard()>=1 && heldCount>=1)){
+    const forced=armedBase==='pandabonus'?'bonus':armedBase==='pandarespin'?'respin'
+      :armedBase==='basecoinrespin'?'none':null;
+    const thrownValues={};
+    const thrown=applyPandaTrigger(board,thrownValues,forced);
+    pandaTrigger=thrown.type;
+    if(pandaTrigger){
+      vfxClearWins();
+      const text=pandaTrigger==='bonus'
+        ? `Panda throws ${thrown.added.length} coin${thrown.added.length===1?'':'s'} — random Cash-Fall!`
+        : 'Panda throws a Collector — random Coin Respin!';
+      document.getElementById('msg').textContent=text;
+      log('<b>'+text+'</b>');
+      await animatePandaThrow(thrown);
+      Object.assign(cellCoinVal,thrownValues);
+      lockNewCoins();
+      collectorCount=lockCollectorsOnBoard();
+      collectorLanded=collectorCount>0 && collectorsOnBoard()>=1;
+      heldCount=Object.keys(held).length;
+      renderBoard();
+      if(pandaTrigger==='bonus') sess.pandaBonus.hits++;
+      else sess.pandaRespin.hits++;
+      updateSessionUI();
+      await wait(450);
+    }
   }
   if(heldCount===HELD_BONUS_TRIGGER){
     // 6 held coins → fs1 (never 6+); same coins cascade same-reel to tower bottoms
@@ -2129,6 +2445,7 @@ async function doSpin(opts){
     fs1WinCapX=Math.max(0, MAX_WIN_X - (bet>0?lineWin/bet:0));
     try{
       await startBonus();
+      if(pandaTrigger==='bonus') sess.pandaBonus.won+=sess.lastBonus||0;
       recordPaidSpin(lineWin, 0, sess.lastBonus||0, 0, false);
     }finally{
       busy=false; setPlayButtonsDisabled(false);
@@ -2149,6 +2466,7 @@ async function doSpin(opts){
     // Keep Spin locked for the whole Coin Respin. runBaseRespins unlocks when it ends.
     try{
       await runBaseRespins();
+      if(pandaTrigger==='respin') sess.pandaRespin.won+=sess.spinCollectWin||0;
     }finally{
       if(busy){ busy=false; setPlayButtonsDisabled(false); }
     }
@@ -2169,7 +2487,7 @@ async function doSpin(opts){
     if(collectorLanded && heldCount===0)
       log('Lone Collector cleared — needs ≥1 coin to trigger Coin Respin.');
     else if(Object.keys(held).length)
-      log('Coin(s) from this spin cleared — no Collector was present to hold them.');
+      await collectCoinsWithPanda();
     held={};
   }
   lockedCollectorCells={};
@@ -2336,6 +2654,8 @@ const BASE_SAMPLE_CHEATS={
   lonecollector: ({feat})=>feat.coll>=1 && feat.coins===0,
   basecoinrespin: ({feat})=>feat.coll===0 && feat.coins>=1 && feat.coins<HELD_BONUS_TRIGGER,
   sixcoins: ({feat})=>feat.coins===HELD_BONUS_TRIGGER,
+  pandabonus: ({feat})=>feat.coll===0 && feat.coins>=1 && feat.coins<HELD_BONUS_TRIGGER,
+  pandarespin: ({feat})=>feat.coll===0 && feat.coins>=1 && feat.coins<HELD_BONUS_TRIGGER,
   maxwin: ({line})=>line.total>=bet*BIG_LINE_WIN_X,
 };
 
@@ -2643,6 +2963,7 @@ async function startBonus(){
 
   inBonus=false; setMode();
   held={}; lockedCollectorCells={}; basePendingCollectorCount=0;
+  pandaTakenCells.clear();
   initBoard(); renderBoard(); renderReelCounters();
   document.getElementById('msg').textContent='Back to base game.';
   document.getElementById('msg').classList.remove('hot');
@@ -2910,7 +3231,9 @@ async function bonusStep(){
 const CHEATS=[
   {grp:'Base — sample real genBaseBoard'},
   {k:'collector', lab:'Coin Respin trigger', tip:'Sample until COLL + ≥1 coin (&lt;6).'},
-  {k:'basecoinrespin', lab:'Lone coin (no respin)', tip:'Sample until ≥1 coin, no Collector.'},
+  {k:'basecoinrespin', lab:'Lone coin (no respin)', tip:'Sample until ≥1 coin, no Collector. Panda collects the coins.'},
+  {k:'pandabonus', lab:'Panda random Cash-Fall', tip:'Sample 1–5 coins, no Collector → panda adds coins to trigger Cash-Fall.'},
+  {k:'pandarespin', lab:'Panda random Coin Respin', tip:'Sample 1–5 coins, no Collector → panda adds a Collector to trigger Coin Respin.'},
   {k:'lonecollector', lab:'Lone Collector', tip:'Sample until Collector with 0 coins.'},
   {k:'sixcoins', lab:'6-coin Cash-Fall', tip:'Sample until 6 coins → fs1.'},
   {k:'maxwin', lab:'Big line win', tip:`Sample until line win ≥ ${BIG_LINE_WIN_X}× bet.`, cls:'max'},
@@ -2988,6 +3311,8 @@ function updateSessionUI(){
   set('ssBonusHit', sess.spins? ((sess.bonuses/sess.spins)*100).toFixed(2)+'%' : '—');
   set('ssBaseToBonusHf', sess.baseSpins? ((sess.naturalBonuses/sess.baseSpins)*100).toFixed(3)+'%' : '—');
   set('ssBonuses', String(sess.bonuses));
+  set('ssPandaBonus', String(sess.pandaBonus.hits));
+  set('ssPandaRespin', String(sess.pandaRespin.hits));
   set('ssBb1Buys', String(sess.bb1Buys||0));
   set('ssBb1Hf', sess.bb1Buys? ((sess.bb1Hits/sess.bb1Buys)*100).toFixed(1)+'%' : '—');
   set('ssBb3Buys', String(sess.bb3Buys||0));
@@ -3416,6 +3741,8 @@ function sessionStatsPack(){
     statRow('bb1', sess.bb1Buys||0, odds(sess.bb1Buys||0), sess.bb1Buys? bb1Won/sess.bb1Buys/avgStakeBb1():0, sess.bb1Wagered? 100*bb1Won/sess.bb1Wagered:0),
     statRow('bb3', sess.bb3Buys||0, odds(sess.bb3Buys||0), sess.bb3Buys? bb3Won/sess.bb3Buys/avgStakeBb3():0, sess.bb3Wagered? 100*bb3Won/sess.bb3Wagered:0),
     statRow('coin_respin', sess.coinRespinTrig||0, odds(sess.coinRespinTrig||0), sess.coinRespinTrig? (sess.respinWon||0)/sess.coinRespinTrig/avgBet():0, rtp(sess.respinWon||0)),
+    statRow('panda_random_bonus', sess.pandaBonus.hits, odds(sess.pandaBonus.hits), sess.pandaBonus.hits? sess.pandaBonus.won/sess.pandaBonus.hits/avgBet():0, rtp(sess.pandaBonus.won)),
+    statRow('panda_random_respin', sess.pandaRespin.hits, odds(sess.pandaRespin.hits), sess.pandaRespin.hits? sess.pandaRespin.won/sess.pandaRespin.hits/avgBet():0, rtp(sess.pandaRespin.won)),
   ];
   const boards=sess.baseBoards||0;
   const boardOdds=h=>boards?100*h/boards:0;
@@ -3904,6 +4231,13 @@ function recordSimMain(round, ante){
   if(round.lineX>0) sess.lineHits++;
   if(round.collectX>0) sess.collectHits++;
   if(round.lineX>0 || round.collectX>0) sess.overallHits++;
+  if(round.pandaTrigger==='bonus'){
+    sess.pandaBonus.hits++;
+    sess.pandaBonus.won+=featCredits;
+  }else if(round.pandaTrigger==='respin'){
+    sess.pandaRespin.hits++;
+    sess.pandaRespin.won+=collectCredits;
+  }
   const respin=round.collectors>=1 && round.coins>=1 && round.coins<HELD_BONUS_TRIGGER;
   if(respin){
     sess.coinRespinTrig=(sess.coinRespinTrig||0)+1;
@@ -4171,6 +4505,14 @@ function simMainRound(){
     if(gen.board[c][r]==='COLL') collectors++;
   }
   if(coins>HELD_BONUS_TRIGGER) throw new Error('bamboo-tower: base board has more than 6 coins (hard cap)');
+  const pandaTrigger=applyPandaTrigger(gen.board,values).type;
+  if(pandaTrigger){
+    coins=0; collectors=0;
+    for(let c=0;c<REELS;c++) for(let r=0;r<ROWS;r++){
+      if(gen.board[c][r]==='COIN') coins++;
+      if(gen.board[c][r]==='COLL') collectors++;
+    }
+  }
   let collectX=0, featX=0;
   if(coins===HELD_BONUS_TRIGGER){
     featX=simPlayFs1(simCarryFromBoard(gen.board, values), Math.max(0, MAX_WIN_X-lineX));
@@ -4179,7 +4521,7 @@ function simMainRound(){
   }
   let totalX=lineX+collectX+featX;
   if(totalX>MAX_WIN_X) totalX=MAX_WIN_X;
-  return {lineX, collectX, featX, totalX, coins, collectors};
+  return {lineX, collectX, featX, totalX, coins, collectors, pandaTrigger};
 }
 
 function simBb1Round(){
@@ -4375,6 +4717,7 @@ async function buyFs1(mode){
   vfxSpinStart();
   clearBoardForNewSpin();
   await wait(sp(140));
+  pandaTakenCells.clear();
   const n=seedHeldLikeBaseFs1Entry();
   renderBoard();
   vfxStopSpin();

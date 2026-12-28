@@ -136,6 +136,8 @@ struct RoundResult {
   int heldAtEnd = 0;
   int fs1Steps = 0;        // fs1 state-machine steps resolved
   bool coinRespin = false;
+  bool pandaBonus = false;
+  bool pandaRespin = false;
   bool cashFall = false;   // fs1 entered (natural exactly-6 or buy/force)
   bool bb1Buy = false;     // entered fs1 via BB1 buy (6-coin carry, no paid base)
   bool bb3Buy = false;     // entered fs1 via BB3 buy (same 6-coin carry as BB1)

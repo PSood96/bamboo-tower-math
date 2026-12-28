@@ -58,6 +58,12 @@ CSV `summary` rows + stderr progress report three paid-spin hit frequencies:
 | `base_coin_hit_freq` | Base Coin Respin collect: `collectWin > 0` |
 | `base_to_bonus_hf` | Natural fs1 entries from the base game / base spins |
 
+## Panda random triggers
+
+After line wins, if a base spin has 1–5 coins and no natural Cash-Fall or Coin Respin, the panda can throw coins to complete six and start Cash-Fall. The configurable probabilities in `Config::pandaBonusP` are 0.1, 0.2, 0.3, 0.4, and 0.5 for 1 through 5 coins. If that roll fails, `Config::pandaRespinP` (0.2) determines whether the panda throws a Collector to start Coin Respin. With zero coins, nothing happens. If neither random trigger occurs, the prototype panda collects the coins. Thrown symbols replace normal symbols and use the current mode's base coin values. This applies to Main and Ante; bonus buys are unaffected.
+
+The prototype has cheats for both triggers. C++ accepts `--force panda-bonus` or `--force panda-respin` in Main, Ante, and Respin modes. CSV summary rows `panda_random_bonus` and `panda_random_respin` report separate counts and wins; these triggers are also included in the overall feature totals.
+
 ## Variance (sim summary)
 
 CSV `summary` rows + end-of-sim stderr report population Var(win/bet) per paid spin (value in `avg_x`, wild-descent shape):

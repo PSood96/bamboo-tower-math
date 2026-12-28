@@ -910,6 +910,9 @@ inline ModeWeightPack weightPackForMode(SimMode mode) {
   return p;
 }
 
+/** Debug override for the panda's end-of-base-spin trigger. */
+enum class PandaForce { None, Bonus, Respin, NoTrigger };
+
 struct Config {
   double bet = BET;
   double maxWinX = MAX_WIN_X;
@@ -923,6 +926,13 @@ struct Config {
   std::vector<std::pair<std::string, double>> reelsetW;
   /** Live base collector-land chance. Copied from the mode pack by forMode. */
   double pCollector = 0.0;
+
+  /** End-of-base-spin panda triggers, only when no feature triggered naturally.
+   *  Bonus probability is indexed by the number of coins on the board (0..6). */
+  std::array<double, 7> pandaBonusP{{0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.0}};
+  /** Rolled only if the random bonus roll failed and at least one coin landed. */
+  double pandaRespinP = 0.2;
+  PandaForce pandaForce = PandaForce::None;
 
   /**
    * Base board-gen knobs (procedural — NOT reel weight tables).

@@ -117,7 +117,9 @@ playSpin(Main|Respin)
        │    │     same-reel → tower bottoms; values unchanged)
        │    ├─ <6 + collector + ≥1 coin → playCoinRespin
        │    │     └─ never upgrades to fs1 (any coin count)
-       │    └─ else clear transient coins / lone collector
+       │    └─ else roll panda random Cash-Fall, then panda random Coin Respin
+       │          (1–5 coins only); if neither triggers, clear transient coins /
+       │          lone collector
        └─ clamp to maxWinX
 
 playSpin(CashFall|fs1) → playCashFallBuy → playFs1 (empty carry)
@@ -353,7 +355,8 @@ The HTML proto is the design source for hold / respin / bonus. **Coin Respin** a
    - Base hard cap: **>6 coins is fatal** (`requireBaseBoardCoinCap`). Gen clamps count to **0..6**.
    - **Exactly 6 held coins** → **fs1** (collector **optional**; kept on entry). Those **same 6 coins** cascade on their **own reel** into the **lowest empty tower slots** (values + mult hits unchanged). Never “6+”.
    - Else if **&lt;6** held: the base board has **≥1 Collector symbol** and **≥1** coin → **Coin Respin** (collector arms; **never** upgrades to fs1; pays when respins end). The land flag alone is not enough. The respin board does **not** start another respin from its own result; one session continues until respins expire or the board fills.
-   - Else → ordinary end; transient coins / lone collector clear (collector alone does **not** trigger).
+   - Else with 1–5 coins → roll for a panda random Cash-Fall (`pandaBonusP`: 0.1 / 0.2 / 0.3 / 0.4 / 0.5). If that fails, roll for a panda random Coin Respin (`pandaRespinP`: 0.2).
+   - Else → ordinary end; transient coins / lone collector clear (collector alone does **not** trigger). In the prototype, the panda collects these transient coins.
 
 ### 6.2 Coin Respin (live)
 
