@@ -557,7 +557,7 @@ inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
 // =============================================================================
 // Paid Main round: reelset pick, collector chance, base / Coin Respin / fs1.
 
-inline constexpr double MAIN_P_COLLECTOR = 0.05;
+inline constexpr double MAIN_P_COLLECTOR = 0.036;
 
 inline std::vector<std::pair<std::string, double>> MAIN_REELSET_W() {
   return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 30.0}, {"Bad2", 30.0}};
@@ -568,7 +568,7 @@ inline std::vector<std::pair<std::string, double>> MAIN_REELSET_W() {
  * Not a reel weight table.
  */
 inline std::array<double, 7> BASE_COIN_COUNT_W() {
-  return {{61000.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 550.0}};
+  return {{61000.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 300.0}};
 }
 
 inline std::array<double, 4> MAIN_RESPIN_COIN_COUNT_W() {
@@ -601,7 +601,7 @@ inline Fs1MultByReel MAIN_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(
 // Tables below are exact copies of the current Main values, stored separately
 // so a later rebalance can diverge. Do not retune unless asked.
 
-inline constexpr double ANTE_P_COLLECTOR = 0.05;
+inline constexpr double ANTE_P_COLLECTOR = 0.036;
 
 inline std::vector<std::pair<std::string, double>> ANTE_REELSET_W() {
   return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 33.0}, {"Bad2", 33.0}};
@@ -609,7 +609,7 @@ inline std::vector<std::pair<std::string, double>> ANTE_REELSET_W() {
 
 /** Ante copy of BASE_COIN_COUNT_W — counts 0..6. */
 inline std::array<double, 7> ANTE_COIN_COUNT_W() {
-  return {{45500.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 1000.0}};
+  return {{45500.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 750.0}};
 }
 
 /** Ante copy of BASE_COIN_VALUE_W — base and Coin Respin cash. */
@@ -659,7 +659,7 @@ inline Fs1MultByReel ANTE_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(
 inline constexpr double RESPIN_P_COLLECTOR = 0.05;
 
 inline std::array<double, 7> RESPIN_BASE_COIN_COUNT_W() {
-  return {{61000.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 525.0}};
+  return {{61000.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 300.0}};
 }
 
 inline std::array<double, 4> RESPIN_COIN_COUNT_W() {
@@ -929,9 +929,9 @@ struct Config {
 
   /** End-of-base-spin panda triggers, only when no feature triggered naturally.
    *  Bonus probability is indexed by the number of coins on the board (0..6). */
-  std::array<double, 7> pandaBonusP{{0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.0}};
+  std::array<double, 7> pandaBonusP{{0.0, 0.005, 0.005, 0.0105, 0.02, 0.02, 0.0}};
   /** Rolled only if the random bonus roll failed and at least one coin landed. */
-  double pandaRespinP = 0.2;
+  double pandaRespinP = 0.015;
   PandaForce pandaForce = PandaForce::None;
 
   /**
