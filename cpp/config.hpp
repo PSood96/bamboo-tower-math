@@ -6,10 +6,45 @@
 #include <array>
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace bambootower {
+
+/** RTP math pack selected by CLI `-v` / `--variant` (proto stays on the default pack). */
+enum class RtpVariant { VDefault, V94, V905 };
+
+inline RtpVariant& activeRtpVariant() {
+  static RtpVariant v = RtpVariant::VDefault;
+  return v;
+}
+
+inline const char* rtpVariantTag(RtpVariant v = activeRtpVariant()) {
+  switch (v) {
+    case RtpVariant::V94: return "94";
+    case RtpVariant::V905: return "90.5";
+    case RtpVariant::VDefault:
+    default: return "default";
+  }
+}
+
+/** Accepts `94` and `90.5` (also `905`, `%` / `0.xx` aliases). `96` selects the existing default pack. */
+inline bool setRtpVariant(std::string_view tag) {
+  if (tag.empty() || tag == "default" || tag == "96" || tag == "96%" || tag == "0.96") {
+    activeRtpVariant() = RtpVariant::VDefault;
+    return true;
+  }
+  if (tag == "94" || tag == "94%" || tag == "0.94") {
+    activeRtpVariant() = RtpVariant::V94;
+    return true;
+  }
+  if (tag == "90.5" || tag == "905" || tag == "90.5%" || tag == "0.905") {
+    activeRtpVariant() = RtpVariant::V905;
+    return true;
+  }
+  return false;
+}
 
 /**
  * Config / weight-pack scaffold (wild-descent shape).
@@ -334,7 +369,7 @@ inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
  */
 inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 325.0}, {0.5, 330.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
+    {0.2, 325.0}, {0.5, 342.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
     {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
@@ -774,7 +809,7 @@ inline Fs1MultByReel BB3_FS1_MULT_VALUES() { return defaultFs3MultValuesByReel()
  * Authored default: 1,000,000×. Config::maxWinX and the proto read this.
  * Do not retune unless asked.
  */
-constexpr double MAX_WIN_X = 20000.0;
+constexpr double MAX_WIN_X = 10000.0;
 
 struct ModeWeightPack {
   std::vector<std::pair<std::string, double>> reelsetW;
@@ -803,7 +838,7 @@ struct ModeWeightPack {
   Fs1MultByReel fs1MultValues{};
 };
 
-inline ModeWeightPack weightPackForMode(SimMode mode) {
+inline ModeWeightPack weightPackForModeDefault(SimMode mode) {
   ModeWeightPack p;
   switch (mode) {
     case SimMode::Main:
@@ -908,6 +943,83 @@ inline ModeWeightPack weightPackForMode(SimMode mode) {
       break;
   }
   return p;
+}
+
+// 94% / 90.5% ModeWeightPack clones (proto sync reads only config.hpp).
+#include "config_94.hpp"
+#include "config_905.hpp"
+
+/** Active-variant ModeWeightPack (CLI `-v` / `--variant`). Default is config.hpp. */
+inline ModeWeightPack weightPackForMode(SimMode mode) {
+  switch (activeRtpVariant()) {
+    case RtpVariant::V94: return config94::weightPackForMode(mode);
+    case RtpVariant::V905: return config905::weightPackForMode(mode);
+    case RtpVariant::VDefault:
+    default: return weightPackForModeDefault(mode);
+  }
+}
+
+inline std::array<double, 7> activePandaBonusP() {
+  switch (activeRtpVariant()) {
+    case RtpVariant::V94: return config94::pandaBonusP();
+    case RtpVariant::V905: return config905::pandaBonusP();
+    case RtpVariant::VDefault:
+    default: return {{0.0, 0.005, 0.005, 0.0105, 0.02, 0.02, 0.0}};
+  }
+}
+
+inline double activePandaRespinP() {
+  switch (activeRtpVariant()) {
+    case RtpVariant::V94: return config94::pandaRespinP;
+    case RtpVariant::V905: return config905::pandaRespinP;
+    case RtpVariant::VDefault:
+    default: return 0.015;
+  }
+}
+
+inline double activeFs1LowWinThreshold() {
+  switch (activeRtpVariant()) {
+    case RtpVariant::V94: return config94::fs1LowWinThreshold;
+    case RtpVariant::V905: return config905::fs1LowWinThreshold;
+    case RtpVariant::VDefault:
+    default: return 7.5;
+  }
+}
+
+inline double activeFs1LowWinCoinLandRate() {
+  switch (activeRtpVariant()) {
+    case RtpVariant::V94: return config94::fs1LowWinCoinLandRate;
+    case RtpVariant::V905: return config905::fs1LowWinCoinLandRate;
+    case RtpVariant::VDefault:
+    default: return 0.56;
+  }
+}
+
+inline const std::vector<std::pair<double, double>>& activeRespinCoinValueW() {
+  switch (activeRtpVariant()) {
+    case RtpVariant::V94: return config94::RESPIN_COIN_VALUE_W();
+    case RtpVariant::V905: return config905::RESPIN_COIN_VALUE_W();
+    case RtpVariant::VDefault:
+    default: return RESPIN_COIN_VALUE_W();
+  }
+}
+
+inline const std::vector<std::pair<double, double>>& activeFs1CoinValueW() {
+  switch (activeRtpVariant()) {
+    case RtpVariant::V94: return config94::FS1_COIN_VALUE_W();
+    case RtpVariant::V905: return config905::FS1_COIN_VALUE_W();
+    case RtpVariant::VDefault:
+    default: return FS1_COIN_VALUE_W();
+  }
+}
+
+inline const std::vector<int>& activeMultValues() {
+  switch (activeRtpVariant()) {
+    case RtpVariant::V94: return config94::MULT_VALUES();
+    case RtpVariant::V905: return config905::MULT_VALUES();
+    case RtpVariant::VDefault:
+    default: return MULT_VALUES();
+  }
 }
 
 /** Debug override for the panda's end-of-base-spin trigger. */
@@ -1035,6 +1147,10 @@ struct Config {
       c.fs1CoinValueW = c.pack.fs1CoinValueW;
       c.fs1MultValues = c.pack.fs1MultValues;
     }
+    c.pandaBonusP = activePandaBonusP();
+    c.pandaRespinP = activePandaRespinP();
+    c.fs1LowWinThreshold = activeFs1LowWinThreshold();
+    c.fs1LowWinCoinLandRate = activeFs1LowWinCoinLandRate();
     return c;
   }
 };
@@ -1079,7 +1195,7 @@ inline double pickBaseCoinCashValue(Rng& rng, const Config& cfg) {
 }
 
 inline double pickRespinCoinCashValue(Rng& rng) {
-  return rng.pickWeighted(RESPIN_COIN_VALUE_W());
+  return rng.pickWeighted(activeRespinCoinValueW());
 }
 
 inline double pickRespinCoinCashValue(Rng& rng, const Config& cfg) {
@@ -1089,7 +1205,7 @@ inline double pickRespinCoinCashValue(Rng& rng, const Config& cfg) {
 inline double pickFs1CoinCashValue(Rng& rng, const Config& cfg, int col = 0) {
   col = clampFs1Col(col);
   const auto& table = cfg.fs1CoinValueW[static_cast<size_t>(col)];
-  if (table.empty()) return rng.pickWeighted(FS1_COIN_VALUE_W());
+  if (table.empty()) return rng.pickWeighted(activeFs1CoinValueW());
   return rng.pickWeighted(table);
 }
 
@@ -1121,7 +1237,7 @@ inline BaseCoinToken pickRespinCoinToken(Rng& rng, const Config& cfg) {
 inline int pickFs1MultValue(Rng& rng, const Config& cfg, int col = 0) {
   col = clampFs1Col(col);
   const auto& table = cfg.fs1MultValues[static_cast<size_t>(col)];
-  if (table.empty()) return rng.pick(MULT_VALUES());
+  if (table.empty()) return rng.pick(activeMultValues());
   return rng.pick(table);
 }
 
