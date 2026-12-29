@@ -37,14 +37,14 @@ inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
  */
 inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 325.0}, {0.5, 330.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
+    {0.2, 360.0}, {0.5, 400.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
     {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
 }
 inline const std::vector<std::pair<double, double>>& FS3_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 44.0}, {0.5, 45.0}, {1.0, 75.0}, {2.0, 200.0}, {3.0, 200.0},
+    {0.2, 44.0}, {0.5, 50.0}, {1.0, 100.0}, {2.0, 200.0}, {3.0, 200.0},
     {5.0, 200.0}, {8.0, 200.0}, {15.0, 162.0}, {25.0, 40.0}, {50.0, 20.0}, {75.0, 10.0}, {100.0, 5.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
@@ -180,7 +180,7 @@ inline std::array<double, 7> BASE_COIN_COUNT_W() {
 }
 
 inline std::array<double, 4> MAIN_RESPIN_COIN_COUNT_W() {
-  return {{790.0, 1000.0, 500.0, 1.0}};
+  return {{840.0, 1000.0, 500.0, 1.0}};
 }
 
 inline Fs1ScalarByReel MAIN_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
@@ -231,7 +231,7 @@ inline const std::vector<std::pair<double, double>>& ANTE_COIN_VALUE_W() {
 
 /** Ante copy of MAIN_RESPIN_COIN_COUNT_W — new coins per respin step 0..3. */
 inline std::array<double, 4> ANTE_RESPIN_COIN_COUNT_W() {
-  return {{790.0, 1000.0, 500.0, 1.0}};
+  return {{835.0, 1000.0, 500.0, 1.0}};
 }
 
 /** Ante Coin Respin cash — same authored table as ANTE_COIN_VALUE_W. */
