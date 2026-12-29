@@ -12,13 +12,15 @@ using namespace bambootower;
 static void usage(const char* argv0) {
   std::cerr
     << "Usage: " << argv0
-    << " [--mode main|ante|respin|cashfall|fs1|bb1|bb3] [--spins N] [--seed S] [--threads T] [--out FILE]\n"
+    << " [--mode main|ante|respin|cashfall|fs1|bb1|bb3] [-v 94|90.5] [--spins N] [--seed S] [--threads T] [--out FILE]\n"
     << "  --mode     main (default) | ante (base, stake 1.5×) | respin | cashfall|fs1 (force fs1) | bb1 (buy → fs1) | bb3 (buy → fs1)\n"
     << "             Each mode loads its own reelsetW pack; reelset defs shared.\n"
+    << "  -v/--variant  RTP pack: default (config.hpp) | 94 (config_94) | 90.5 (config_905)\n"
+    << "             Applies to every mode for this run. No -v keeps the existing config.\n"
     << "  --spins    Number of paid rounds (default: 100000)\n"
     << "  --seed     RNG seed (default: 1)\n"
     << "  --threads  Worker threads (default: hardware concurrency; 0 = auto)\n"
-    << "  --out      Stats dump (default: results/bamboo_tower_{mode}_stats.txt; '-' = stdout only)\n"
+    << "  --out      Stats dump (default: results/bamboo_tower_{mode}_stats.txt; 94/90.5 add _v94 / _v90.5; '-' = stdout only)\n"
     << "  --force panda-bonus|panda-respin\n"
     << "             Debug cheat for main/ante/respin: sample 1-5 coins without a Collector\n"
     << "             and force the selected panda trigger.\n"
@@ -33,7 +35,11 @@ static void usage(const char* argv0) {
 }
 
 static std::string defaultStatsPath(SimMode mode) {
-  return std::string("results/bamboo_tower_") + modeName(mode) + "_stats.txt";
+  std::string path = std::string("results/bamboo_tower_") + modeName(mode);
+  if (activeRtpVariant() != RtpVariant::VDefault)
+    path += std::string("_v") + rtpVariantTag();
+  path += "_stats.txt";
+  return path;
 }
 
 static bool writeStatsFile(const std::string& path, const std::string& body) {
@@ -108,6 +114,7 @@ static bool parseMode(const std::string& s, SimMode& out) {
 int main(int argc, char** argv) {
   SimOptions opts;
   std::string outPath;
+  std::string variantTag;
   PandaForce pandaForce = PandaForce::None;
 
   for (int i = 1; i < argc; ++i) {
@@ -126,6 +133,8 @@ int main(int argc, char** argv) {
         usage(argv[0]);
         return 1;
       }
+    } else if (a == "-v" || a == "--variant") {
+      variantTag = need(a.c_str());
     } else if (a == "--spins") {
       opts.spins = parseLL("--spins", need("--spins"));
     } else if (a == "--seed") {
@@ -149,7 +158,13 @@ int main(int argc, char** argv) {
     }
   }
 
+  if (!variantTag.empty() && !setRtpVariant(variantTag)) {
+    std::cerr << "Unknown variant '" << variantTag << "' (use 94 or 90.5; omit -v for the default config)\n";
+    usage(argv[0]);
+    return 1;
+  }
   opts.cfg = Config::forMode(opts.mode);
+  std::cerr << "variant=" << rtpVariantTag() << "\n";
   if (pandaForce != PandaForce::None) {
     if (opts.mode != SimMode::Main && opts.mode != SimMode::Ante &&
         opts.mode != SimMode::Respin)
