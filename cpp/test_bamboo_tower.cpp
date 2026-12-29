@@ -2735,6 +2735,54 @@ static void test_panda_random_triggers() {
   }
 }
 
+/** CLI `-v` / setRtpVariant selects the cloned packs; default stays config.hpp. */
+static void test_rtp_variant_selection() {
+  CHECK(activeRtpVariant() == RtpVariant::VDefault, "default RTP variant is the existing config");
+  CHECK(std::string(rtpVariantTag()) == "default", "default tag");
+
+  const ModeWeightPack mainDefault = weightPackForMode(SimMode::Main);
+  const ModeWeightPack anteDefault = weightPackForMode(SimMode::Ante);
+  CHECK(mainDefault.pCollector == MAIN_P_COLLECTOR, "default main pack stays on config.hpp");
+  CHECK(anteDefault.coinCountW == ANTE_COIN_COUNT_W(), "default ante pack stays on config.hpp");
+
+  CHECK(setRtpVariant("94"), "accepts 94");
+  CHECK(activeRtpVariant() == RtpVariant::V94, "94 selects V94");
+  CHECK(std::string(rtpVariantTag()) == "94", "94 tag");
+  const ModeWeightPack main94 = weightPackForMode(SimMode::Main);
+  const Config cfg94 = Config::forMode(SimMode::Main);
+  CHECK(cfg94.pCollector == main94.pCollector, "forMode(main) under 94 uses config94 pack");
+  CHECK(cfg94.coinCountW == main94.coinCountW, "94 pack coin counts applied");
+  CHECK(cfg94.pandaBonusP == config94::pandaBonusP(), "94 panda bonus probabilities applied");
+  CHECK(cfg94.pandaRespinP == config94::pandaRespinP, "94 panda respin probability applied");
+  CHECK(Config::forMode(SimMode::Ante).coinCountW == weightPackForMode(SimMode::Ante).coinCountW,
+        "ante pack follows the 94 variant");
+  CHECK(Config::forMode(SimMode::BB3).fs1CoinValueW == weightPackForMode(SimMode::BB3).fs1CoinValueW,
+        "bb3 pack follows the 94 variant");
+  CHECK(main94.coinCountW == mainDefault.coinCountW, "94 pack currently clones the default coin counts");
+  CHECK(main94.pCollector == mainDefault.pCollector, "94 pack currently clones the default collector chance");
+
+  CHECK(setRtpVariant("90.5"), "accepts 90.5");
+  CHECK(activeRtpVariant() == RtpVariant::V905, "90.5 selects V905");
+  CHECK(setRtpVariant("905"), "accepts 905 alias");
+  CHECK(activeRtpVariant() == RtpVariant::V905, "905 alias selects V905");
+  const ModeWeightPack ante905 = weightPackForMode(SimMode::Ante);
+  CHECK(Config::forMode(SimMode::Ante).coinCountW == ante905.coinCountW,
+        "forMode(ante) under 90.5 uses config905 pack");
+  CHECK(Config::forMode(SimMode::BB1).fs1CoinLandRateW == weightPackForMode(SimMode::BB1).fs1CoinLandRateW,
+        "bb packs also follow the 90.5 variant");
+  CHECK(ante905.coinCountW == anteDefault.coinCountW, "90.5 pack currently clones the default ante coin counts");
+
+  CHECK(setRtpVariant("96"), "96 selects the existing default pack");
+  CHECK(activeRtpVariant() == RtpVariant::VDefault, "96 stays on the default config");
+  CHECK(!setRtpVariant("91"), "rejects unknown variant");
+  CHECK(activeRtpVariant() == RtpVariant::VDefault, "failed set leaves the prior variant");
+
+  CHECK(setRtpVariant("default"), "restore default");
+  CHECK(activeRtpVariant() == RtpVariant::VDefault, "restored default");
+  CHECK(weightPackForMode(SimMode::Main).pCollector == MAIN_P_COLLECTOR,
+        "restored default pack reads config.hpp");
+}
+
 int main() {
   test_board_geometry();
   test_symbol_list_basics();
@@ -2744,6 +2792,7 @@ int main() {
   test_odd_reel_tokens_empty();
   test_reelset_weights_non_negative();
   test_mode_weight_pack_structure();
+  test_rtp_variant_selection();
   test_paytable_scaffold();
   test_paylines_count();
   test_config_defaults();
