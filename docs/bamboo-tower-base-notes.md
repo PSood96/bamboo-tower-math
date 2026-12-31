@@ -1,6 +1,6 @@
 # Bamboo Tower — base notes
 
-Proto version: v0.0.8 (`proto/bamboo-tower.html`).
+Proto version: v0.0.9 (`proto/bamboo-tower.html`).
 
 Design reference: `proto/coin-collector-cashfall-proto7-visual.html`
 (Coin Collector · Cash-Fall Towers — placeholder prototype, not tuned).
