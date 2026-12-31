@@ -221,7 +221,9 @@ static void test_mode_weight_pack_structure() {
       const std::array<double, 4> expectPackRespin =
           (m == SimMode::Main) ? MAIN_RESPIN_COIN_COUNT_W() : RESPIN_COIN_COUNT_W();
       CHECK(pack.respinCoinCountW == expectPackRespin, "pack respinCoinCountW matches current config");
-      CHECK(pack.respinCoinValueW == BASE_COIN_VALUE_W(), "pack respinCoinValueW matches base cash table");
+      CHECK(pack.respinCoinValueW ==
+                (m == SimMode::Main ? BASE_RESPIN_COIN_VALUE_W() : RESPIN_COIN_VALUE_W()),
+            "main pack respin cash is BASE_RESPIN_COIN_VALUE_W; isolated respin keeps RESPIN_COIN_VALUE_W");
       CHECK(pack.respinMultValues == MULT_VALUES(), "pack respinMultValues unchanged");
     } else {
       CHECK(!pack.hasBaseWeights && !pack.hasRespinWeights,
@@ -420,8 +422,10 @@ static void test_config_defaults() {
   }
   CHECK(cfg.baseCoinValueW == BASE_COIN_VALUE_W(),
         "baseCoinValueW matches current pack table");
-  CHECK(cfg.respinCoinValueW == BASE_COIN_VALUE_W(),
-        "respinCoinValueW matches BASE_COIN_VALUE_W");
+  CHECK(cfg.respinCoinValueW == BASE_RESPIN_COIN_VALUE_W(),
+        "Main respinCoinValueW matches BASE_RESPIN_COIN_VALUE_W");
+  CHECK(cfg.baseCoinValueW == BASE_COIN_VALUE_W(),
+        "Main base-board coins still use BASE_COIN_VALUE_W");
   CHECK(cfg.baseMultValues == MULT_VALUES(), "baseMultValues starts as MULT_VALUES");
   CHECK(cfg.respinMultValues == MULT_VALUES(), "respinMultValues starts as MULT_VALUES");
   CHECK(cfg.baseCoinValueW.data() != cfg.respinCoinValueW.data(),
@@ -453,7 +457,7 @@ static bool isBoardCoinCashValue(double v) {
 }
 
 static bool isRespinCoinCashValue(double v) {
-  for (const auto& it : RESPIN_COIN_VALUE_W())
+  for (const auto& it : BASE_RESPIN_COIN_VALUE_W())
     if (it.first == v) return true;
   return false;
 }
@@ -494,7 +498,7 @@ static void test_coin_mult_tables() {
     CHECK(isBoardCoinCashValue(cash), "board coin cash is a table value");
   }
   for (int i = 0; i < 200; ++i) {
-    const double cash = pickRespinCoinCashValue(rng);
+    const double cash = pickRespinCoinCashValue(rng, live);
     CHECK(isRespinCoinCashValue(cash), "respin coin cash is a table value");
   }
   for (int i = 0; i < 2000; ++i) {
@@ -1425,7 +1429,8 @@ static void test_ante_copies_main_and_stakes_1_5() {
   CHECK(ante.coinCountW == ANTE_COIN_COUNT_W(), "ante pack coinCountW reads ANTE_COIN_COUNT_W");
   CHECK(ante.baseCoinValueW == main.baseCoinValueW, "ante base coin values match Main");
   CHECK(ante.respinCoinCountW == main.respinCoinCountW, "ante respin coin count matches Main");
-  CHECK(ante.respinCoinValueW == main.respinCoinValueW, "ante respin coin values match Main");
+  CHECK(ante.respinCoinValueW == ANTE_RESPIN_COIN_VALUE_W(), "ante respin coin values read ANTE_RESPIN_COIN_VALUE_W");
+  CHECK(main.respinCoinValueW == BASE_RESPIN_COIN_VALUE_W(), "main respin coin values read BASE_RESPIN_COIN_VALUE_W");
   CHECK(ante.fs1CoinLandRateW == main.fs1CoinLandRateW, "ante fs1 coin-land rates match Main");
   CHECK(ante.fs1CoinValueW == main.fs1CoinValueW, "ante fs1 coin values match Main");
   CHECK(ANTE_REELSET_W() == MAIN_REELSET_W(), "ANTE_REELSET_W copies MAIN_REELSET_W");
@@ -1433,8 +1438,19 @@ static void test_ante_copies_main_and_stakes_1_5() {
   CHECK(ANTE_COIN_VALUE_W() == BASE_COIN_VALUE_W(), "ANTE_COIN_VALUE_W copies BASE_COIN_VALUE_W");
   CHECK(ANTE_RESPIN_COIN_COUNT_W() == MAIN_RESPIN_COIN_COUNT_W(),
         "ANTE_RESPIN_COIN_COUNT_W copies MAIN_RESPIN_COIN_COUNT_W");
-  CHECK(ANTE_RESPIN_COIN_VALUE_W() == BASE_COIN_VALUE_W(),
-        "ANTE_RESPIN_COIN_VALUE_W copies the Main respin cash table");
+  {
+    const std::vector<std::pair<double, double>> expectBase{
+      {0.2, 10.0}, {0.5, 10.0}, {1.0, 8.0}, {2.0, 8.0}, {3.0, 2.0}, {5.0, 2.0},
+      {8.0, 1.0}, {15.0, 1.0}, {25.0, 1.0}, {50.0, 1.0}, {75.0, 1.0}, {100.0, 1.0},
+      {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0}};
+    std::vector<std::pair<double, double>> expectAnte = expectBase;
+    expectAnte[6].second = 2.0; expectAnte[7].second = 2.0; expectAnte[8].second = 2.0;
+    CHECK(BASE_RESPIN_COIN_VALUE_W() == expectBase, "BASE_RESPIN_COIN_VALUE_W authored weights");
+    CHECK(ANTE_RESPIN_COIN_VALUE_W() == expectAnte, "ANTE_RESPIN_COIN_VALUE_W authored weights");
+    CHECK(ANTE_COIN_VALUE_W() == BASE_COIN_VALUE_W(), "Ante base-board cash is unchanged");
+    CHECK(Config::forMode(SimMode::Ante).baseCoinValueW == ANTE_COIN_VALUE_W(),
+          "Ante base-board coins still use ANTE_COIN_VALUE_W");
+  }
 
   const Config cfg = Config::forMode(SimMode::Ante);
   CHECK(cfg.reelsetW == ante.reelsetW, "ante forMode copies reelsetW");
@@ -2135,6 +2151,19 @@ static void test_variance_aggregators() {
   }
   CHECK(csv.find("max_win") != std::string::npos, "CSV has max_win");
   CHECK(csv.find("max_win_odds") != std::string::npos, "CSV has max_win_odds");
+  CHECK(csv.find("summary,max_win_base,") != std::string::npos, "CSV has max_win_base");
+  CHECK(csv.find("summary,max_win_base_odds,") != std::string::npos, "CSV has max_win_base_odds");
+  CHECK(csv.find("summary,max_win_base_line,") != std::string::npos, "CSV has max_win_base_line");
+  CHECK(csv.find("summary,max_win_base_line_odds,") != std::string::npos,
+        "CSV has max_win_base_line_odds");
+  CHECK(csv.find("summary,max_win_base_feature,") != std::string::npos,
+        "CSV has max_win_base_feature");
+  CHECK(csv.find("summary,max_win_base_feature_odds,") != std::string::npos,
+        "CSV has max_win_base_feature_odds");
+  CHECK(sim.bestBaseX + 1e-9 >= sim.bestBaseLineX, "base max covers the line max");
+  CHECK(sim.bestBaseX + 1e-9 >= sim.bestBaseFeatureX, "base max covers the feature max");
+  CHECK(sim.bestX + 1e-9 >= sim.bestBaseX, "paid-round max covers the base-only max");
+  CHECK(sim.bestBaseHits > 0 && sim.bestBaseLineHits > 0, "base max hits recorded");
   CHECK(sim.bestHits > 0, "max-win hits recorded");
   CHECK(std::fabs(r.bestX - sim.bestX) < 1e-12, "report bestX matches stats");
   CHECK(r.bestHits == sim.bestHits, "report bestHits matches stats");
@@ -2156,6 +2185,32 @@ static void test_variance_aggregators() {
   joined.add(right);
   CHECK(std::fabs(joined.bestX - 4.0) < 1e-12, "merged bestX");
   CHECK(joined.bestHits == 2, "merged bestHits");
+
+  Stats baseMx;
+  baseMx.recordSpin(2.0, 2.0, 0.0, 0.0);          // line only
+  baseMx.recordSpin(5.0, 1.0, 4.0, 0.0);          // line + Coin Respin
+  baseMx.recordSpin(50.0, 1.5, 0.0, 48.5);        // fs1 must not raise the base max
+  baseMx.recordSpin(5.0, 1.0, 4.0, 0.0);          // second hit of the base max
+  CHECK(std::fabs(baseMx.bestX - 50.0) < 1e-12, "paid-round max includes fs1");
+  CHECK(std::fabs(baseMx.bestBaseX - 5.0) < 1e-12, "base max is line + Coin Respin");
+  CHECK(baseMx.bestBaseHits == 2, "base max hits count matching base rounds");
+  CHECK(std::fabs(baseMx.bestBaseLineX - 2.0) < 1e-12, "base line max ignores the respin");
+  CHECK(baseMx.bestBaseLineHits == 1, "base line max hits");
+  CHECK(std::fabs(baseMx.bestBaseFeatureX - 4.0) < 1e-12, "base feature max is the Coin Respin");
+  CHECK(baseMx.bestBaseFeatureHits == 2, "base feature max hits");
+  Stats baseLeft;
+  baseLeft.recordSpin(5.0, 1.0, 4.0, 0.0);
+  Stats baseRight;
+  baseRight.recordSpin(3.0, 3.0, 0.0, 0.0);
+  baseRight.recordSpin(6.0, 2.0, 4.0, 0.0);
+  Stats baseJoined;
+  baseJoined.add(baseLeft);
+  baseJoined.add(baseRight);
+  CHECK(std::fabs(baseJoined.bestBaseX - 6.0) < 1e-12, "merged base max");
+  CHECK(baseJoined.bestBaseHits == 1, "merged base max hits");
+  CHECK(std::fabs(baseJoined.bestBaseLineX - 3.0) < 1e-12, "merged base line max");
+  CHECK(std::fabs(baseJoined.bestBaseFeatureX - 4.0) < 1e-12, "merged base feature max");
+  CHECK(baseJoined.bestBaseFeatureHits == 2, "merged base feature hits");
   CHECK(csv.find("zero_win_rate") != std::string::npos, "CSV has zero_win_rate");
   CHECK(csv.find("cap_hit") != std::string::npos, "CSV has cap_hit");
   CHECK(csv.find("total_stddev") != std::string::npos, "CSV has total_stddev");
@@ -2804,6 +2859,14 @@ static void test_rtp_variant_selection() {
         "bb3 pack follows the 94 variant");
   CHECK(main94.coinCountW == mainDefault.coinCountW, "94 pack currently clones the default coin counts");
   CHECK(main94.pCollector == mainDefault.pCollector, "94 pack currently clones the default collector chance");
+  CHECK(main94.respinCoinValueW == config94::BASE_RESPIN_COIN_VALUE_W(),
+        "94 Main Coin Respin cash reads BASE_RESPIN_COIN_VALUE_W");
+  CHECK(weightPackForMode(SimMode::Ante).respinCoinValueW == config94::ANTE_RESPIN_COIN_VALUE_W(),
+        "94 Ante Coin Respin cash reads ANTE_RESPIN_COIN_VALUE_W");
+  CHECK(main94.baseCoinValueW == config94::BASE_COIN_VALUE_W(),
+        "94 Main base-board cash stays on BASE_COIN_VALUE_W");
+  CHECK(weightPackForMode(SimMode::Respin).respinCoinValueW == config94::RESPIN_COIN_VALUE_W(),
+        "94 isolated Respin cash stays on RESPIN_COIN_VALUE_W");
 
   CHECK(setRtpVariant("90.5"), "accepts 90.5");
   CHECK(activeRtpVariant() == RtpVariant::V905, "90.5 selects V905");
@@ -2815,6 +2878,16 @@ static void test_rtp_variant_selection() {
   CHECK(Config::forMode(SimMode::BB1).fs1CoinLandRateW == weightPackForMode(SimMode::BB1).fs1CoinLandRateW,
         "bb packs also follow the 90.5 variant");
   CHECK(ante905.coinCountW == anteDefault.coinCountW, "90.5 pack currently clones the default ante coin counts");
+  CHECK(weightPackForMode(SimMode::Main).respinCoinValueW == config905::BASE_RESPIN_COIN_VALUE_W(),
+        "90.5 Main Coin Respin cash reads BASE_RESPIN_COIN_VALUE_W");
+  CHECK(ante905.respinCoinValueW == config905::ANTE_RESPIN_COIN_VALUE_W(),
+        "90.5 Ante Coin Respin cash reads ANTE_RESPIN_COIN_VALUE_W");
+  CHECK(weightPackForMode(SimMode::Main).baseCoinValueW == config905::BASE_COIN_VALUE_W(),
+        "90.5 Main base-board cash stays on BASE_COIN_VALUE_W");
+  CHECK(ante905.baseCoinValueW == config905::ANTE_COIN_VALUE_W(),
+        "90.5 Ante base-board cash stays on ANTE_COIN_VALUE_W");
+  CHECK(weightPackForMode(SimMode::Respin).respinCoinValueW == config905::RESPIN_COIN_VALUE_W(),
+        "90.5 isolated Respin cash stays on RESPIN_COIN_VALUE_W");
 
   CHECK(setRtpVariant("96"), "96 selects the existing default pack");
   CHECK(activeRtpVariant() == RtpVariant::VDefault, "96 stays on the default config");
