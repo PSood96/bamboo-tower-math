@@ -126,6 +126,36 @@ inline Reelset makeReelsetMain2() {
   rs.w[static_cast<size_t>(ReelDraw::L5)] = {{100, 100, 1, 100, 100}};
   return rs;
 }
+inline Reelset makeReelsetMainG1() {
+  Reelset rs;
+  rs.id = "MainG1";
+  // WW: no wilds on reel 1
+  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 1, 1, 1, 1}};
+  rs.w[static_cast<size_t>(ReelDraw::H1)] = {{100, 100, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::H2)] = {{100, 100, 1, 100, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::H3)] = {{100, 100, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{50, 50, 1, 25, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L2)] = {{50, 50, 25, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L3)] = {{25, 25, 1, 10, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L4)] = {{20, 20, 10, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L5)] = {{10, 10, 1, 10, 100}};
+  return rs;
+}
+inline Reelset makeReelsetMainG2() {
+  Reelset rs;
+  rs.id = "MainG2";
+  // WW: no wilds on reel 1
+  rs.w[static_cast<size_t>(ReelDraw::WW)] = {{0, 1, 1, 1, 1}};
+  rs.w[static_cast<size_t>(ReelDraw::H1)] = {{100, 100, 1, 100, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::H2)] = {{100, 100, 100, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::H3)] = {{100, 100, 1, 100, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L1)] = {{50, 50, 25, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L2)] = {{50, 50, 1, 25, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L3)] = {{25, 25, 10, 1, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L4)] = {{20, 20, 1, 10, 100}};
+  rs.w[static_cast<size_t>(ReelDraw::L5)] = {{20, 20, 10, 1, 100}};
+  return rs;
+}
 
 inline Reelset makeReelsetBad1() {
   Reelset rs;
@@ -157,17 +187,12 @@ inline Reelset makeReelsetBad2() {
   rs.w[static_cast<size_t>(ReelDraw::L5)] = {{100, 1, 100, 1, 100}};
   return rs;
 }
-
-/**
- * Registered reelsets (shared across modes):
- *   Main1 / Main2 — base game (authored WD paste; H4 omitted)
- *   Respin1       — coin-respin open cells (empty until authored)
- *   Bonus1        — Cash-Fall scaffold (may stay procedural)
- */
 inline const std::vector<Reelset>& REELSETS() {
   static const std::vector<Reelset> sets{
     makeReelsetMain1(),
     makeReelsetMain2(),
+    makeReelsetMainG1(),
+    makeReelsetMainG2(),
     makeReelsetBad1(),
     makeReelsetBad2(),
     makeEmptyReelset("Respin1"),
@@ -275,12 +300,12 @@ inline double paytableTotalBet(SymId sym, int oak) {
   switch (sym) {
     case SymId::H1: return row(10.0, 5.0, 3.0); // FIRE7
     case SymId::H2: return row(6.0, 4.0, 2.0); // BELL
-    case SymId::H3: return row(5.0, 3.0, 1.5); // CHR
-    case SymId::L1: return row(1.5, 0.8, 0.4); // A
-    case SymId::L2: return row(1.5, 0.8, 0.4); // K
-    case SymId::L3: return row(1.5, 0.8, 0.4); // Q
-    case SymId::L4: return row(1.0, 0.4, 0.2); // J
-    case SymId::L5: return row(1.0, 0.4, 0.2); // 10
+    case SymId::H3: return row(4.0, 2.0, 1.2); // CHR
+    case SymId::L1: return row(1.2, 0.6, 0.3); // A
+    case SymId::L2: return row(1.2, 0.6, 0.3); // K
+    case SymId::L3: return row(1.2, 0.6, 0.3); // Q
+    case SymId::L4: return row(0.8, 0.4, 0.2); // J
+    case SymId::L5: return row(0.8, 0.4, 0.2); // 10
     default: return 0.0;
   }
 }
@@ -353,7 +378,8 @@ inline const std::vector<int>& MULT_VALUES_FS3() {
 
 /**
  * Authored coin cash table (×bet) — BASE_COIN_VALUE_W.
- * Main / Respin base and Coin Respin cash. Not a reel weight table.
+ * Main / Respin base-board coin cash. Coin Respin new coins use
+ * BASE_RESPIN_COIN_VALUE_W. Not a reel weight table.
  */
 inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
@@ -595,7 +621,11 @@ inline int pickRespinCoinCount(Rng& rng, const std::array<double, 4>& weights) {
 inline constexpr double MAIN_P_COLLECTOR = 0.036;
 
 inline std::vector<std::pair<std::string, double>> MAIN_REELSET_W() {
-  return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 30.0}, {"Bad2", 30.0}};
+  return {
+    {"Main1", 10000.0}, {"Main2", 10000.0},
+  {"Bad1", 3000.0}, {"Bad2", 3000.0},
+  {"MainG1", 638.0}, {"MainG2", 638.0}
+};
 }
 
 /**
@@ -608,6 +638,17 @@ inline std::array<double, 7> BASE_COIN_COUNT_W() {
 
 inline std::array<double, 4> MAIN_RESPIN_COIN_COUNT_W() {
   return {{829.0, 1000.0, 500.0, 1.0}};
+}
+
+/** Main Coin Respin new-coin cash table (×bet) — BASE_RESPIN_COIN_VALUE_W.
+ *  Used only for coins added during a base Coin Respin. Base-board coins use
+ *  BASE_COIN_VALUE_W. */
+inline const std::vector<std::pair<double, double>>& BASE_RESPIN_COIN_VALUE_W() {
+  static const std::vector<std::pair<double, double>> v = {
+    {0.2, 800.0}, {0.5, 800.0}, {1.0, 800.0}, {2.0, 800.0}, {3.0, 800.0},
+    {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
+  };
+  return v;
 }
 
 inline Fs1ScalarByReel MAIN_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
@@ -639,7 +680,11 @@ inline Fs1MultByReel MAIN_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(
 inline constexpr double ANTE_P_COLLECTOR = 0.036;
 
 inline std::vector<std::pair<std::string, double>> ANTE_REELSET_W() {
-  return {{"Main1", 100.0}, {"Main2", 100.0}, {"Bad1", 33.0}, {"Bad2", 33.0}};
+  return {
+    {"Main1", 10000.0}, {"Main2", 10000.0},
+  {"Bad1", 3000.0}, {"Bad2", 3000.0},
+  {"MainG1", 638.0}, {"MainG2", 638.0}
+};
 }
 
 /** Ante copy of BASE_COIN_COUNT_W — counts 0..6. */
@@ -647,7 +692,7 @@ inline std::array<double, 7> ANTE_COIN_COUNT_W() {
   return {{45500.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 750.0}};
 }
 
-/** Ante copy of BASE_COIN_VALUE_W — base and Coin Respin cash. */
+/** Ante copy of BASE_COIN_VALUE_W — Ante base-board coin cash. */
 inline const std::vector<std::pair<double, double>>& ANTE_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
     {0.2, 55.0}, {0.5, 210.0}, {1.0, 800.0}, {2.0, 800.0}, {3.0, 800.0},
@@ -661,9 +706,15 @@ inline std::array<double, 4> ANTE_RESPIN_COIN_COUNT_W() {
   return {{8265.0, 10000.0, 5000.0, 10.0}};
 }
 
-/** Ante Coin Respin cash — same authored table as ANTE_COIN_VALUE_W. */
+/** Ante Coin Respin new-coin cash table (×bet) — ANTE_RESPIN_COIN_VALUE_W.
+ *  Used only for coins added during an Ante base Coin Respin. Ante base-board
+ *  coins use ANTE_COIN_VALUE_W. */
 inline const std::vector<std::pair<double, double>>& ANTE_RESPIN_COIN_VALUE_W() {
-  return ANTE_COIN_VALUE_W();
+  static const std::vector<std::pair<double, double>> v = {
+    {0.2, 730.0}, {0.5, 730.0}, {1.0, 800.0}, {2.0, 800.0}, {3.0, 800.0},
+    {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
+  };
+  return v;
 }
 
 inline Fs1ScalarByReel ANTE_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
@@ -850,7 +901,7 @@ inline ModeWeightPack weightPackForModeDefault(SimMode mode) {
       p.baseMultValues = MULT_VALUES();
       p.hasRespinWeights = true;
       p.respinCoinCountW = MAIN_RESPIN_COIN_COUNT_W();
-      p.respinCoinValueW = BASE_COIN_VALUE_W();
+      p.respinCoinValueW = BASE_RESPIN_COIN_VALUE_W();
       p.respinMultValues = MULT_VALUES();
       p.hasFs1Weights = true;
       p.fs1CoinLandW = MAIN_FS1_COIN_LAND_W();
@@ -1058,8 +1109,8 @@ struct Config {
   std::vector<int> baseMultValues = MULT_VALUES();
   
   std::array<double, 4> respinCoinCountW{{50.0, 10.0, 4.0, 1.0}}; // 0..3
-  /** Respin new-coin cash odds. Same authored table as base. */
-  std::vector<std::pair<double, double>> respinCoinValueW = BASE_COIN_VALUE_W();
+  /** Respin new-coin cash odds. Main default is BASE_RESPIN_COIN_VALUE_W. */
+  std::vector<std::pair<double, double>> respinCoinValueW = BASE_RESPIN_COIN_VALUE_W();
   /** Respin multiplier values. Starts as the previously shared MULT_VALUES(). */
   std::vector<int> respinMultValues = MULT_VALUES();
 
