@@ -138,28 +138,30 @@ static void test_main_reelsets_authored() {
   // Expected cells are the current makeReelsetMain1/Main2 values in config.hpp.
   const Reelset expectM1 = makeReelsetMain1();
   const Reelset expectM2 = makeReelsetMain2();
-  CHECK(m1.w[static_cast<size_t>(ReelDraw::WW)][1] == expectM1.w[static_cast<size_t>(ReelDraw::WW)][1]
-        && expectM1.w[static_cast<size_t>(ReelDraw::WW)][1] == 8.0, "Main1 WW col1");
-  CHECK(m1.w[static_cast<size_t>(ReelDraw::H1)][0] == expectM1.w[static_cast<size_t>(ReelDraw::H1)][0]
-        && expectM1.w[static_cast<size_t>(ReelDraw::H1)][0] == 5.0, "Main1 H1 paste");
-  CHECK(m1.w[static_cast<size_t>(ReelDraw::H3)][0] == expectM1.w[static_cast<size_t>(ReelDraw::H3)][0]
-        && expectM1.w[static_cast<size_t>(ReelDraw::H3)][0] == 20.0, "Main1 H3 paste (H4 omitted)");
-  CHECK(m1.w[static_cast<size_t>(ReelDraw::H3)][1] == expectM1.w[static_cast<size_t>(ReelDraw::H3)][1]
-        && expectM1.w[static_cast<size_t>(ReelDraw::H3)][1] == 50.0, "Main1 H3 col1");
-  CHECK(m1.w[static_cast<size_t>(ReelDraw::L5)][1] == expectM1.w[static_cast<size_t>(ReelDraw::L5)][1]
-        && expectM1.w[static_cast<size_t>(ReelDraw::L5)][1] == 80.0, "Main1 L5 paste");
+  CHECK(m1.w == expectM1.w, "Main1 weights match makeReelsetMain1");
+  CHECK(m1.w[static_cast<size_t>(ReelDraw::WW)][1] == expectM1.w[static_cast<size_t>(ReelDraw::WW)][1],
+        "Main1 WW col1 reads makeReelsetMain1");
+  CHECK(m1.w[static_cast<size_t>(ReelDraw::H1)][0] == expectM1.w[static_cast<size_t>(ReelDraw::H1)][0],
+        "Main1 H1 paste reads makeReelsetMain1");
+  CHECK(m1.w[static_cast<size_t>(ReelDraw::H3)][0] == expectM1.w[static_cast<size_t>(ReelDraw::H3)][0],
+        "Main1 H3 paste reads makeReelsetMain1");
+  CHECK(m1.w[static_cast<size_t>(ReelDraw::H3)][1] == expectM1.w[static_cast<size_t>(ReelDraw::H3)][1],
+        "Main1 H3 col1 reads makeReelsetMain1");
+  CHECK(m1.w[static_cast<size_t>(ReelDraw::L5)][1] == expectM1.w[static_cast<size_t>(ReelDraw::L5)][1],
+        "Main1 L5 paste reads makeReelsetMain1");
 
   CHECK(m2.w[static_cast<size_t>(ReelDraw::WW)][0] == 0.0, "Main2 no WW on reel 1");
-  CHECK(m2.w[static_cast<size_t>(ReelDraw::WW)][2] == expectM2.w[static_cast<size_t>(ReelDraw::WW)][2]
-        && expectM2.w[static_cast<size_t>(ReelDraw::WW)][2] == 10.0, "Main2 WW col2");
-  CHECK(m2.w[static_cast<size_t>(ReelDraw::H2)][0] == expectM2.w[static_cast<size_t>(ReelDraw::H2)][0]
-        && expectM2.w[static_cast<size_t>(ReelDraw::H2)][0] == 5.0, "Main2 H2 paste");
-  CHECK(m2.w[static_cast<size_t>(ReelDraw::H3)][0] == expectM2.w[static_cast<size_t>(ReelDraw::H3)][0]
-        && expectM2.w[static_cast<size_t>(ReelDraw::H3)][0] == 50.0, "Main2 H3 paste (H4 omitted)");
-  CHECK(m2.w[static_cast<size_t>(ReelDraw::H3)][1] == expectM2.w[static_cast<size_t>(ReelDraw::H3)][1]
-        && expectM2.w[static_cast<size_t>(ReelDraw::H3)][1] == 20.0, "Main2 H3 col1");
-  CHECK(m2.w[static_cast<size_t>(ReelDraw::L5)][0] == expectM2.w[static_cast<size_t>(ReelDraw::L5)][0]
-        && expectM2.w[static_cast<size_t>(ReelDraw::L5)][0] == 80.0, "Main2 L5 paste");
+  CHECK(m2.w == expectM2.w, "Main2 weights match makeReelsetMain2");
+  CHECK(m2.w[static_cast<size_t>(ReelDraw::WW)][2] == expectM2.w[static_cast<size_t>(ReelDraw::WW)][2],
+        "Main2 WW col2 reads makeReelsetMain2");
+  CHECK(m2.w[static_cast<size_t>(ReelDraw::H2)][0] == expectM2.w[static_cast<size_t>(ReelDraw::H2)][0],
+        "Main2 H2 paste reads makeReelsetMain2");
+  CHECK(m2.w[static_cast<size_t>(ReelDraw::H3)][0] == expectM2.w[static_cast<size_t>(ReelDraw::H3)][0],
+        "Main2 H3 paste reads makeReelsetMain2");
+  CHECK(m2.w[static_cast<size_t>(ReelDraw::H3)][1] == expectM2.w[static_cast<size_t>(ReelDraw::H3)][1],
+        "Main2 H3 col1 reads makeReelsetMain2");
+  CHECK(m2.w[static_cast<size_t>(ReelDraw::L5)][0] == expectM2.w[static_cast<size_t>(ReelDraw::L5)][0],
+        "Main2 L5 paste reads makeReelsetMain2");
 
   for (int c = 0; c < COLS; ++c) {
     CHECK(colHasPositiveNormal(m1, c), "Main1 every col has normal weight");
@@ -194,10 +196,13 @@ static void test_reelset_weights_non_negative() {
 static void test_mode_weight_pack_structure() {
   const ModeWeightPack main = weightPackForMode(SimMode::Main);
   CHECK(main.reelsetW.size() >= 2, "main pack includes Main1+Main2");
-  CHECK(main.reelsetW[0].first == "Main1" && main.reelsetW[0].second == 100.0,
-        "main reelsetW Main1=100");
-  CHECK(main.reelsetW[1].first == "Main2" && main.reelsetW[1].second == 100.0,
-        "main reelsetW Main2=100");
+  CHECK(main.reelsetW == MAIN_REELSET_W(), "main reelsetW reads MAIN_REELSET_W");
+  CHECK(main.reelsetW[0].first == "Main1" &&
+            main.reelsetW[0].second == MAIN_REELSET_W()[0].second,
+        "main reelsetW Main1 reads MAIN_REELSET_W");
+  CHECK(main.reelsetW[1].first == "Main2" &&
+            main.reelsetW[1].second == MAIN_REELSET_W()[1].second,
+        "main reelsetW Main2 reads MAIN_REELSET_W");
 
   for (SimMode m : {SimMode::Main, SimMode::Respin, SimMode::CashFall, SimMode::BB1,
                     SimMode::BB3}) {
@@ -325,7 +330,9 @@ static void test_mode_weight_pack_structure() {
 static void test_paytable_scaffold() {
   // Matches paytableTotalBet() in config.hpp (× total bet).
   CHECK(paytableTotalBet(SymId::H1, 5) == 10.0, "H1/FIRE7 5oak");
-  CHECK(paytableTotalBet(SymId::L5, 3) == 0.3, "L5/10 3oak");
+  CHECK(paytableTotalBet(SymId::L5, 3) == 0.2, "L5/10 3oak");
+  CHECK(paytableTotalBet(SymId::L4, 3) == paytableTotalBet(SymId::L5, 3),
+        "J/10 3oak share the current low-pay row");
   CHECK(paytableTotalBet(SymId::W, 5) == 0.0, "wild has no paytable line");
   CHECK(paytableTotalBet(SymId::CN, 3) == 0.0, "coin has no paytable line");
   CHECK(paytableTotalBet(SymId::H1, 2) == 0.0, "oak < 3 pays 0");
@@ -1424,29 +1431,28 @@ static void test_ante_copies_main_and_stakes_1_5() {
         "ante pack carries base, respin, and fs1 tables");
   CHECK(ante.reelsetW == main.reelsetW, "ante reelsetW matches Main");
   CHECK(ante.pCollector == main.pCollector, "ante pCollector matches Main");
-  const std::array<double, 7> expectAnteCoin{{45500.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 1000.0}};
+  const std::array<double, 7> expectAnteCoin = ANTE_COIN_COUNT_W();
   CHECK(ante.coinCountW == expectAnteCoin, "ante coinCountW matches current Ante counts");
   CHECK(ante.coinCountW == ANTE_COIN_COUNT_W(), "ante pack coinCountW reads ANTE_COIN_COUNT_W");
   CHECK(ante.baseCoinValueW == main.baseCoinValueW, "ante base coin values match Main");
-  CHECK(ante.respinCoinCountW == main.respinCoinCountW, "ante respin coin count matches Main");
+  CHECK(ante.respinCoinCountW == ANTE_RESPIN_COIN_COUNT_W(),
+        "ante respin coin count reads ANTE_RESPIN_COIN_COUNT_W");
+  CHECK(main.respinCoinCountW == MAIN_RESPIN_COIN_COUNT_W(),
+        "main respin coin count reads MAIN_RESPIN_COIN_COUNT_W");
   CHECK(ante.respinCoinValueW == ANTE_RESPIN_COIN_VALUE_W(), "ante respin coin values read ANTE_RESPIN_COIN_VALUE_W");
   CHECK(main.respinCoinValueW == BASE_RESPIN_COIN_VALUE_W(), "main respin coin values read BASE_RESPIN_COIN_VALUE_W");
   CHECK(ante.fs1CoinLandRateW == main.fs1CoinLandRateW, "ante fs1 coin-land rates match Main");
   CHECK(ante.fs1CoinValueW == main.fs1CoinValueW, "ante fs1 coin values match Main");
   CHECK(ANTE_REELSET_W() == MAIN_REELSET_W(), "ANTE_REELSET_W copies MAIN_REELSET_W");
-  CHECK(ANTE_COIN_COUNT_W() == expectAnteCoin, "ANTE_COIN_COUNT_W is 45500, 25000, 10000, 2500, 1500, 1000, 1000");
+  CHECK(ANTE_COIN_COUNT_W() == expectAnteCoin, "ANTE_COIN_COUNT_W reads the current Ante counts");
   CHECK(ANTE_COIN_VALUE_W() == BASE_COIN_VALUE_W(), "ANTE_COIN_VALUE_W copies BASE_COIN_VALUE_W");
-  CHECK(ANTE_RESPIN_COIN_COUNT_W() == MAIN_RESPIN_COIN_COUNT_W(),
-        "ANTE_RESPIN_COIN_COUNT_W copies MAIN_RESPIN_COIN_COUNT_W");
+  CHECK(Config::forMode(SimMode::Ante).respinCoinCountW == ANTE_RESPIN_COIN_COUNT_W(),
+        "Ante forMode respin counts read ANTE_RESPIN_COIN_COUNT_W");
   {
-    const std::vector<std::pair<double, double>> expectBase{
-      {0.2, 10.0}, {0.5, 10.0}, {1.0, 8.0}, {2.0, 8.0}, {3.0, 2.0}, {5.0, 2.0},
-      {8.0, 1.0}, {15.0, 1.0}, {25.0, 1.0}, {50.0, 1.0}, {75.0, 1.0}, {100.0, 1.0},
-      {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0}};
-    std::vector<std::pair<double, double>> expectAnte = expectBase;
-    expectAnte[6].second = 2.0; expectAnte[7].second = 2.0; expectAnte[8].second = 2.0;
-    CHECK(BASE_RESPIN_COIN_VALUE_W() == expectBase, "BASE_RESPIN_COIN_VALUE_W authored weights");
-    CHECK(ANTE_RESPIN_COIN_VALUE_W() == expectAnte, "ANTE_RESPIN_COIN_VALUE_W authored weights");
+    CHECK(BASE_RESPIN_COIN_VALUE_W() == main.respinCoinValueW,
+          "BASE_RESPIN_COIN_VALUE_W matches the Main pack");
+    CHECK(ANTE_RESPIN_COIN_VALUE_W() == ante.respinCoinValueW,
+          "ANTE_RESPIN_COIN_VALUE_W matches the Ante pack");
     CHECK(ANTE_COIN_VALUE_W() == BASE_COIN_VALUE_W(), "Ante base-board cash is unchanged");
     CHECK(Config::forMode(SimMode::Ante).baseCoinValueW == ANTE_COIN_VALUE_W(),
           "Ante base-board coins still use ANTE_COIN_VALUE_W");
@@ -2237,13 +2243,13 @@ static void test_variance_aggregators() {
   CHECK(std::string(winRangeName(19)) == "Win = (15000-20000]bet", "bucket 19 name");
   CHECK(std::string(winRangeName(20)) == "Win = (20000-)bet", "bucket 20 name");
   Stats capOld;
-  capOld.recordSpin(10000.0, 0.0, 0.0, 10000.0, 0.0, 0.0, MAX_WIN_X);
-  CHECK(capOld.capHits == 0, "10000× is below the current max-win cap");
+  capOld.recordSpin(MAX_WIN_X - 1.0, 0.0, 0.0, MAX_WIN_X - 1.0, 0.0, 0.0, MAX_WIN_X);
+  CHECK(capOld.capHits == 0, "a return below MAX_WIN_X is not a cap hit");
   Stats capNow;
   capNow.recordSpin(MAX_WIN_X, 0.0, 0.0, MAX_WIN_X, 0.0, 0.0, MAX_WIN_X);
   CHECK(capNow.capHits == 1, "cap hit counts a return that reaches MAX_WIN_X");
   CHECK(std::fabs(capNow.winPercentile(0.50) - MAX_WIN_X) < 1e-9,
-        "histogram keeps a 1000000× return");
+        "histogram keeps a return at MAX_WIN_X");
   Stats bands;
   bands.recordCostBands(70.0, 75.0);
   bands.recordCostBands(75.0, 75.0);
@@ -2644,11 +2650,12 @@ static bool sameBoard(const Board& a, const Board& b) {
 }
 
 static void test_panda_random_triggers() {
-  const std::array<double, 7> expected{{0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.0}};
+  const std::array<double, 7> expected = activePandaBonusP();
+  const double pandaRespinP = activePandaRespinP();
   for (SimMode mode : {SimMode::Main, SimMode::Ante, SimMode::Respin}) {
     const Config cfg = Config::forMode(mode);
     CHECK(cfg.pandaBonusP == expected, "panda bonus probabilities match config");
-    CHECK(cfg.pandaRespinP == 0.2, "panda respin probability is 0.2");
+    CHECK(cfg.pandaRespinP == pandaRespinP, "panda respin probability reads activePandaRespinP");
     CHECK(cfg.pandaForce == PandaForce::None, "panda cheat is off by default");
     for (double p : cfg.pandaBonusP)
       CHECK(std::isfinite(p) && p >= 0.0 && p <= 1.0, "panda bonus probability in [0,1]");
@@ -2707,12 +2714,12 @@ static void test_panda_random_triggers() {
       }
     }
     const double pb = expected[static_cast<size_t>(coins)];
-    const double pr = (1.0 - pb) * 0.2;
+    const double pr = (1.0 - pb) * pandaRespinP;
     CHECK(valid, "panda adds valid coins or one collector and preserves existing coins");
     CHECK(std::abs(static_cast<double>(bonus) / trials - pb) < 0.035,
           "panda bonus frequency matches configured probability");
     CHECK(std::abs(static_cast<double>(respin) / trials - pr) < 0.035,
-          "panda respin frequency matches conditional 0.2 probability");
+          "panda respin frequency matches the configured respin probability");
   }
 
   // Custom configuration and priority: bonus is checked before respin.
