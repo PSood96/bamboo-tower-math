@@ -3801,6 +3801,8 @@ function sessionStatsPack(){
   baseGen.push(statRow('reelset_Main2', sess.reelMain2||0, boardOdds(sess.reelMain2||0), boardOneIn(sess.reelMain2||0), 0));
   baseGen.push(statRow('reelset_Bad1', sess.reelBad1||0, boardOdds(sess.reelBad1||0), boardOneIn(sess.reelBad1||0), 0));
   baseGen.push(statRow('reelset_Bad2', sess.reelBad2||0, boardOdds(sess.reelBad2||0), boardOneIn(sess.reelBad2||0), 0));
+  if((sess.reelOther||0)>0)
+    baseGen.push(statRow('reelset_other', sess.reelOther||0, boardOdds(sess.reelOther||0), boardOneIn(sess.reelOther||0), 0));
   const winPct=[
     statRow('p50', sess.paidCount||0, 0, sessionWinPercentile(0.50), 0),
     statRow('p90', sess.paidCount||0, 0, sessionWinPercentile(0.90), 0),
