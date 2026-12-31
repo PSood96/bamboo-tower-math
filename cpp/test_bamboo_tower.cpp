@@ -2044,6 +2044,40 @@ static void test_hit_frequency_counters() {
         "base_to_bonus_hf matches natural fs1 entries / base spins");
 }
 
+static void test_line_symbol_stats() {
+  Stats st;
+  st.noteLineWin(static_cast<int>(SymId::H1), 3, paytableTotalBet(SymId::H1, 3), 1.0);
+  st.noteLineWin(static_cast<int>(SymId::H1), 3, paytableTotalBet(SymId::H1, 3), 1.0);
+  st.noteLineWin(static_cast<int>(SymId::L5), 5, paytableTotalBet(SymId::L5, 5), 2.0);
+  st.noteLineWin(static_cast<int>(SymId::W), 5, 1.0, 1.0); // non-pay anchor ignored
+  st.noteLineWin(static_cast<int>(SymId::H2), 2, 1.0, 1.0); // oak < 3 ignored
+  CHECK(st.lineSymOak[0][0].hits == 2, "H1 3oak counts two line hits");
+  CHECK(std::fabs(st.lineSymOak[0][0].won - 2.0 * paytableTotalBet(SymId::H1, 3)) < 1e-12,
+        "H1 3oak win is pay × bet");
+  CHECK(st.lineSymOak[7][2].hits == 1, "L5 5oak recorded");
+  CHECK(std::fabs(st.lineSymOak[7][2].won - 2.0 * paytableTotalBet(SymId::L5, 5)) < 1e-12,
+        "L5 5oak win uses the bet");
+  CHECK(st.lineSymTotal(0).hits == 2, "H1 total sums oak rows");
+  Stats other;
+  other.noteLineWin(static_cast<int>(SymId::H1), 4, 1.0, 1.0);
+  st.add(other);
+  CHECK(st.lineSymOak[0][1].hits == 1, "line symbol stats merge across threads");
+  CHECK(lineSymLabel(0, 0) == "H1_3oak" && lineSymLabel(7, 2) == "L5_5oak",
+        "line symbol labels");
+
+  // A played base round records every winning line it pays.
+  Config cfg = Config::forMode(SimMode::Main);
+  Rng rng(11);
+  Stats played;
+  double lineCredits = 0.0;
+  for (int i = 0; i < 500; ++i) {
+    const RoundResult res = playSpin(SimMode::Main, rng, cfg, played);
+    lineCredits += res.lineWin;
+  }
+  CHECK(std::fabs(played.lineSymWon() - lineCredits) < 1e-6,
+        "played rounds: symbol wins equal line credits");
+}
+
 static void test_variance_aggregators() {
   Stats st;
   // Population Var({0, 2}) = 1.
@@ -2089,6 +2123,16 @@ static void test_variance_aggregators() {
   CHECK(csv.find("line_variance") != std::string::npos, "CSV has line_variance");
   CHECK(csv.find("base_coin_variance") != std::string::npos,
         "CSV has base_coin_variance");
+  {
+    long long lineHits = 0;
+    for (int s = 0; s < kLineSymCount; ++s) lineHits += sim.lineSymTotal(s).hits;
+    CHECK(lineHits > 0, "line symbol hits recorded");
+    CHECK(std::fabs(sim.lineSymWon() - sim.baseWon) < 1e-6,
+          "line symbol wins sum to base line win");
+    CHECK(csv.find("line_sym,H1_3oak,") != std::string::npos, "CSV has line_sym H1_3oak");
+    CHECK(csv.find("line_sym,L5_5oak,") != std::string::npos, "CSV has line_sym L5_5oak");
+    CHECK(csv.find("line_sym,total,") != std::string::npos, "CSV has line_sym total");
+  }
   CHECK(csv.find("max_win") != std::string::npos, "CSV has max_win");
   CHECK(csv.find("max_win_odds") != std::string::npos, "CSV has max_win_odds");
   CHECK(sim.bestHits > 0, "max-win hits recorded");
@@ -2849,6 +2893,7 @@ int main() {
   test_gen_base_board_fill_with_injected_pack();
   test_hit_frequency_counters();
   test_variance_aggregators();
+  test_line_symbol_stats();
   test_bonus_and_feature_coin_rules();
 
   std::printf("Bamboo Tower sanity: %d passed, %d failed\n", g_passed, g_failed);

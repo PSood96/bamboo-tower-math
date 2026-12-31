@@ -56,6 +56,7 @@ struct SimReport {
   double seconds = 0.0;
   bool bb1CostUnset = false;
   bool bb3CostUnset = false;
+  double bet = 1.0;        // total bet; line-symbol avg win is in × bet
   Stats detail{};
 };
 
@@ -237,6 +238,7 @@ inline void runWorkerSpins(SimMode mode, const Config& cfg, double stake,
 }
 
 inline void printFs1BonusSummary(const Fs1BonusStats& b);
+inline void printLineSymbolSummary(const SimReport& r);
 
 inline SimReport runSim(const SimOptions& opts) {
   const Config& cfg = opts.cfg;
@@ -331,6 +333,7 @@ inline SimReport runSim(const SimOptions& opts) {
   r.mode = opts.mode;
   r.spins = st.spins;
   r.stakePerSpin = stake;
+  r.bet = cfg.bet;
   r.staked = st.staked;
   r.baseWon = st.baseWon;
   r.collectWon = st.collectWon;
@@ -390,6 +393,7 @@ inline SimReport runSim(const SimOptions& opts) {
   }
   std::cerr << "\n";
   printFs1BonusSummary(st.fs1Bonus);
+  printLineSymbolSummary(r);
   std::cerr << std::flush;
 
   return r;
@@ -463,6 +467,67 @@ inline void appendFs1BonusCsv(std::ostringstream& o, const Fs1BonusStats& b) {
   }
   csvRow(o, "fs1_spins", "overall", b.maxSteps, 0.0, b.avgSpinsOverall(), 0.0);
   csvRow(o, "fs1_spins", "steps", b.maxSteps, 0.0, b.avgSteps(), 0.0);
+}
+
+/**
+ * Base line-symbol rows. hits = winning paylines; odds_pct = line hits per paid
+ * spin; avg_x = average win of one hit in × total bet; rtp_pct = share of stake.
+ * Symbol rows (H1..L5) sum their oak rows. total sums every line win.
+ */
+inline void lineSymbolRow(std::ostringstream& o, const SimReport& r, const std::string& label,
+                          const HitWin& w) {
+  const double spins = static_cast<double>(r.spins > 0 ? r.spins : 1);
+  const double avgX = w.hits > 0 && r.bet > 0.0
+                          ? w.won / static_cast<double>(w.hits) / r.bet
+                          : 0.0;
+  const double rtpPct = r.staked > 0.0 ? 100.0 * w.won / r.staked : 0.0;
+  csvRow(o, "line_sym", label, w.hits, 100.0 * static_cast<double>(w.hits) / spins, avgX,
+         rtpPct);
+}
+
+inline void appendLineSymbolCsv(std::ostringstream& o, const SimReport& r) {
+  const Stats& st = r.detail;
+  if (st.baseBoards <= 0) return;
+  HitWin all;
+  for (int s = 0; s < kLineSymCount; ++s) {
+    for (int k = 0; k < kLineOakCount; ++k)
+      lineSymbolRow(o, r, lineSymLabel(s, k), st.lineSymOak[s][k]);
+    const HitWin t = st.lineSymTotal(s);
+    all.hits += t.hits;
+    all.won += t.won;
+    lineSymbolRow(o, r, lineSymLabel(s, 0).substr(0, 2), t);
+  }
+  lineSymbolRow(o, r, "total", all);
+}
+
+/** stderr table for the line-symbol rows; skipped for modes without a base board. */
+inline void printLineSymbolSummary(const SimReport& r) {
+  const Stats& st = r.detail;
+  if (st.baseBoards <= 0) return;
+  std::cerr << "Line symbols (base; hits = winning paylines, odds = line hits per paid spin,"
+               " avg = × bet, RTP = share of stake)\n";
+  std::cerr << std::fixed;
+  for (int s = 0; s < kLineSymCount; ++s) {
+    for (int k = 0; k <= kLineOakCount; ++k) {
+      const HitWin w = k < kLineOakCount ? st.lineSymOak[s][k] : st.lineSymTotal(s);
+      const std::string label =
+          k < kLineOakCount ? lineSymLabel(s, k) : lineSymLabel(s, 0).substr(0, 2) + "_any";
+      const double odds = r.spins > 0 ? 100.0 * static_cast<double>(w.hits) /
+                                            static_cast<double>(r.spins)
+                                      : 0.0;
+      const double avgX = w.hits > 0 && r.bet > 0.0
+                              ? w.won / static_cast<double>(w.hits) / r.bet
+                              : 0.0;
+      const double rtpPct = r.staked > 0.0 ? 100.0 * w.won / r.staked : 0.0;
+      std::cerr << "  " << std::left << std::setw(8) << label << std::right
+                << "  hits=" << std::setw(10) << w.hits
+                << "  odds=" << std::setprecision(4) << std::setw(9) << odds << "%"
+                << "  avg=" << std::setprecision(4) << std::setw(9) << avgX << "×"
+                << "  rtp=" << std::setprecision(4) << std::setw(9) << rtpPct << "%\n";
+    }
+  }
+  std::cerr << "  total     rtp=" << std::setprecision(4)
+            << (r.staked > 0.0 ? 100.0 * st.lineSymWon() / r.staked : 0.0) << "%\n";
 }
 
 inline void printFs1BonusSummary(const Fs1BonusStats& b) {
@@ -668,6 +733,7 @@ inline std::string formatReport(const SimReport& r) {
   }
 
   appendFs1BonusCsv(o, st.fs1Bonus);
+  appendLineSymbolCsv(o, r);
 
   o << "meta,mode," << modeName(r.mode) << ",,,,," << "\n";
   o << "meta,seconds," << std::fixed << std::setprecision(3) << r.seconds << ",,,,," << "\n";

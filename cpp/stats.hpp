@@ -24,6 +24,16 @@ inline double popVariance(double sum, double sum2, long long n) {
   return v > 0.0 ? v : 0.0;
 }
 
+constexpr int kLineSymCount = 8;  // paying symbols H1..L5, in SymId order
+constexpr int kLineOakCount = 3;  // 3oak, 4oak, 5oak
+
+/** "H1_3oak" ... "L5_5oak". sym is 0..7, oakIdx is 0..2 (oak − 3). */
+inline std::string lineSymLabel(int sym, int oakIdx) {
+  static const char* names[kLineSymCount] = {"H1", "H2", "H3", "L1", "L2", "L3", "L4", "L5"};
+  if (sym < 0 || sym >= kLineSymCount || oakIdx < 0 || oakIdx >= kLineOakCount) return "?";
+  return std::string(names[sym]) + "_" + std::to_string(oakIdx + 3) + "oak";
+}
+
 constexpr int kFs1SymCount = 6; // Coin, Collector, Replicator, Heart, Mult, Blank
 
 inline const char* fs1SymName(int i) {
@@ -219,6 +229,10 @@ struct Stats {
   long long reelBad2 = 0;
   long long reelOther = 0;
 
+  // Base line wins by paying symbol (H1..L5) and oak (3/4/5). One hit per
+  // winning payline, so a spin can add several hits. won is credits.
+  HitWin lineSymOak[kLineSymCount][kLineOakCount]{};
+
   // Sparse win histogram in 0.01× bet bins, 0 .. cap. Exact for round2 returns.
   std::map<int, long long> winHist;
 
@@ -353,6 +367,32 @@ struct Stats {
     else reelOther++;
   }
 
+  /** Record one winning payline. symbol is the line anchor (all-wild pays H1). */
+  void noteLineWin(int symbol, int oak, double payX, double bet) {
+    if (symbol < 0 || symbol >= kLineSymCount) return;
+    if (oak < 3) return;
+    const int oakIdx = oak >= 5 ? kLineOakCount - 1 : oak - 3;
+    HitWin& cell = lineSymOak[symbol][oakIdx];
+    cell.hits++;
+    cell.won += payX * bet;
+  }
+
+  HitWin lineSymTotal(int symbol) const {
+    HitWin t;
+    if (symbol < 0 || symbol >= kLineSymCount) return t;
+    for (int o = 0; o < kLineOakCount; ++o) {
+      t.hits += lineSymOak[symbol][o].hits;
+      t.won += lineSymOak[symbol][o].won;
+    }
+    return t;
+  }
+
+  double lineSymWon() const {
+    double won = 0.0;
+    for (int s = 0; s < kLineSymCount; ++s) won += lineSymTotal(s).won;
+    return won;
+  }
+
   void recordCostBands(double winX, double costX) {
     if (!(costX > 0.0)) return;
     if (winX <= costX) bbUnderCost++;
@@ -436,6 +476,12 @@ struct Stats {
     for (int i = 0; i < kBaseWinRangeCount; ++i) {
       baseWinRange[i].hits += o.baseWinRange[i].hits;
       baseWinRange[i].won = round2(baseWinRange[i].won + o.baseWinRange[i].won);
+    }
+    for (int s = 0; s < kLineSymCount; ++s) {
+      for (int k = 0; k < kLineOakCount; ++k) {
+        lineSymOak[s][k].hits += o.lineSymOak[s][k].hits;
+        lineSymOak[s][k].won += o.lineSymOak[s][k].won;
+      }
     }
   }
 };

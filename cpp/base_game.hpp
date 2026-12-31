@@ -400,6 +400,8 @@ inline RoundResult playBaseRound(Rng& rng, const Config& cfg, Stats& st) {
   const LineEvalResult lines = evaluateLines(gen.board, cfg);
   res.lineWin = round2(lines.totalX * cfg.bet);
   st.baseWon = round2(st.baseWon + res.lineWin);
+  for (const LineWin& w : lines.wins)
+    st.noteLineWin(static_cast<int>(w.symbol), w.oak, w.payX, cfg.bet);
 
   // After lines: hold candidates are coins (+ collectors) on this board.
   int heldCoins = lockTriggerCoinsAndCollectors(res.board);
