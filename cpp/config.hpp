@@ -857,14 +857,14 @@ inline Fs1MultByReel BB3_FS1_MULT_VALUES() { return defaultFs3MultValuesByReel()
 
 /**
  * Max win cap × total bet. A paid round's return is clamped to this value.
- * Authored default: 1,000,000×. Config::maxWinX and the proto read this.
+ * Authored default: 10,000×. Config::maxWinX and the proto read this.
  * Do not retune unless asked.
  */
 constexpr double MAX_WIN_X = 10000.0;
 
 struct ModeWeightPack {
   std::vector<std::pair<std::string, double>> reelsetW;
-  /** Base collector-land chance. Main and Respin packs set this to 0.075. */
+  /** Base collector-land chance. Main, Ante, and Respin packs set this to 0.036. */
   double pCollector = 0.0;
 
   /** Set by weightPackForMode. Values match the tables that were on Config. */
