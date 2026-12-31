@@ -391,7 +391,11 @@ inline SimReport runSim(const SimOptions& opts) {
   } else {
     std::cerr << "  odds=n/a";
   }
-  std::cerr << "\n";
+  std::cerr << "\n"
+            << "Max win base  " << std::setprecision(4) << st.bestBaseX << "× bet"
+            << "  hits=" << st.bestBaseHits
+            << "  line=" << st.bestBaseLineX
+            << "  feature=" << st.bestBaseFeatureX << "\n";
   printFs1BonusSummary(st.fs1Bonus);
   printLineSymbolSummary(r);
   std::cerr << std::flush;
@@ -621,6 +625,23 @@ inline std::string formatReport(const SimReport& r) {
   csvRow(o, "summary", "max_win", st.bestHits, odds(st.bestHits), st.bestX, 0.0);
   csvRow(o, "summary", "max_win_odds", st.bestHits, odds(st.bestHits), maxWinOddsN,
          0.0);
+  // Base-game-only maxima. avg_x is the highest ×bet win. odds avg_x is 1 in N.
+  // max_win_base = line + Coin Respin. fs1 is excluded.
+  auto baseOddsN = [&](long long h) {
+    return h > 0 ? spins / static_cast<double>(h) : 0.0;
+  };
+  csvRow(o, "summary", "max_win_base", st.bestBaseHits, odds(st.bestBaseHits),
+         st.bestBaseX, 0.0);
+  csvRow(o, "summary", "max_win_base_odds", st.bestBaseHits, odds(st.bestBaseHits),
+         baseOddsN(st.bestBaseHits), 0.0);
+  csvRow(o, "summary", "max_win_base_line", st.bestBaseLineHits, odds(st.bestBaseLineHits),
+         st.bestBaseLineX, 0.0);
+  csvRow(o, "summary", "max_win_base_line_odds", st.bestBaseLineHits,
+         odds(st.bestBaseLineHits), baseOddsN(st.bestBaseLineHits), 0.0);
+  csvRow(o, "summary", "max_win_base_feature", st.bestBaseFeatureHits,
+         odds(st.bestBaseFeatureHits), st.bestBaseFeatureX, 0.0);
+  csvRow(o, "summary", "max_win_base_feature_odds", st.bestBaseFeatureHits,
+         odds(st.bestBaseFeatureHits), baseOddsN(st.bestBaseFeatureHits), 0.0);
   auto oneIn = [&](long long h) {
     return h > 0 ? spins / static_cast<double>(h) : 0.0;
   };
