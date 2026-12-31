@@ -207,6 +207,14 @@ struct Stats {
   long long bb3Trig = 0;      // BB3 buy entries
   double bestX = 0.0;       // highest capped paid-round return, × total bet
   long long bestHits = 0;  // paid rounds that landed on that same bestX
+  // Base-game-only maxima, × total bet. fs1 / BB1 / BB3 are excluded.
+  // bestBaseX is line + Coin Respin on that paid round.
+  double bestBaseX = 0.0;
+  long long bestBaseHits = 0;
+  double bestBaseLineX = 0.0;     // highest base line win
+  long long bestBaseLineHits = 0;
+  double bestBaseFeatureX = 0.0;  // highest Coin Respin collect from the base game
+  long long bestBaseFeatureHits = 0;
   HitWin maxWinCap{};
   long long capHits = 0;    // paid rounds whose capped return reached the max-win cap
   long long zeroWins = 0;   // paid rounds with totalX <= 0
@@ -314,6 +322,23 @@ struct Stats {
     } else if (std::fabs(totalX - bestX) <= 1e-9) {
       bestHits++;
     }
+    // Base-game-only win is line + Coin Respin. A round cap cannot report a
+    // base win above the amount paid on that round. fs1 is not included.
+    auto noteBest = [](double value, double& best, long long& hits) {
+      if (value > best + 1e-9) {
+        best = value;
+        hits = 1;
+      } else if (std::fabs(value - best) <= 1e-9) {
+        hits++;
+      }
+    };
+    double baseOnlyX = lineX + collectX;
+    if (baseOnlyX > totalX) baseOnlyX = totalX;
+    double lineSeen = lineX > totalX ? totalX : lineX;
+    double featureSeen = collectX > totalX ? totalX : collectX;
+    noteBest(baseOnlyX, bestBaseX, bestBaseHits);
+    noteBest(lineSeen, bestBaseLineX, bestBaseLineHits);
+    noteBest(featureSeen, bestBaseFeatureX, bestBaseFeatureHits);
     const int wi = winRangeIndex(totalX);
     if (wi >= 0 && wi < kWinRangeCount) {
       winRange[wi].hits++;
@@ -434,6 +459,17 @@ struct Stats {
     } else if (std::fabs(o.bestX - bestX) <= 1e-9) {
       bestHits += o.bestHits;
     }
+    auto mergeBest = [](double other, long long otherHits, double& best, long long& hits) {
+      if (other > best + 1e-9) {
+        best = other;
+        hits = otherHits;
+      } else if (std::fabs(other - best) <= 1e-9) {
+        hits += otherHits;
+      }
+    };
+    mergeBest(o.bestBaseX, o.bestBaseHits, bestBaseX, bestBaseHits);
+    mergeBest(o.bestBaseLineX, o.bestBaseLineHits, bestBaseLineX, bestBaseLineHits);
+    mergeBest(o.bestBaseFeatureX, o.bestBaseFeatureHits, bestBaseFeatureX, bestBaseFeatureHits);
     maxWinCap.hits += o.maxWinCap.hits;
     maxWinCap.won = round2(maxWinCap.won + o.maxWinCap.won);
     capHits += o.capHits;
