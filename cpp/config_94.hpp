@@ -25,7 +25,7 @@ inline const std::vector<int>& MULT_VALUES_FS3() {
  */
 inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 325.0}, {0.5, 330.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
+    {0.2, 55.0}, {0.5, 210.0}, {1.0, 800.0}, {2.0, 800.0}, {3.0, 800.0},
     {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
@@ -37,15 +37,15 @@ inline const std::vector<std::pair<double, double>>& BASE_COIN_VALUE_W() {
  */
 inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 360.0}, {0.5, 400.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
-    {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
+    {0.2, 55.0}, {0.5, 210.0}, {1.0, 800.0}, {2.0, 800.0}, {3.0, 800.0},
+    {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 1.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
 }
 inline const std::vector<std::pair<double, double>>& FS3_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 44.0}, {0.5, 50.0}, {1.0, 100.0}, {2.0, 200.0}, {3.0, 200.0},
-    {5.0, 200.0}, {8.0, 200.0}, {15.0, 162.0}, {25.0, 40.0}, {50.0, 20.0}, {75.0, 10.0}, {100.0, 5.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
+    {0.2, 44.0}, {0.5, 50.0}, {1.0, 200.0}, {2.0, 200.0}, {3.0, 200.0},
+    {5.0, 200.0}, {8.0, 200.0}, {15.0, 162.0}, {25.0, 40.0}, {50.0, 20.0}, {75.0, 15.0}, {100.0, 5.0}, {200.0, 3.0}, {300.0, 2.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
 }
@@ -180,7 +180,7 @@ inline std::array<double, 7> BASE_COIN_COUNT_W() {
 }
 
 inline std::array<double, 4> MAIN_RESPIN_COIN_COUNT_W() {
-  return {{840.0, 1000.0, 500.0, 1.0}};
+  return {{829.0, 1000.0, 500.0, 1.0}};
 }
 
 inline Fs1ScalarByReel MAIN_FS1_COIN_LAND_W() { return defaultFs1CoinLandWByReel(); }
@@ -223,7 +223,7 @@ inline std::array<double, 7> ANTE_COIN_COUNT_W() {
 /** Ante copy of BASE_COIN_VALUE_W — base and Coin Respin cash. */
 inline const std::vector<std::pair<double, double>>& ANTE_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 325.0}, {0.5, 330.0}, {1.0, 600.0}, {2.0, 600.0}, {3.0, 600.0},
+    {0.2, 55.0}, {0.5, 210.0}, {1.0, 800.0}, {2.0, 800.0}, {3.0, 800.0},
     {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
@@ -231,7 +231,7 @@ inline const std::vector<std::pair<double, double>>& ANTE_COIN_VALUE_W() {
 
 /** Ante copy of MAIN_RESPIN_COIN_COUNT_W — new coins per respin step 0..3. */
 inline std::array<double, 4> ANTE_RESPIN_COIN_COUNT_W() {
-  return {{835.0, 1000.0, 500.0, 1.0}};
+  return {{8265.0, 10000.0, 5000.0, 10.0}};
 }
 
 /** Ante Coin Respin cash — same authored table as ANTE_COIN_VALUE_W. */
@@ -264,14 +264,14 @@ inline Fs1MultByReel ANTE_FS1_MULT_VALUES() { return defaultFs1MultValuesByReel(
 // Isolated Coin Respin still plays a base round. Own copies of the Main tables
 // so this mode can diverge later. 
 
-inline constexpr double RESPIN_P_COLLECTOR = 0.05;
+inline constexpr double RESPIN_P_COLLECTOR = 0.036;
 
 inline std::array<double, 7> RESPIN_BASE_COIN_COUNT_W() {
   return {{61000.0, 25000.0, 10000.0, 2500.0, 1500.0, 1000.0, 300.0}};
 }
 
 inline std::array<double, 4> RESPIN_COIN_COUNT_W() {
-  return {{699.0, 1000.0, 500.0, 400.0}};
+  return {{829.0, 1000.0, 500.0, 400.0}};
 }
 
 /** Alias — respin new-coin cash uses the same authored table as base. */
@@ -482,9 +482,7 @@ inline ModeWeightPack weightPackForMode(SimMode mode) {
 
 /** End-of-base-spin panda triggers, only when no feature triggered naturally.
  *  Bonus probability is indexed by the number of coins on the board (0..6). */
-inline std::array<double, 7> pandaBonusP() {
-  return {{0.0, 0.005, 0.005, 0.0105, 0.02, 0.02, 0.0}};
-}
+inline std::array<double, 7> pandaBonusP() {return {{0.0, 0.005, 0.005, 0.0105, 0.02, 0.02, 0.0}};}
 /** Rolled only if the random bonus roll failed and at least one coin landed. */
 inline constexpr double pandaRespinP = 0.015;
 
