@@ -184,5 +184,5 @@ line_sym,L5_5oak,14013707,0.280274,0.800000,0.224219
 line_sym,L5,1132361501,22.647230,0.223908,5.070892
 line_sym,total,4429638998,88.592780,0.369904,32.770810
 meta,mode,main,,,,,
-meta,seconds,823.529,,,,,
+meta,seconds,716.659,,,,,
 meta,note,fs1_live_bb1_cost_set,,,,,
