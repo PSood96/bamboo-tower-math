@@ -45,7 +45,7 @@ inline const std::vector<std::pair<double, double>>& FS1_COIN_VALUE_W() {
 }
 inline const std::vector<std::pair<double, double>>& FS3_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 44.0}, {0.5, 140.0}, {1.0, 200.0}, {2.0, 200.0}, {3.0, 200.0},
+    {0.2, 44.0}, {0.5, 145.0}, {1.0, 200.0}, {2.0, 200.0}, {3.0, 200.0},
     {5.0, 200.0}, {8.0, 200.0}, {15.0, 162.0}, {25.0, 40.0}, {50.0, 20.0}, {75.0, 15.0}, {100.0, 5.0}, {200.0, 3.0}, {300.0, 2.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
@@ -259,7 +259,7 @@ inline std::array<double, 4> ANTE_RESPIN_COIN_COUNT_W() {
  *  coins use ANTE_COIN_VALUE_W. */
 inline const std::vector<std::pair<double, double>>& ANTE_RESPIN_COIN_VALUE_W() {
   static const std::vector<std::pair<double, double>> v = {
-    {0.2, 710.0}, {0.5, 710.0}, {1.0, 800.0}, {2.0, 800.0}, {3.0, 800.0},
+    {0.2, 705.0}, {0.5, 710.0}, {1.0, 800.0}, {2.0, 800.0}, {3.0, 800.0},
     {5.0, 200.0}, {8.0, 67.0}, {15.0, 67.0}, {25.0, 40.0}, {50.0, 10.0}, {75.0, 5.0}, {100.0, 1.0}, {200.0, 1.0}, {300.0, 1.0}, {400.0, 1.0}, {500.0, 1.0},
   };
   return v;
